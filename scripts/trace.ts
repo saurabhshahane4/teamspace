@@ -5,7 +5,15 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { DONE_ACS, PRD, TEST_FILE, TEST_ROOTS, type SourceFile, formatReport, trace } from "./lib/trace";
+import {
+  DONE_ACS,
+  PRD,
+  TEST_FILE,
+  TEST_ROOTS,
+  type SourceFile,
+  formatReport,
+  trace,
+} from "./lib/trace";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");

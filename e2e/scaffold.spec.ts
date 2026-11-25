@@ -18,7 +18,8 @@ test.describe("scaffold @smoke", () => {
   test("fonts · IBM Plex comes from our own origin, never from Google", async ({ page }) => {
     const googleRequests: string[] = [];
     page.on("request", (request) => {
-      if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) googleRequests.push(request.url());
+      if (/fonts\.(googleapis|gstatic)\.com/.test(request.url()))
+        googleRequests.push(request.url());
     });
     await page.goto("/");
     const loaded = await page.evaluate(async () => {

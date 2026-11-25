@@ -3,10 +3,16 @@ import { THEME_CSS, TOKENS_CSS, TokenError, generate, parseTokens } from "./lib/
 
 const tokens = () => ({
   $note: "keys starting with $ are ignored",
-  color: [{ name: "accent", value: { light: "#0e7468", dark: "#4fc7b6" }, usage: "Primary action fill." }],
+  color: [
+    { name: "accent", value: { light: "#0e7468", dark: "#4fc7b6" }, usage: "Primary action fill." },
+  ],
   font: [{ name: "font-sans", value: '"IBM Plex Sans", sans-serif', usage: "UI text." }],
   type: [
-    { name: "body", value: { font: "font-sans", size: 15, lineHeight: 22, weight: 400 }, usage: "Message text." },
+    {
+      name: "body",
+      value: { font: "font-sans", size: 15, lineHeight: 22, weight: 400 },
+      usage: "Message text.",
+    },
   ],
   space: [{ name: "space-200", value: 8, usage: "Gap." }],
   radius: [{ name: "radius-pill", value: 9999, usage: "Pills." }],
@@ -38,7 +44,9 @@ describe("tokens · tokens.css", () => {
     expect(block(css, ":root")).toContain("--accent: #0e7468;");
     expect(block(css, ":root")).toContain("--shadow-menu: 0 4px 16px rgb(0 0 0 / 0.1);");
     expect(block(css, '[data-theme="dark"]')).toContain("--accent: #4fc7b6;");
-    expect(block(css, '[data-theme="dark"]')).toContain("--shadow-menu: 0 4px 16px rgb(0 0 0 / 0.5);");
+    expect(block(css, '[data-theme="dark"]')).toContain(
+      "--shadow-menu: 0 4px 16px rgb(0 0 0 / 0.5);",
+    );
   });
 
   it("emits single-value tokens on :root, numbers as px", () => {
@@ -92,7 +100,9 @@ describe("tokens · theme.css", () => {
   });
 
   it("makes dark: follow data-theme", () => {
-    expect(css).toContain('@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));');
+    expect(css).toContain(
+      '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));',
+    );
   });
 });
 
@@ -117,7 +127,10 @@ describe("tokens · validation", () => {
   });
 
   it("rejects a value that could break out of its CSS declaration", () => {
-    rejects((t) => void (t.motion[0].value = "1s; } body { display: none"), /not allowed in a CSS value/);
+    rejects(
+      (t) => void (t.motion[0].value = "1s; } body { display: none"),
+      /not allowed in a CSS value/,
+    );
   });
 
   it("rejects a type style whose font is not a font token", () => {

@@ -77,7 +77,8 @@ function fail(path: string, message: string): never {
 
 function cssValue(value: unknown, path: string): string {
   if (typeof value !== "string" || value.trim() === "") fail(path, "expected a non-empty string");
-  if (UNSAFE.test(value)) fail(path, `character not allowed in a CSS value: ${JSON.stringify(value)}`);
+  if (UNSAFE.test(value))
+    fail(path, `character not allowed in a CSS value: ${JSON.stringify(value)}`);
   return value.trim();
 }
 
@@ -100,7 +101,10 @@ function fontWeight(value: unknown, path: string): string {
 
 function themed(value: unknown, path: string): Themed {
   if (!isObject(value)) fail(path, 'expected { "light": ..., "dark": ... }');
-  return { light: cssValue(value.light, `${path}.light`), dark: cssValue(value.dark, `${path}.dark`) };
+  return {
+    light: cssValue(value.light, `${path}.light`),
+    dark: cssValue(value.dark, `${path}.dark`),
+  };
 }
 
 /** Validates the parsed JSON of design/tokens.json. Throws TokenError naming the bad entry. */
@@ -128,7 +132,8 @@ export function parseTokens(raw: unknown): Tokens {
       if (typeof name !== "string" || !NAME.test(name)) {
         fail(`${path}.name`, "expected a lowercase kebab-case name");
       }
-      if (seen.has(name)) fail(`${path}.name`, `duplicate token "${name}" (every token becomes --${name})`);
+      if (seen.has(name))
+        fail(`${path}.name`, `duplicate token "${name}" (every token becomes --${name})`);
       seen.add(name);
       if (typeof usage !== "string") fail(`${path}.usage`, "expected a usage note");
       return { name, value: parseValue(item.value, `${path}.value`), usage };
@@ -144,7 +149,10 @@ export function parseTokens(raw: unknown): Tokens {
     type: list("type", (value, path) => {
       if (!isObject(value)) fail(path, "expected { font, size, lineHeight, weight }");
       if (typeof value.font !== "string" || !fontNames.includes(value.font)) {
-        fail(`${path}.font`, `expected the name of a font token (${fontNames.join(", ") || "none defined"})`);
+        fail(
+          `${path}.font`,
+          `expected the name of a font token (${fontNames.join(", ") || "none defined"})`,
+        );
       }
       return {
         font: value.font,
@@ -180,24 +188,35 @@ const prop = (name: string, value: string) => `--${name}: ${value};`;
 
 /** src/styles/tokens.css */
 export function renderTokensCss(t: Tokens): string {
-  const root = block(":root", ["color-scheme: light;"], [
-    ["color", t.color.map((c) => prop(c.name, c.value.light))],
-    ["shadow", t.shadow.map((s) => prop(s.name, s.value.light))],
-    ["font", t.font.map((f) => prop(f.name, f.value))],
-    ["space", t.space.map((s) => prop(s.name, s.value))],
-    ["radius", t.radius.map((r) => prop(r.name, r.value))],
-    ["size", t.size.map((s) => prop(s.name, s.value))],
-    ["motion", t.motion.map((m) => prop(m.name, m.value))],
-    ["breakpoint", t.breakpoint.map((b) => prop(b.name, b.value))],
-  ]);
-  const dark = block('[data-theme="dark"]', ["color-scheme: dark;"], [
-    ["color", t.color.map((c) => prop(c.name, c.value.dark))],
-    ["shadow", t.shadow.map((s) => prop(s.name, s.value.dark))],
-  ]);
+  const root = block(
+    ":root",
+    ["color-scheme: light;"],
+    [
+      ["color", t.color.map((c) => prop(c.name, c.value.light))],
+      ["shadow", t.shadow.map((s) => prop(s.name, s.value.light))],
+      ["font", t.font.map((f) => prop(f.name, f.value))],
+      ["space", t.space.map((s) => prop(s.name, s.value))],
+      ["radius", t.radius.map((r) => prop(r.name, r.value))],
+      ["size", t.size.map((s) => prop(s.name, s.value))],
+      ["motion", t.motion.map((m) => prop(m.name, m.value))],
+      ["breakpoint", t.breakpoint.map((b) => prop(b.name, b.value))],
+    ],
+  );
+  const dark = block(
+    '[data-theme="dark"]',
+    ["color-scheme: dark;"],
+    [
+      ["color", t.color.map((c) => prop(c.name, c.value.dark))],
+      ["shadow", t.shadow.map((s) => prop(s.name, s.value.dark))],
+    ],
+  );
 
   const lines = [HEADER, "", ...root, "", ...dark];
   if (t.type.length > 0) {
-    lines.push("", "/* Type styles. In the components layer so that utilities can still override them. */");
+    lines.push(
+      "",
+      "/* Type styles. In the components layer so that utilities can still override them. */",
+    );
     lines.push("@layer components {");
     t.type.forEach((s, i) => {
       if (i > 0) lines.push("");
@@ -225,36 +244,59 @@ export function renderThemeCss(t: Tokens): string {
   const keys = new Map<string, string>();
   const map = (themeVar: string, value: string, from: string) => {
     const earlier = keys.get(themeVar);
-    if (earlier) throw new TokenError(`${TOKENS_JSON}: tokens "${earlier}" and "${from}" both map to --${themeVar}`);
+    if (earlier)
+      throw new TokenError(
+        `${TOKENS_JSON}: tokens "${earlier}" and "${from}" both map to --${themeVar}`,
+      );
     keys.set(themeVar, from);
     return prop(themeVar, value);
   };
   const toVar = (themeVar: string, name: string) => map(themeVar, `var(--${name})`, name);
   // Drop Tailwind's defaults for a namespace only when the tokens replace them.
-  const reset = (tokens: unknown[], namespace: string) => (tokens.length > 0 ? [`--${namespace}-*: initial;`] : []);
+  const reset = (tokens: unknown[], namespace: string) =>
+    tokens.length > 0 ? [`--${namespace}-*: initial;`] : [];
 
-  const theme = block("@theme inline reference", [], [
+  const theme = block(
+    "@theme inline reference",
+    [],
     [
-      "Colour: semantic tokens only (bg-surface, text-ink, bg-accent). The default palette is removed.",
-      [...reset(t.color, "color"), ...t.color.map((c) => toVar(`color-${c.name}`, c.name))],
-    ],
-    ["Spacing: p-200, gap-400, ...", t.space.map((s) => toVar(`spacing-${suffix(s.name, "space")}`, s.name))],
-    ["Sizes: w-sidebar, h-header, size-avatar, ...", t.size.map((s) => toVar(`spacing-${suffix(s.name, "size")}`, s.name))],
-    ["Radius: rounded-md, rounded-pill, ...", t.radius.map((r) => toVar(`radius-${suffix(r.name, "radius")}`, r.name))],
-    ["Shadow: shadow-menu, ...", t.shadow.map((s) => toVar(`shadow-${suffix(s.name, "shadow")}`, s.name))],
-    ["Font: font-sans, font-mono", t.font.map((f) => toVar(`font-${suffix(f.name, "font")}`, f.name))],
-    [
-      "Easing: ease-standard. Durations have no Tailwind namespace: use duration-(--duration-fast).",
-      t.motion.filter((m) => m.name.startsWith("ease-")).map((m) => toVar(m.name, m.name)),
-    ],
-    [
-      "Breakpoints (ADR-0012): tablet:, desktop:. Media queries can't read custom properties, so these are values.",
       [
-        ...reset(t.breakpoint, "breakpoint"),
-        ...t.breakpoint.map((b) => map(`breakpoint-${suffix(b.name, "bp")}`, b.value, b.name)),
+        "Colour: semantic tokens only (bg-surface, text-ink, bg-accent). The default palette is removed.",
+        [...reset(t.color, "color"), ...t.color.map((c) => toVar(`color-${c.name}`, c.name))],
+      ],
+      [
+        "Spacing: p-200, gap-400, ...",
+        t.space.map((s) => toVar(`spacing-${suffix(s.name, "space")}`, s.name)),
+      ],
+      [
+        "Sizes: w-sidebar, h-header, size-avatar, ...",
+        t.size.map((s) => toVar(`spacing-${suffix(s.name, "size")}`, s.name)),
+      ],
+      [
+        "Radius: rounded-md, rounded-pill, ...",
+        t.radius.map((r) => toVar(`radius-${suffix(r.name, "radius")}`, r.name)),
+      ],
+      [
+        "Shadow: shadow-menu, ...",
+        t.shadow.map((s) => toVar(`shadow-${suffix(s.name, "shadow")}`, s.name)),
+      ],
+      [
+        "Font: font-sans, font-mono",
+        t.font.map((f) => toVar(`font-${suffix(f.name, "font")}`, f.name)),
+      ],
+      [
+        "Easing: ease-standard. Durations have no Tailwind namespace: use duration-(--duration-fast).",
+        t.motion.filter((m) => m.name.startsWith("ease-")).map((m) => toVar(m.name, m.name)),
+      ],
+      [
+        "Breakpoints (ADR-0012): tablet:, desktop:. Media queries can't read custom properties, so these are values.",
+        [
+          ...reset(t.breakpoint, "breakpoint"),
+          ...t.breakpoint.map((b) => map(`breakpoint-${suffix(b.name, "bp")}`, b.value, b.name)),
+        ],
       ],
     ],
-  ]);
+  );
 
   const lines = [
     HEADER,

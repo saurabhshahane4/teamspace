@@ -47,7 +47,8 @@ export function prdAcIds(markdown: string): string[] {
 }
 
 // it("…"), test.only('…'), describe.serial(`…`): group 1 = modifiers, group 3 = title.
-const TEST_CALL = /\b(?:it|test|describe)((?:\.[a-zA-Z]+)*)\s*\(\s*(["'`])((?:\\.|(?!\2)[^\\])*?)\2/g;
+const TEST_CALL =
+  /\b(?:it|test|describe)((?:\.[a-zA-Z]+)*)\s*\(\s*(["'`])((?:\\.|(?!\2)[^\\])*?)\2/g;
 const NOT_RUN = /\.(skip|todo|fixme)\b/;
 const SQL_STRING = /'((?:[^']|'')*)'/g;
 
@@ -55,7 +56,8 @@ const SQL_STRING = /'((?:[^']|'')*)'/g;
 export function testNames(file: SourceFile): string[] {
   const names: string[] = [];
   if (file.path.endsWith(".sql")) {
-    for (const match of file.source.matchAll(SQL_STRING)) names.push(match[1].replaceAll("''", "'"));
+    for (const match of file.source.matchAll(SQL_STRING))
+      names.push(match[1].replaceAll("''", "'"));
   } else {
     for (const match of file.source.matchAll(TEST_CALL)) {
       if (!NOT_RUN.test(match[1])) names.push(match[3]);
@@ -99,7 +101,10 @@ export function trace(prd: string, doneAcs: unknown, files: SourceFile[]): Trace
 /** One line per AC: id, done marker, and the tests that mention it. */
 export function formatReport(result: TraceResult): string {
   const done = new Set(result.done);
-  const lines = [`AC traceability: ${result.acs.length} ACs in ${PRD}, ${done.size} in finished slices.`, ""];
+  const lines = [
+    `AC traceability: ${result.acs.length} ACs in ${PRD}, ${done.size} in finished slices.`,
+    "",
+  ];
   for (const ac of result.acs) {
     const refs = result.tests.get(ac) ?? [];
     const status = done.has(ac) ? "done" : "    ";

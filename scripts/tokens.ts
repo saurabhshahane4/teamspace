@@ -26,9 +26,12 @@ function main(): number {
       const target = path.join(root, file);
       return !existsSync(target) || readFileSync(target, "utf8") !== content;
     });
-    for (const [file] of stale) console.error(`tokens:check: ${file} does not match ${TOKENS_JSON}.`);
+    for (const [file] of stale)
+      console.error(`tokens:check: ${file} does not match ${TOKENS_JSON}.`);
     if (stale.length > 0) {
-      console.error("Run `pnpm tokens` and commit the result. Never edit the generated files by hand.");
+      console.error(
+        "Run `pnpm tokens` and commit the result. Never edit the generated files by hand.",
+      );
       return 1;
     }
     console.log(`tokens:check: ${Object.keys(files).join(" and ")} match ${TOKENS_JSON}.`);

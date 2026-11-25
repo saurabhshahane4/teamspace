@@ -16,9 +16,9 @@ const error = (rule: string) => ({ rule, severity: 2 });
 
 describe("eslint config", { timeout: 30_000 }, () => {
   it("rejects the raw-HTML prop on an element (security rule 7, SEC-06)", async () => {
-    expect(await lint(`export const A = () => <div ${RAW_HTML}={{ __html: "<b>x</b>" }} />;\n`)).toContainEqual(
-      error("no-restricted-syntax"),
-    );
+    expect(
+      await lint(`export const A = () => <div ${RAW_HTML}={{ __html: "<b>x</b>" }} />;\n`),
+    ).toContainEqual(error("no-restricted-syntax"));
   });
 
   it("rejects the raw-HTML prop on a component", async () => {
@@ -38,6 +38,8 @@ describe("eslint config", { timeout: 30_000 }, () => {
   });
 
   it("accepts message text rendered as a React text node", async () => {
-    expect(await lint(`export const A = ({ body }: { body: string }) => <p>{body}</p>;\n`)).toEqual([]);
+    expect(await lint(`export const A = ({ body }: { body: string }) => <p>{body}</p>;\n`)).toEqual(
+      [],
+    );
   });
 });
