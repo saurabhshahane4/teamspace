@@ -2,7 +2,7 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(50);
 
 select tables_are(
   'public',
@@ -70,6 +70,21 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
   from (values
     ('edit_message', array['uuid', 'uuid', 'text']),
     ('delete_message', array['uuid', 'uuid'])
+  ) as f(name, args);
+
+-- Slice 3 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-05 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('create_channel', array['uuid', 'uuid', 'text', 'text', 'text', 'text']),
+    ('update_channel_topic', array['uuid', 'uuid', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('create_channel', array['uuid', 'uuid', 'text', 'text', 'text', 'text']),
+    ('update_channel_topic', array['uuid', 'uuid', 'text'])
   ) as f(name, args);
 
 -- sidebar_state is a read helper for signed-in users (security invoker, so RLS applies)
