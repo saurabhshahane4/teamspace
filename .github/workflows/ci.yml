@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read # gitleaks-action lists the pull request's commits to scan them
 
 jobs:
   checks:
