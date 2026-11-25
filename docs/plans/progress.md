@@ -18,7 +18,7 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 2 | 1 · Slice 2 plan | `slice-2/pr-1-plan` | 1.4 | done | #12. Docs only. `docs/plans/slice-2.md`; open questions Q-S2-1 to Q-S2-4 there |
 | 2 | 2 · Database | `slice-2/pr-2-database` | 2.1 | done | #13. `message_revision`, `edit_message`, `delete_message`, `post_message` rate limit, `message.updated` / `message.deleted`; pgTAP |
 | 2 | 3 · API | `slice-2/pr-3-api` | 2.2 | done | #14. `PATCH`/`DELETE /api/messages/:id`, 429 `rate_limited` with `retryAfter`; `authorizeMessage` (author only, `message_not_found` when the channel isn't readable); AC-18, AC-31, AC-41 integration. Denied edits/deletes not audited, 403 is `forbidden_role` (Q-S2-1) |
-| 2 | 4 · History, avatars, edit and delete | `slice-2/pr-4-history-edit` | 2.3 | todo | AC-17, AC-19, AC-18 e2e; live updated/deleted |
+| 2 | 4 · History, avatars, edit and delete | `slice-2/pr-4-history-edit` | 2.3 | done | #15. Avatars, "(edited)", older pages on scroll, inline edit, delete dialog, live updated/deleted via `applyChange`; AC-17, AC-18, AC-19 e2e + axe. AC-19 seeds 60 messages in `#project-x` as Meera (rate limit vs parallel e2e). Long-press menu replaced by always-visible actions below `tablet` |
 | 2 | 5 · Send reliability | `slice-2/pr-5-send-reliability` | 2.4 | todo | Retry (AC-31), counter (AC-41) |
 | 2 | 6 · Reconnect and catch-up | `slice-2/pr-6-reconnect` | 2.5 | todo | NFR-Reconnect banner and catch-up; done-acs |
 | 2 | Staging NFR-01 / NFR-04 measurement | — | 2.6 | needs-human | Needs the Slice 0 staging work |
