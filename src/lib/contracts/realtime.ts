@@ -15,3 +15,14 @@ export const MessageCreated = z.object({
   v: z.literal(1),
 });
 export type MessageCreated = z.infer<typeof MessageCreated>;
+
+export const userTopic = (userId: string) => `user:${userId}`;
+
+/** Sent to user:{id} when that user is added to or removed from a channel (AC-14 (5), AC-12). */
+export const MembershipChanged = z.object({
+  type: z.literal("membership.changed"),
+  channelId: z.uuid(),
+  change: z.enum(["added", "removed"]),
+  v: z.literal(1),
+});
+export type MembershipChanged = z.infer<typeof MembershipChanged>;

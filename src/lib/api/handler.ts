@@ -34,18 +34,37 @@ export function mutation<Route = unknown>(handler: Handler<Route>) {
     try {
       response = await handler(request, { requestId, supabase }, route as Route);
     } catch (error) {
-      if (error instanceof ApiFailure) {
-        response = apiError(error.code, { requestId, ...error.options });
-      } else if (error instanceof ZodError) {
-        response = validationError(error, requestId);
-      } else {
-        console.error(JSON.stringify({ requestId, error: String(error) }));
-        response = apiError("internal_error", { requestId });
-      }
+      response = errorResponse(error, requestId);
     }
     response.headers.set("x-request-id", requestId);
     return applyCookies(response);
   };
+}
+
+/**
+ * Wraps a read-only route handler: like `mutation` without the `Origin` check, which applies to
+ * mutating requests only (docs/api.md §1).
+ */
+export function query<Route = unknown>(handler: Handler<Route>) {
+  return async (request: NextRequest, route?: Route): Promise<NextResponse> => {
+    const requestId = crypto.randomUUID();
+    const { supabase, applyCookies } = createRouteClient(request);
+    let response: NextResponse;
+    try {
+      response = await handler(request, { requestId, supabase }, route as Route);
+    } catch (error) {
+      response = errorResponse(error, requestId);
+    }
+    response.headers.set("x-request-id", requestId);
+    return applyCookies(response);
+  };
+}
+
+function errorResponse(error: unknown, requestId: string): NextResponse {
+  if (error instanceof ApiFailure) return apiError(error.code, { requestId, ...error.options });
+  if (error instanceof ZodError) return validationError(error, requestId);
+  console.error(JSON.stringify({ requestId, error: String(error) }));
+  return apiError("internal_error", { requestId });
 }
 
 /** The signed-in user, verified with Supabase Auth (security rule 5); 401 otherwise. */
