@@ -14,7 +14,8 @@ select m.payload from realtime.messages m
    and m.payload ->> 'channelId' = 'c0000000-0000-4000-8000-000000000002';
 
 select is((select count(*)::int from ev), 1, 'AC-14 c5 · adding Priya sends one membership.changed to user:{priya}');
-select is((select payload - 'type' from ev),
+-- realtime.send adds its own envelope fields (type, id); everything else must be ids only.
+select is((select payload - 'type' - 'id' from ev),
   '{"channelId": "c0000000-0000-4000-8000-000000000002", "change": "added", "v": 1}'::jsonb,
   'AC-14 c5 · the event carries the channel id and "added" only');
 
