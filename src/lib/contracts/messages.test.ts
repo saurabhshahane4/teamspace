@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PostMessageBody } from "./messages";
-import { MessageCreated } from "./realtime";
+import { EditMessageBody, PostMessageBody } from "./messages";
+import { MessageCreated, MessageDeleted, MessageUpdated } from "./realtime";
 
 describe("PostMessageBody", () => {
   const clientMsgId = "5f0c4d1e-8a3b-4c2d-9e1f-0a1b2c3d4e5f";
@@ -34,5 +34,42 @@ describe("MessageCreated (realtime, ids only)", () => {
     const event = MessageCreated.parse(payload);
     expect(event).not.toHaveProperty("body");
     expect(MessageCreated.safeParse({ ...payload, v: 2 }).success).toBe(false);
+  });
+});
+
+describe("EditMessageBody", () => {
+  it("AC-18 · trims the body", () => {
+    expect(EditMessageBody.parse({ body: "  fixed  " })).toEqual({ body: "fixed" });
+  });
+
+  it("AC-18 · rejects an empty body and unknown fields", () => {
+    expect(EditMessageBody.safeParse({ body: "   " }).success).toBe(false);
+    expect(EditMessageBody.safeParse({}).success).toBe(false);
+    expect(EditMessageBody.safeParse({ body: "hi", clientMsgId: "x" }).success).toBe(false);
+  });
+
+  it("AC-41 · leaves the 4,000-character limit to the function (413, not 400)", () => {
+    expect(EditMessageBody.safeParse({ body: "a".repeat(4001) }).success).toBe(true);
+  });
+});
+
+describe("MessageUpdated and MessageDeleted (realtime, ids only)", () => {
+  const ids = {
+    messageId: "5f0c4d1e-8a3b-4c2d-9e1f-0a1b2c3d4e5f",
+    parentId: null,
+    changeSeq: 7,
+    v: 1,
+  };
+
+  it("AC-18 · parse the trigger's payloads and carry no message content", () => {
+    const updated = MessageUpdated.parse({ type: "message.updated", ...ids });
+    const deleted = MessageDeleted.parse({ type: "message.deleted", ...ids });
+    expect(updated).not.toHaveProperty("body");
+    expect(deleted).not.toHaveProperty("body");
+  });
+
+  it("AC-18 · reject the other event type and another version", () => {
+    expect(MessageUpdated.safeParse({ type: "message.deleted", ...ids }).success).toBe(false);
+    expect(MessageDeleted.safeParse({ type: "message.deleted", ...ids, v: 2 }).success).toBe(false);
   });
 });
