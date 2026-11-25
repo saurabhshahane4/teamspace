@@ -219,6 +219,9 @@ isOneToOne: false
 "channel_preview":
 { Args: { "p_actor": string,"p_channel": string }; Returns: Json
                            },
+"create_channel":
+{ Args: { "p_actor": string,"p_name": string,"p_request_id"?: string,"p_topic"?: string,"p_visibility": string,"p_workspace": string }; Returns: Json
+                           },
 "delete_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
                            },
@@ -238,6 +241,9 @@ isOneToOne: false
 { Args: { "ws": string }; Returns: {
               "id": string,"mention_count": number,"name": string,"unread_count": number,"visibility": Database["public"]['Enums']["channel_visibility"]
             }[]
+                           },
+"update_channel_topic":
+{ Args: { "p_actor": string,"p_channel": string,"p_topic": string }; Returns: Json
                            }
           }
           Enums: {
