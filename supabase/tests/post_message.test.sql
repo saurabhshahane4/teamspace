@@ -13,6 +13,7 @@ select (select id from auth.users where email = 'priya@acme.test') as priya,
        '00000000-0000-4000-8000-00000000c001'::uuid as cmid1,
        '00000000-0000-4000-8000-00000000c002'::uuid as cmid2;
 
+grant select on t to service_role;
 set local role service_role;
 
 create temp table r1 on commit drop as
