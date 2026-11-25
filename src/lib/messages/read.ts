@@ -1,0 +1,85 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Message, WorkspaceRole } from "@/lib/contracts/messages";
+import type { Database } from "@/lib/supabase/database.types";
+
+type Db = SupabaseClient<Database>;
+
+const COLUMNS =
+  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, author:profile!message_author_id_fkey(display_name, avatar_color)";
+
+export const PAGE_SIZE = 50;
+
+const select = (db: Db) => db.from("message").select(COLUMNS);
+type Row = NonNullable<Awaited<ReturnType<typeof select>>["data"]>[number];
+
+/**
+ * Maps rows read as the caller (RLS decides what they see; docs/api.md §4) to the `Message`
+ * contract. `viewerId` decides which messages carry their `clientMsgId`.
+ */
+async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: Row[]) {
+  const roles = await rolesOf(db, workspaceId, [...new Set(rows.map((r) => r.author_id))]);
+  return rows.map((row): Message => ({
+    id: row.id,
+    channelId: row.channel_id,
+    parentId: row.parent_id,
+    author: {
+      id: row.author_id,
+      displayName: row.author?.display_name ?? "",
+      avatarColor: row.author?.avatar_color ?? 0,
+      role: roles.get(row.author_id) ?? "member",
+    },
+    body: row.deleted_at ? "" : row.body,
+    seq: row.seq,
+    changeSeq: row.change_seq,
+    createdAt: row.created_at,
+    editedAt: row.edited_at,
+    deleted: row.deleted_at !== null,
+    replyCount: row.reply_count,
+    lastReplyAt: row.last_reply_at,
+    mentions: [], // Slice 5 (AC-21, AC-22)
+    ...(row.author_id === viewerId ? { clientMsgId: row.client_msg_id } : {}),
+  }));
+}
+
+async function rolesOf(db: Db, workspaceId: string, userIds: string[]) {
+  const roles = new Map<string, WorkspaceRole>();
+  if (userIds.length === 0) return roles;
+  const { data, error } = await db
+    .from("workspace_member")
+    .select("user_id, role")
+    .eq("workspace_id", workspaceId)
+    .in("user_id", userIds);
+  if (error) throw error;
+  for (const row of data ?? []) roles.set(row.user_id, row.role);
+  return roles;
+}
+
+/** The latest top-level messages of a channel, oldest first (SCR-04, basic AC-17). */
+export async function latestMessages(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+): Promise<Message[]> {
+  const { data, error } = await select(db)
+    .eq("channel_id", channelId)
+    .is("parent_id", null)
+    .order("seq", { ascending: false })
+    .limit(PAGE_SIZE);
+  if (error) throw error;
+  return toMessages(db, workspaceId, viewerId, (data ?? []).reverse());
+}
+
+/** One message by id, or null when it doesn't exist or the caller can't see it. */
+export async function messageById(
+  db: Db,
+  workspaceId: string,
+  messageId: string,
+  viewerId: string,
+): Promise<Message | null> {
+  const { data, error } = await select(db).eq("id", messageId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const [message] = await toMessages(db, workspaceId, viewerId, [data]);
+  return message;
+}

@@ -12,22 +12,27 @@ export interface HandlerContext {
   supabase: ServerSupabase;
 }
 
-type Handler = (request: NextRequest, context: HandlerContext) => Promise<NextResponse>;
+type Handler<Route> = (
+  request: NextRequest,
+  context: HandlerContext,
+  route: Route,
+) => Promise<NextResponse>;
 
 /**
  * Wraps a mutating route handler (docs/api.md §1): checks `Origin`, gives every response an
  * `x-request-id`, copies session cookies onto the response, and turns `ApiFailure`, Zod errors
  * and unexpected errors into the §2 envelope.
  */
-export function mutation(handler: Handler) {
-  return async (request: NextRequest): Promise<NextResponse> => {
+export function mutation<Route = unknown>(handler: Handler<Route>) {
+  // `route` is Next.js's second argument ({ params }); optional so static routes ignore it.
+  return async (request: NextRequest, route?: Route): Promise<NextResponse> => {
     const requestId = crypto.randomUUID();
     if (!isAllowedOrigin(request)) return apiError("forbidden_origin", { requestId });
 
     const { supabase, applyCookies } = createRouteClient(request);
     let response: NextResponse;
     try {
-      response = await handler(request, { requestId, supabase });
+      response = await handler(request, { requestId, supabase }, route as Route);
     } catch (error) {
       if (error instanceof ApiFailure) {
         response = apiError(error.code, { requestId, ...error.options });
