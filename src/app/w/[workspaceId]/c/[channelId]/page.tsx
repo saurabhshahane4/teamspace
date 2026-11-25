@@ -1,12 +1,16 @@
-import { notFound, redirect } from "next/navigation";
-import { SignOutButton } from "@/components/auth/sign-out-button";
-import { MessageList } from "@/components/channel/message-list";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { ChannelScreen } from "@/components/channel/channel-screen";
+import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
+import { readChannelView } from "@/lib/channels/view";
+import type { ChannelView } from "@/lib/contracts/channels";
 import { latestMessages } from "@/lib/messages/read";
 import { RealtimeProvider } from "@/lib/realtime/provider";
 import { createClient } from "@/lib/supabase/server";
 
-// SCR-04 · Channel, Slice 0 version: latest 50 top-level messages read under RLS (ADR-0011:
-// first render on the server), live delivery and a composer for members.
+// SCR-02 frame with SCR-04 · Channel view (ADR-0011: first render on the server). ChannelView
+// (channel_preview, ADR-0004 A12) decides the state first; messages are read under RLS and only
+// for members, so a non-member's page never carries them (AC-07, AC-14 (1)).
 export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId]/c/[channelId]">) {
   const { workspaceId, channelId } = await params;
   const supabase = await createClient();
@@ -14,22 +18,23 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
   if (!auth.user) redirect("/sign-in");
   const userId = auth.user.id;
 
-  const { data: channel } = await supabase
-    .from("channel")
-    .select("id, name")
-    .eq("id", channelId)
-    .eq("workspace_id", workspaceId)
-    .is("deleted_at", null)
-    .maybeSingle();
-  if (!channel) notFound();
+  let view: ChannelView | null = null;
+  if (z.uuid().safeParse(channelId).success) {
+    const result = await readChannelView(userId, channelId);
+    if (result.ok) view = result.channel;
+  }
+  if (view?.membership === "member") {
+    // The link's workspace must be the channel's own (read under RLS, as a member).
+    const { data: own } = await supabase
+      .from("channel")
+      .select("id")
+      .eq("id", channelId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    if (!own) view = null;
+  }
 
-  const [membership, profile, role, messages] = await Promise.all([
-    supabase
-      .from("channel_member")
-      .select("user_id")
-      .eq("channel_id", channelId)
-      .eq("user_id", userId)
-      .maybeSingle(),
+  const [profile, role, sidebar, messages] = await Promise.all([
     supabase.from("profile").select("display_name, avatar_color").eq("id", userId).maybeSingle(),
     supabase
       .from("workspace_member")
@@ -37,30 +42,38 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       .eq("workspace_id", workspaceId)
       .eq("user_id", userId)
       .maybeSingle(),
-    latestMessages(supabase, workspaceId, channelId, userId),
+    supabase.rpc("sidebar_state", { ws: workspaceId }),
+    view?.membership === "member"
+      ? latestMessages(supabase, workspaceId, channelId, userId)
+      : Promise.resolve([]),
   ]);
+  const channels = (sidebar.data ?? []).map(({ id, name, visibility }) => ({
+    id,
+    name,
+    visibility,
+  }));
+  const nav = { workspaceId, channels, activeChannelId: channelId };
 
   return (
-    <main className="mx-auto flex h-dvh max-w-3xl flex-col">
-      <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
-        <h1 className="title">#{channel.name}</h1>
-        <SignOutButton />
-      </header>
-      <RealtimeProvider>
-        <MessageList
-          workspaceId={workspaceId}
-          channelId={channelId}
-          channelName={channel.name}
-          viewer={{
-            id: userId,
-            displayName: profile.data?.display_name ?? "",
-            avatarColor: profile.data?.avatar_color ?? 0,
-            role: role.data?.role ?? "member",
-          }}
-          initialMessages={messages}
-          canPost={Boolean(membership.data)}
-        />
-      </RealtimeProvider>
-    </main>
+    <div className="flex h-dvh">
+      <ChannelSidebar {...nav} />
+      <main className="flex min-w-0 flex-1 flex-col">
+        <NarrowChannelMenu {...nav} />
+        <RealtimeProvider>
+          <ChannelScreen
+            workspaceId={workspaceId}
+            channelId={channelId}
+            viewer={{
+              id: userId,
+              displayName: profile.data?.display_name ?? "",
+              avatarColor: profile.data?.avatar_color ?? 0,
+              role: role.data?.role ?? "member",
+            }}
+            initialView={view}
+            initialMessages={messages}
+          />
+        </RealtimeProvider>
+      </main>
+    </div>
   );
 }
