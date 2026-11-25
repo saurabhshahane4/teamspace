@@ -1,14 +1,25 @@
 # Dependencies and build output
 node_modules/
 .next/
+out/
 dist/
 build/
 coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 
 # Environment and secrets: list variable names in infra/README.md, never values
 .env
 .env.*
 !.env.example
+*.pem
 
 # Personal Claude Code files (team settings in .claude/settings.json stay tracked)
 CLAUDE.local.md
