@@ -7,7 +7,7 @@ import { useCallback, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
-import type { ErrorBody } from "@/lib/contracts/errors";
+import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
 import type { MembershipChanged } from "@/lib/contracts/realtime";
 import { applyChange, applyDelete, prependOlder } from "@/lib/messages/apply";
@@ -40,6 +40,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [hasOlder, setHasOlder] = useState(initialMessages.length >= PAGE_SIZE);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState("");
+  const [composerError, setComposerError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const access = view ? accessOf(view) : null;
@@ -165,7 +166,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
     }
   }
 
-  async function send(body: string) {
+  function send(body: string) {
     const clientMsgId = crypto.randomUUID();
     const optimistic: Row = {
       id: `pending:${clientMsgId}`,
@@ -185,9 +186,22 @@ export function ChannelScreen(props: ChannelScreenProps) {
       status: "sending",
     };
     setDraft("");
+    setComposerError(null);
     setRows((current) => [...current, optimistic]);
+    void deliver(optimistic);
+  }
 
-    let failed = true;
+  /** AC-31: Retry resends the same body and clientMsgId, so the server never stores it twice. */
+  function retry(row: Row) {
+    setRows((current) =>
+      current.map((r) => (r.id === row.id ? { ...r, status: "sending" as const } : r)),
+    );
+    void deliver(row);
+  }
+
+  /** POSTs an optimistic row; on failure it stays as "Not sent" with Retry (AC-31, hld §4.1). */
+  async function deliver(row: Row) {
+    const { body, clientMsgId } = row;
     try {
       const response = await fetch(`/api/channels/${channelId}/messages`, {
         method: "POST",
@@ -196,24 +210,25 @@ export function ChannelScreen(props: ChannelScreenProps) {
       });
       if (response.ok) {
         upsert((await response.json()) as Message);
-        failed = false;
-      } else {
-        const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
-        if (error?.error.code === "not_a_member" || error?.error.code === "channel_not_found") {
-          // ADR-0004: keep the unsent text, refetch the channel, show the reason (AC-14 (1)).
-          setRows((current) => current.filter((row) => row.id !== optimistic.id));
-          setDraft((current) => current || body);
-          await refreshView();
-          return;
-        }
+        return;
       }
+      const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
+      const code = error?.error.code;
+      if (code === "not_a_member" || code === "channel_not_found" || code === "message_too_long") {
+        // Keep the unsent text in the composer (ADR-0004, AC-14 (1); AC-41 for a 413).
+        setRows((current) => current.filter((r) => r.id !== row.id));
+        setDraft((current) => current || body);
+        if (code === "message_too_long") setComposerError(ERRORS.message_too_long.message);
+        else await refreshView();
+        return;
+      }
+      // 429 rate_limited and other failures: "Not sent" with Retry.
     } catch {
-      // Network failure: shown as "Not sent" below. Retry arrives in Slice 2.
+      // Network failure or a lost response: "Not sent" with Retry.
     }
-    if (failed)
-      setRows((current) =>
-        current.map((row) => (row.id === optimistic.id ? { ...row, status: "failed" } : row)),
-      );
+    setRows((current) =>
+      current.map((r) => (r.id === row.id ? { ...r, status: "failed" as const } : r)),
+    );
   }
 
   return (
@@ -257,13 +272,23 @@ export function ChannelScreen(props: ChannelScreenProps) {
               onLoadOlder={loadOlder}
               onEdit={edit}
               onDelete={remove}
+              onRetry={retry}
             />
           ) : (
             <div className="flex-1" aria-hidden />
           )}
           <div className="border-t border-ink-muted p-400">
             {access.kind === "member" ? (
-              <Composer channelName={view.name} value={draft} onChange={setDraft} onSend={send} />
+              <Composer
+                channelName={view.name}
+                value={draft}
+                onChange={(value) => {
+                  setDraft(value);
+                  setComposerError(null);
+                }}
+                onSend={send}
+                error={composerError}
+              />
             ) : (
               <DisabledComposer access={access} joining={joining} error={joinError} onJoin={join} />
             )}
