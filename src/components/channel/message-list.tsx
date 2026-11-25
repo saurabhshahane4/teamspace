@@ -34,7 +34,7 @@ export function MessageList(props: MessageListProps) {
     setRows((current) => merge(current, message));
   }, []);
 
-  useChannelTopic(channelId, async (event: MessageCreated) => {
+  const live = useChannelTopic(channelId, async (event: MessageCreated) => {
     if (event.parentId !== null) return; // replies belong to threads (Slice 5)
     const message = await messageById(supabase, workspaceId, event.messageId, viewer.id);
     if (message) upsert(message);
@@ -89,7 +89,11 @@ export function MessageList(props: MessageListProps) {
 
   return (
     <>
-      <section aria-label={`Messages in #${channelName}`} className="flex-1 overflow-y-auto">
+      <section
+        aria-label={`Messages in #${channelName}`}
+        data-realtime={live}
+        className="flex-1 overflow-y-auto"
+      >
         {rows.length === 0 ? (
           <p className="p-400 text-ink-muted">No messages yet.</p>
         ) : (
