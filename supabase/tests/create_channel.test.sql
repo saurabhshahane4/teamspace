@@ -39,9 +39,11 @@ create temp table priv on commit drop as
 select public.create_channel('a0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001',
   'secret-s3', 'private', null, null) as res;
 select is((select res -> 'channel' ->> 'visibility' from priv), 'private', 'AC-05 · Priya creates a private channel');
+-- The temp table isn't readable as authenticated, so carry the id in a setting.
+select set_config('test.priv_id', (select res -> 'channel' ->> 'id' from priv), true);
 select pg_temp.act_as('a0000000-0000-4000-8000-000000000004');
 set local role authenticated;
-select is((select count(*)::int from public.channel where id = (select (res -> 'channel' ->> 'id')::uuid from priv)),
+select is((select count(*)::int from public.channel where id = current_setting('test.priv_id')::uuid),
   0, 'AC-05 · Vikram reads 0 rows of Priya''s new private channel');
 reset role;
 
