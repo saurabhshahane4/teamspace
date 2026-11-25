@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { channelTopic, MessageCreated } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
@@ -19,13 +19,19 @@ export function useSupabase() {
   return client;
 }
 
-/** Subscribes to `channel:{id}` while mounted and calls `onMessageCreated` for each event. */
+export type TopicStatus = "joining" | "joined" | "error";
+
+/**
+ * Subscribes to `channel:{id}` while mounted and calls `onMessageCreated` for each event.
+ * Returns the subscription status.
+ */
 export function useChannelTopic(
   channelId: string,
   onMessageCreated: (event: MessageCreated) => void,
 ) {
   const supabase = useSupabase();
   const handler = useRef(onMessageCreated);
+  const [status, setStatus] = useState<TopicStatus>("joining");
   useEffect(() => {
     handler.current = onMessageCreated;
   });
@@ -43,11 +49,17 @@ export function useChannelTopic(
           const event = MessageCreated.safeParse(payload);
           if (event.success) handler.current(event.data);
         })
-        .subscribe();
+        .subscribe((state) => {
+          if (state === "SUBSCRIBED") setStatus("joined");
+          else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") setStatus("error");
+          else setStatus("joining");
+        });
     })();
     return () => {
       cancelled = true;
       if (topic) void supabase.removeChannel(topic);
     };
   }, [supabase, channelId]);
+
+  return status;
 }
