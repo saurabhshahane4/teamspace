@@ -2,7 +2,7 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(36);
 
 select tables_are(
   'public',
@@ -37,6 +37,35 @@ select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid'
   'anon', array[]::text[], 'anon cannot execute post_message');
 select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
   'service_role', array['EXECUTE'], 'service_role can execute post_message');
+
+-- Slice 1 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('%s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('channel_preview', array['uuid', 'uuid']),
+    ('join_channel', array['uuid', 'uuid', 'text']),
+    ('add_channel_member', array['uuid', 'uuid', 'uuid', 'text']),
+    ('leave_channel', array['uuid', 'uuid', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('channel_preview', array['uuid', 'uuid']),
+    ('join_channel', array['uuid', 'uuid', 'text']),
+    ('add_channel_member', array['uuid', 'uuid', 'uuid', 'text']),
+    ('leave_channel', array['uuid', 'uuid', 'text'])
+  ) as f(name, args);
+
+-- sidebar_state is a read helper for signed-in users (security invoker, so RLS applies)
+select function_privs_are('public', 'sidebar_state', array['uuid'], 'authenticated', array['EXECUTE'],
+  'authenticated can execute sidebar_state');
+select function_privs_are('public', 'sidebar_state', array['uuid'], 'anon', array[]::text[],
+  'anon cannot execute sidebar_state');
+select is((select prosecdef from pg_proc where oid = 'public.sidebar_state(uuid)'::regprocedure), false,
+  'sidebar_state runs as the caller (security invoker)');
+select is((select count(*)::int from pg_proc where proname = 'sidebar_state' and pronamespace = 'public'::regnamespace), 1,
+  'there is one sidebar_state');
 
 select is(
   (select count(*)::int from information_schema.schemata where schema_name = 'private'),
