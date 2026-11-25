@@ -64,6 +64,7 @@ export async function latestMessages(
   const { data, error } = await select(db)
     .eq("channel_id", channelId)
     .is("parent_id", null)
+    .is("deleted_at", null) // hidden until replies exist (AC-36, Slice 5; ADR-0007)
     .order("seq", { ascending: false })
     .limit(PAGE_SIZE);
   if (error) throw error;
@@ -82,4 +83,23 @@ export async function messageById(
   if (!data) return null;
   const [message] = await toMessages(db, workspaceId, viewerId, [data]);
   return message;
+}
+
+/** The page of top-level messages before `beforeSeq`, oldest first (AC-19, keyset on seq). */
+export async function olderMessages(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+  beforeSeq: number,
+): Promise<Message[]> {
+  const { data, error } = await select(db)
+    .eq("channel_id", channelId)
+    .is("parent_id", null)
+    .is("deleted_at", null)
+    .lt("seq", beforeSeq)
+    .order("seq", { ascending: false })
+    .limit(PAGE_SIZE);
+  if (error) throw error;
+  return toMessages(db, workspaceId, viewerId, (data ?? []).reverse());
 }

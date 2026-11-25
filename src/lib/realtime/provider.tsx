@@ -5,6 +5,8 @@ import {
   channelTopic,
   MembershipChanged,
   MessageCreated,
+  MessageDeleted,
+  MessageUpdated,
   userTopic,
 } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
@@ -29,12 +31,12 @@ export type TopicStatus = "idle" | "joining" | "joined" | "error";
 
 /**
  * Subscribes to one private topic while mounted and `enabled`, calling `onEvent` with each
- * broadcast of `event`. Returns the subscription status.
+ * broadcast of one of `events`. Returns the subscription status.
  */
 function usePrivateTopic(
   topicName: string,
-  event: string,
-  onEvent: (payload: unknown) => void,
+  events: string,
+  onEvent: (event: string, payload: unknown) => void,
   enabled: boolean,
 ) {
   const supabase = useSupabase();
@@ -54,42 +56,56 @@ function usePrivateTopic(
       // JWT. Refreshed before every join: membership may have changed since the last one.
       await supabase.realtime.setAuth();
       if (cancelled) return;
-      topic = supabase
-        .channel(topicName, { config: { private: true } })
-        .on("broadcast", { event }, ({ payload }) => handler.current(payload))
-        .subscribe((state) => {
-          const status: TopicStatus =
-            state === "SUBSCRIBED"
-              ? "joined"
-              : state === "CHANNEL_ERROR" || state === "TIMED_OUT"
-                ? "error"
-                : "joining";
-          if (!cancelled) setState({ topic: topicName, status });
-        });
+      topic = supabase.channel(topicName, { config: { private: true } });
+      // `events` is a comma-separated list, so the effect's dependency stays a string.
+      for (const event of events.split(","))
+        topic.on("broadcast", { event }, ({ payload }) => handler.current(event, payload));
+      topic.subscribe((state) => {
+        const status: TopicStatus =
+          state === "SUBSCRIBED"
+            ? "joined"
+            : state === "CHANNEL_ERROR" || state === "TIMED_OUT"
+              ? "error"
+              : "joining";
+        if (!cancelled) setState({ topic: topicName, status });
+      });
     })();
     return () => {
       cancelled = true;
       setState(null);
       if (topic) void supabase.removeChannel(topic);
     };
-  }, [supabase, topicName, event, enabled]);
+  }, [supabase, topicName, events, enabled]);
 
   if (!enabled) return "idle";
   return state?.topic === topicName ? state.status : "joining";
 }
 
-/** `channel:{id}` while `enabled` (the caller is a member): `message.created` events. */
-export function useChannelTopic(
-  channelId: string,
-  onMessageCreated: (event: MessageCreated) => void,
-  enabled = true,
-) {
+export interface ChannelHandlers {
+  onCreated: (event: MessageCreated) => void;
+  onUpdated: (event: MessageUpdated) => void;
+  onDeleted: (event: MessageDeleted) => void;
+}
+
+/**
+ * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`
+ * and `message.deleted` (api.md §6).
+ */
+export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created",
-    (payload) => {
-      const event = MessageCreated.safeParse(payload);
-      if (event.success) onMessageCreated(event.data);
+    "message.created,message.updated,message.deleted",
+    (event, payload) => {
+      if (event === "message.created") {
+        const parsed = MessageCreated.safeParse(payload);
+        if (parsed.success) handlers.onCreated(parsed.data);
+      } else if (event === "message.updated") {
+        const parsed = MessageUpdated.safeParse(payload);
+        if (parsed.success) handlers.onUpdated(parsed.data);
+      } else {
+        const parsed = MessageDeleted.safeParse(payload);
+        if (parsed.success) handlers.onDeleted(parsed.data);
+      }
     },
     enabled,
   );
@@ -103,7 +119,7 @@ export function useUserTopic(
   return usePrivateTopic(
     userTopic(userId),
     "membership.changed",
-    (payload) => {
+    (_event, payload) => {
       const event = MembershipChanged.safeParse(payload);
       if (event.success) onMembershipChanged(event.data);
     },

@@ -9,11 +9,12 @@ import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
 import type { ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
-import type { MembershipChanged, MessageCreated } from "@/lib/contracts/realtime";
-import { latestMessages, messageById } from "@/lib/messages/read";
+import type { MembershipChanged } from "@/lib/contracts/realtime";
+import { applyChange, applyDelete, prependOlder } from "@/lib/messages/apply";
+import { latestMessages, messageById, olderMessages, PAGE_SIZE } from "@/lib/messages/read";
 import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
 import { Composer, DisabledComposer } from "./composer";
-import { merge, MessageList, type Row } from "./message-list";
+import { MessageList, type Row } from "./message-list";
 
 interface ChannelScreenProps {
   workspaceId: string;
@@ -36,6 +37,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const router = useRouter();
   const [view, setView] = useState<ChannelView | null>(initialView);
   const [rows, setRows] = useState<Row[]>(initialMessages);
+  const [hasOlder, setHasOlder] = useState(initialMessages.length >= PAGE_SIZE);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState("");
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -43,7 +46,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const isMember = access?.kind === "member";
 
   const upsert = useCallback((message: Message) => {
-    setRows((current) => merge(current, message));
+    setRows((current) => applyChange(current, message));
   }, []);
 
   /** Loads the latest page under RLS; retries once if the new membership isn't visible yet. */
@@ -54,7 +57,22 @@ export function ChannelScreen(props: ChannelScreenProps) {
       messages = await latestMessages(supabase, workspaceId, channelId, viewer.id);
     }
     setRows(messages);
+    setHasOlder(messages.length >= PAGE_SIZE);
   }, [supabase, workspaceId, channelId, viewer.id]);
+
+  /** AC-19: the page before the oldest loaded message; stops at the channel's first. */
+  const loadOlder = useCallback(async () => {
+    const oldest = rows.find((row) => row.status === undefined);
+    if (!oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const older = await olderMessages(supabase, workspaceId, channelId, viewer.id, oldest.seq);
+      setRows((current) => prependOlder(current, older));
+      setHasOlder(older.length >= PAGE_SIZE);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [rows, loadingOlder, supabase, workspaceId, channelId, viewer.id]);
 
   /** Re-reads ChannelView and switches state; hides messages when no longer a member. */
   const refreshView = useCallback(async () => {
@@ -67,15 +85,58 @@ export function ChannelScreen(props: ChannelScreenProps) {
     return next;
   }, [channelId, view]);
 
-  const live = useChannelTopic(
-    channelId,
-    async (event: MessageCreated) => {
+  /** Events carry ids only (security rule 3): refetch the row under RLS and apply it. */
+  const refetch = useCallback(
+    async (event: { messageId: string; parentId: string | null }) => {
       if (event.parentId !== null) return; // replies belong to threads (Slice 5)
       const message = await messageById(supabase, workspaceId, event.messageId, viewer.id);
       if (message) upsert(message);
     },
+    [supabase, workspaceId, viewer.id, upsert],
+  );
+
+  const live = useChannelTopic(
+    channelId,
+    {
+      onCreated: refetch,
+      onUpdated: refetch,
+      onDeleted: (event) => setRows((current) => applyDelete(current, event)),
+    },
     isMember,
   );
+
+  /** AC-18: PATCH /api/messages/:id; the row is replaced with the server's copy. */
+  async function edit(id: string, body: string): Promise<string | null> {
+    try {
+      const response = await fetch(`/api/messages/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ body }),
+      });
+      if (response.ok) {
+        upsert((await response.json()) as Message);
+        return null;
+      }
+      const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
+      if (error?.error.code === "message_too_long")
+        return "Messages can be up to 4,000 characters.";
+      if (error?.error.code === "message_not_found") return "This message was deleted.";
+    } catch {
+      // Network failure: reported below; the editor keeps the text.
+    }
+    return "Couldn't save your edit. Try again.";
+  }
+
+  /** AC-18: DELETE /api/messages/:id after the dialog confirms; the row goes away. */
+  async function remove(id: string) {
+    try {
+      const response = await fetch(`/api/messages/${id}`, { method: "DELETE" });
+      if (response.ok || response.status === 404)
+        setRows((current) => current.filter((row) => row.id !== id));
+    } catch {
+      // Network failure: the message stays; the user can try again.
+    }
+  }
 
   const userLive = useUserTopic(viewer.id, async (event: MembershipChanged) => {
     if (event.channelId === channelId) {
@@ -186,7 +247,17 @@ export function ChannelScreen(props: ChannelScreenProps) {
       ) : (
         <>
           {isMember ? (
-            <MessageList channelName={view.name} rows={rows} live={live} />
+            <MessageList
+              channelName={view.name}
+              rows={rows}
+              live={live}
+              viewerId={viewer.id}
+              hasOlder={hasOlder}
+              loadingOlder={loadingOlder}
+              onLoadOlder={loadOlder}
+              onEdit={edit}
+              onDelete={remove}
+            />
           ) : (
             <div className="flex-1" aria-hidden />
           )}
