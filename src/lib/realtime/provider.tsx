@@ -12,8 +12,8 @@ import {
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 // ADR-0003: one private Realtime topic per open channel, plus the user's own `user:{id}` topic.
-// Events carry ids only (security rule 3); listeners refetch under RLS. Catch-up after a
-// reconnect arrives in Slice 2.
+// Events carry ids only (security rule 3); listeners refetch under RLS. After a drop, supabase-js
+// rejoins the topic and `onJoined` lets the caller catch up (src/lib/realtime/catch-up.ts).
 
 const RealtimeContext = createContext<ReturnType<typeof getBrowserClient> | null>(null);
 
@@ -38,13 +38,16 @@ function usePrivateTopic(
   events: string,
   onEvent: (event: string, payload: unknown) => void,
   enabled: boolean,
+  onJoined?: () => void,
 ) {
   const supabase = useSupabase();
   const handler = useRef(onEvent);
+  const joined = useRef(onJoined);
   // Status per topic, so a re-subscription starts at "joining" without a setState in the effect.
   const [state, setState] = useState<{ topic: string; status: TopicStatus } | null>(null);
   useEffect(() => {
     handler.current = onEvent;
+    joined.current = onJoined;
   });
 
   useEffect(() => {
@@ -67,7 +70,10 @@ function usePrivateTopic(
             : state === "CHANNEL_ERROR" || state === "TIMED_OUT"
               ? "error"
               : "joining";
-        if (!cancelled) setState({ topic: topicName, status });
+        if (cancelled) return;
+        setState({ topic: topicName, status });
+        // Every SUBSCRIBED, first join and rejoin after a drop: the caller catches up.
+        if (status === "joined") joined.current?.();
       });
     })();
     return () => {
@@ -85,6 +91,8 @@ export interface ChannelHandlers {
   onCreated: (event: MessageCreated) => void;
   onUpdated: (event: MessageUpdated) => void;
   onDeleted: (event: MessageDeleted) => void;
+  /** Each time the topic is (re)joined: catch up on what may have been missed (NFR-Reconnect). */
+  onJoined?: () => void;
 }
 
 /**
@@ -108,6 +116,7 @@ export function useChannelTopic(channelId: string, handlers: ChannelHandlers, en
       }
     },
     enabled,
+    handlers.onJoined,
   );
 }
 
