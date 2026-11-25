@@ -95,9 +95,10 @@ test.describe("private channel integrity @smoke", () => {
     await priya.goto(channelPath(FINANCE));
     await expect(priya.getByText("You're not a member of #finance")).toBeVisible();
     await expect(priya.locator('[data-user-realtime="joined"]')).toBeVisible();
-    let reloaded = false;
-    priya.on("framenavigated", (frame) => {
-      if (frame === priya.mainFrame()) reloaded = true;
+    // A reload replaces the document and loses this marker. (Playwright's framenavigated also
+    // fires for same-document history updates, such as the router refresh of the sidebar.)
+    await priya.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__sameDocument = true;
     });
 
     // "Add people" is Slice 3: Vikram adds her through the API from his signed-in context.
@@ -108,7 +109,9 @@ test.describe("private channel integrity @smoke", () => {
     const composer = priya.getByRole("textbox", { name: "Message #finance" });
     await expect(composer).toBeEnabled();
     await expect(priya.getByText("You're not a member of #finance")).toHaveCount(0);
-    expect(reloaded).toBe(false);
+    expect(
+      await priya.evaluate(() => (window as unknown as Record<string, unknown>).__sameDocument),
+    ).toBe(true);
 
     const reply = `Thanks Vikram ${Date.now()}`;
     await composer.fill(reply);
