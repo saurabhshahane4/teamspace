@@ -8,6 +8,7 @@ const COLUMNS =
   "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, author:profile!message_author_id_fkey(display_name, avatar_color)";
 
 export const PAGE_SIZE = 50;
+const CATCH_UP_PAGE = 200;
 
 const select = (db: Db) => db.from("message").select(COLUMNS);
 type Row = NonNullable<Awaited<ReturnType<typeof select>>["data"]>[number];
@@ -102,4 +103,33 @@ export async function olderMessages(
     .limit(PAGE_SIZE);
   if (error) throw error;
   return toMessages(db, workspaceId, viewerId, (data ?? []).reverse());
+}
+
+/**
+ * Top-level messages created, edited or deleted after `since` (change_seq), oldest change first:
+ * the catch-up read after a reconnect or a gap (NFR-Reconnect; api.md §4). Deleted rows are
+ * included so the client can remove them. Pages through large gaps.
+ */
+export async function changesSince(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+  since: number,
+): Promise<Message[]> {
+  const all: Message[] = [];
+  let after = since;
+  for (;;) {
+    const { data, error } = await select(db)
+      .eq("channel_id", channelId)
+      .is("parent_id", null)
+      .gt("change_seq", after)
+      .order("change_seq", { ascending: true })
+      .limit(CATCH_UP_PAGE);
+    if (error) throw error;
+    const rows = data ?? [];
+    all.push(...(await toMessages(db, workspaceId, viewerId, rows)));
+    if (rows.length < CATCH_UP_PAGE) return all;
+    after = rows.at(-1)!.change_seq;
+  }
 }

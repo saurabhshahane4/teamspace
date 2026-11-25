@@ -3,7 +3,7 @@
 import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
@@ -12,6 +12,7 @@ import type { Message } from "@/lib/contracts/messages";
 import type { MembershipChanged } from "@/lib/contracts/realtime";
 import { applyChange, applyDelete, prependOlder } from "@/lib/messages/apply";
 import { latestMessages, messageById, olderMessages, PAGE_SIZE } from "@/lib/messages/read";
+import { channelChanges, createCatchUp } from "@/lib/realtime/catch-up";
 import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
 import { Composer, DisabledComposer } from "./composer";
 import { MessageList, type Row } from "./message-list";
@@ -45,6 +46,22 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joinError, setJoinError] = useState<string | null>(null);
   const access = view ? accessOf(view) : null;
   const isMember = access?.kind === "member";
+
+  // NFR-Reconnect (hld §4.5): the highest changeSeq seen; a gap or a rejoin reads what was missed.
+  const [catchUp] = useState(() =>
+    createCatchUp({
+      initial: Math.max(0, ...initialMessages.map((m) => m.changeSeq)),
+      read: channelChanges(supabase, workspaceId, channelId, viewer.id),
+      apply: (message) => {
+        if (message.parentId === null) setRows((current) => applyChange(current, message));
+      },
+    }),
+  );
+  const joinedBefore = useRef(false);
+  const [joinedOnce, setJoinedOnce] = useState(false);
+  const [catchingUp, setCatchingUp] = useState(false);
+  /** Sends made while the connection is down, flushed in order after catch-up (AC-31). */
+  const queued = useRef<Row[]>([]);
 
   const upsert = useCallback((message: Message) => {
     setRows((current) => applyChange(current, message));
@@ -99,12 +116,32 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const live = useChannelTopic(
     channelId,
     {
-      onCreated: refetch,
-      onUpdated: refetch,
-      onDeleted: (event) => setRows((current) => applyDelete(current, event)),
+      onCreated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
+      onUpdated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
+      onDeleted: (event) =>
+        void catchUp.onEvent(event.changeSeq, () =>
+          setRows((current) => applyDelete(current, event)),
+        ),
+      onJoined: () => {
+        // The first join catches up silently (changes between the page render and the join);
+        // a rejoin keeps the banner until the missed changes are applied.
+        const rejoin = joinedBefore.current;
+        joinedBefore.current = true;
+        setJoinedOnce(true);
+        if (rejoin) setCatchingUp(true);
+        void catchUp
+          .resync()
+          .catch(() => {}) // the next event or rejoin tries again
+          .finally(async () => {
+            setCatchingUp(false);
+            for (const row of queued.current.splice(0)) await deliver(row);
+          });
+      },
     },
     isMember,
   );
+  /** "Reconnecting…" from leaving SUBSCRIBED until the catch-up after the rejoin (SCR-02). */
+  const reconnecting = isMember && joinedOnce && (live !== "joined" || catchingUp);
 
   /** AC-18: PATCH /api/messages/:id; the row is replaced with the server's copy. */
   async function edit(id: string, body: string): Promise<string | null> {
@@ -188,7 +225,9 @@ export function ChannelScreen(props: ChannelScreenProps) {
     setDraft("");
     setComposerError(null);
     setRows((current) => [...current, optimistic]);
-    void deliver(optimistic);
+    // Offline: the row stays "Sending" and is posted after reconnecting (hld §4.5).
+    if (reconnecting) queued.current.push(optimistic);
+    else void deliver(optimistic);
   }
 
   /** AC-31: Retry resends the same body and clientMsgId, so the server never stores it twice. */
@@ -233,6 +272,12 @@ export function ChannelScreen(props: ChannelScreenProps) {
 
   return (
     <div data-user-realtime={userLive} className="flex min-h-0 flex-1 flex-col">
+      {/* Always present so the change is announced; inverted offline banner (handoff Banner). */}
+      <div role="status">
+        {reconnecting && (
+          <p className="body-strong bg-ink px-400 py-200 text-center text-surface">Reconnecting…</p>
+        )}
+      </div>
       <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
         {view ? (
           <div className="flex min-w-0 items-center gap-100">
