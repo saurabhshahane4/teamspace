@@ -20,6 +20,8 @@ interface MessageListProps {
   /** Saves an edit; resolves to an error message, or null when saved (AC-18). */
   onEdit: (id: string, body: string) => Promise<string | null>;
   onDelete: (id: string) => Promise<void>;
+  /** Resends a "Not sent" row with its clientMsgId (AC-31). */
+  onRetry: (row: Row) => void;
 }
 
 /**
@@ -97,6 +99,7 @@ export function MessageList(props: MessageListProps) {
               onEndEdit={() => setEditing(null)}
               onSave={(body) => props.onEdit(row.id, body)}
               onAskDelete={() => setConfirming(row)}
+              onRetry={() => props.onRetry(row)}
             />
           ))}
         </ol>
@@ -153,6 +156,7 @@ interface MessageRowProps {
   onEndEdit: () => void;
   onSave: (body: string) => Promise<string | null>;
   onAskDelete: () => void;
+  onRetry: () => void;
 }
 
 function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
@@ -171,7 +175,18 @@ function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
               minute: "2-digit",
             })}
           </time>
-          {row.status === "failed" && <span className="small text-danger">Not sent</span>}
+          {row.status === "failed" && (
+            <>
+              <span className="small text-danger">Not sent</span>
+              <button
+                type="button"
+                onClick={actions.onRetry}
+                className="small text-link underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              >
+                Retry
+              </button>
+            </>
+          )}
         </div>
         {editing ? (
           <InlineEditor initial={row.body} onSave={actions.onSave} onDone={actions.onEndEdit} />

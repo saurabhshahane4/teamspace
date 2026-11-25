@@ -2,6 +2,7 @@
 
 import type { KeyboardEvent } from "react";
 import type { ChannelAccess } from "@/lib/channels/access";
+import { composerLimit } from "@/lib/messages/limit";
 
 interface ComposerProps {
   channelName: string;
@@ -9,13 +10,20 @@ interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
   onSend: (body: string) => void;
+  /** Why the last send came back (a 413 from a client that skipped the check, AC-41). */
+  error?: string | null;
 }
 
-/** Message composer (handoff §2 Composer, full). Enter sends; Shift+Enter adds a new line. */
-export function Composer({ channelName, value, onChange, onSend }: ComposerProps) {
+/**
+ * Message composer (handoff §2 Composer, full). Enter sends; Shift+Enter adds a new line. From
+ * 3,500 characters a counter shows; above 4,000 Send is disabled and Enter is blocked (AC-41).
+ */
+export function Composer({ channelName, value, onChange, onSend, error }: ComposerProps) {
+  const limit = composerLimit(value);
+
   function send() {
     const text = value.trim();
-    if (!text) return;
+    if (!text || limit.over) return;
     onSend(text);
   }
 
@@ -28,7 +36,7 @@ export function Composer({ channelName, value, onChange, onSend }: ComposerProps
 
   return (
     <form
-      className="flex items-end gap-200"
+      className="flex flex-wrap items-end gap-200"
       onSubmit={(event) => {
         event.preventDefault();
         send();
@@ -44,15 +52,27 @@ export function Composer({ channelName, value, onChange, onSend }: ComposerProps
         placeholder={`Message #${channelName}`}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
+        aria-invalid={limit.over || undefined}
+        aria-describedby={limit.counter || error ? "composer-limit" : undefined}
         className="body min-h-input flex-1 resize-none rounded-md border border-ink-muted bg-surface p-200 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       />
       <button
         type="submit"
-        disabled={!value.trim()}
+        disabled={!value.trim() || limit.over}
         className="h-control rounded-md bg-accent px-300 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-50"
       >
         Send
       </button>
+      {(limit.counter || error) && (
+        <p
+          id="composer-limit"
+          aria-live="polite"
+          className={`small w-full ${limit.over || error ? "text-danger" : "text-ink-muted"}`}
+        >
+          {error && <span>{error} </span>}
+          {limit.counter}
+        </p>
+      )}
     </form>
   );
 }
