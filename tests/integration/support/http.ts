@@ -5,14 +5,22 @@ export const SEED_PASSWORD = "teamspace-local-only";
 export const ACME = "b0000000-0000-4000-8000-000000000001";
 export const GENERAL = "c0000000-0000-4000-8000-000000000001";
 
+interface RequestOptions {
+  headers?: Record<string, string>;
+  cookies?: string[];
+}
+
 /** A same-origin JSON POST, as the app's own pages send it. */
-export function post(
+export function post(path: string, body?: unknown, options: RequestOptions = {}) {
+  return send("POST", path, body, options);
+}
+
+/** A same-origin JSON request with any method (PATCH, DELETE, …). */
+export function send(
+  method: string,
   path: string,
   body?: unknown,
-  {
-    headers = {},
-    cookies = [] as string[],
-  }: { headers?: Record<string, string>; cookies?: string[] } = {},
+  { headers = {}, cookies = [] }: RequestOptions = {},
 ) {
   const all: Record<string, string> = {
     "content-type": "application/json",
@@ -21,7 +29,7 @@ export function post(
   };
   if (cookies.length) all.cookie = cookies.join("; ");
   return new NextRequest(new URL(path, APP_URL), {
-    method: "POST",
+    method,
     headers: all,
     body: body === undefined ? undefined : JSON.stringify(body),
   });

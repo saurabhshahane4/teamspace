@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST as postMessage } from "@/app/api/channels/[id]/messages/route";
 import { createServiceClient } from "@/lib/supabase/service";
 import { FINANCE, GENERAL, PRIYA, params, post, sessionFor } from "./support/http";
@@ -10,10 +10,12 @@ import { FINANCE, GENERAL, PRIYA, params, post, sessionFor } from "./support/htt
 const db = createServiceClient(); // test-only checks of rows the user can't read (audit_event)
 let priya: string[];
 let meera: string[];
+let vikram: string[];
 
 beforeAll(async () => {
   priya = await sessionFor("priya@acme.test");
   meera = await sessionFor("meera@acme.test");
+  vikram = await sessionFor("vikram@acme.test");
 });
 
 function send(channelId: string, body: unknown, cookies: string[]) {
@@ -115,5 +117,54 @@ describe("POST /api/channels/:id/messages", () => {
 
     expect(response.status).toBe(400);
     expect((await response.json()).error.fields).toHaveProperty("body");
+  });
+});
+
+// docs/api.md §5 · 10 messages per user per 10 s. Under AC-31 because the UI keeps a 429 as
+// "Not sent" (docs/plans/slice-2.md Q-S2-3). Vikram posts nowhere else in these files.
+describe("POST /api/channels/:id/messages · rate limit", () => {
+  const posted: string[] = [];
+
+  // Move this test's messages out of the window so later tests and files aren't limited.
+  afterAll(async () => {
+    if (posted.length === 0) return;
+    const { error } = await db
+      .from("message")
+      .update({ created_at: new Date(Date.now() - 60_000).toISOString() })
+      .in("id", posted);
+    if (error) throw error;
+  });
+
+  it("AC-31 · the 11th post in 10 s returns 429 rate_limited with retryAfter", async () => {
+    let lastClientMsgId = "";
+    for (let i = 1; i <= 10; i++) {
+      lastClientMsgId = randomUUID();
+      const response = await send(
+        GENERAL,
+        { body: `Burst ${i}`, clientMsgId: lastClientMsgId },
+        vikram,
+      );
+      expect(response.status).toBe(201);
+      posted.push((await response.json()).id);
+    }
+
+    const clientMsgId = randomUUID();
+    const response = await send(GENERAL, { body: "One too many", clientMsgId }, vikram);
+
+    expect(response.status).toBe(429);
+    const { error } = await response.json();
+    expect(error.code).toBe("rate_limited");
+    expect(error.retryAfter).toBeGreaterThanOrEqual(1);
+    expect(error.retryAfter).toBeLessThanOrEqual(10);
+    const { count } = await db
+      .from("message")
+      .select("id", { count: "exact", head: true })
+      .eq("client_msg_id", clientMsgId);
+    expect(count).toBe(0);
+
+    // AC-31: retrying a message that was stored returns it, even inside the limit.
+    const retry = await send(GENERAL, { body: "Burst 10", clientMsgId: lastClientMsgId }, vikram);
+    expect(retry.status).toBe(200);
+    expect((await retry.json()).id).toBe(posted.at(-1));
   });
 });

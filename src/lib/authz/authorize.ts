@@ -60,28 +60,69 @@ export function decide(action: Action, facts: ChannelFacts): Decision {
 }
 
 /**
- * Loads the facts with the service client (it must see channels the actor can't) and decides.
+ * The actor may read the channel's messages: a channel member, or a member or admin of the
+ * workspace when the channel is public. Same rule as `private.actor_can_read_channel`.
  */
-export async function authorize(
-  db: SupabaseClient<Database>,
+export function canReadChannel(facts: ChannelFacts): boolean {
+  if (!facts.channel) return false;
+  if (facts.isChannelMember) return true;
+  return (
+    facts.channel.visibility === "public" && (facts.role === "member" || facts.role === "admin")
+  );
+}
+
+/** Message actions (AC-18): the author's only. */
+export type MessageAction = "message.edit" | "message.delete";
+
+export interface MessageFacts {
+  /** null when the message doesn't exist. */
+  message: { authorId: string; deleted: boolean } | null;
+  canReadChannel: boolean;
+  /** The message's channel's workspace; null when there's no message or channel. */
+  workspaceId: string | null;
+}
+
+/**
+ * The decision for editing or deleting a message. Checks run in `edit_message` /
+ * `delete_message`'s order: a caller who can't read the channel may not learn the message exists
+ * (AC-37), then author only, then a deleted message is gone.
+ */
+export function decideMessage(
+  // Both actions have the same rule today; the parameter keeps call sites explicit.
+  _action: MessageAction,
   actorId: string,
-  action: Action,
-  resource: { channelId: string },
-): Promise<Decision> {
+  facts: MessageFacts,
+): Decision {
+  const deny = (code: ErrorCode): Decision => ({
+    allowed: false,
+    code,
+    workspaceId: facts.workspaceId,
+  });
+  if (!facts.message || !facts.canReadChannel || !facts.workspaceId)
+    return deny("message_not_found");
+  if (facts.message.authorId !== actorId) return deny("forbidden_role");
+  if (facts.message.deleted) return deny("message_not_found");
+  return { allowed: true, workspaceId: facts.workspaceId };
+}
+
+type Db = SupabaseClient<Database>;
+
+/** The channel facts for an actor, read with the service client (it sees every channel). */
+async function loadChannelFacts(db: Db, actorId: string, channelId: string): Promise<ChannelFacts> {
   const { data: channel, error } = await db
     .from("channel")
     .select("workspace_id, visibility")
-    .eq("id", resource.channelId)
+    .eq("id", channelId)
     .is("deleted_at", null)
     .maybeSingle();
   if (error) throw error;
-  if (!channel) return decide(action, { channel: null, isChannelMember: false, role: null });
+  if (!channel) return { channel: null, isChannelMember: false, role: null };
 
   const [member, workspaceMember] = await Promise.all([
     db
       .from("channel_member")
       .select("user_id")
-      .eq("channel_id", resource.channelId)
+      .eq("channel_id", channelId)
       .eq("user_id", actorId)
       .maybeSingle(),
     db
@@ -94,9 +135,49 @@ export async function authorize(
   if (member.error) throw member.error;
   if (workspaceMember.error) throw workspaceMember.error;
 
-  return decide(action, {
+  return {
     channel: { workspaceId: channel.workspace_id, visibility: channel.visibility },
     isChannelMember: Boolean(member.data),
     role: workspaceMember.data?.role ?? null,
+  };
+}
+
+/**
+ * Loads the facts with the service client (it must see channels the actor can't) and decides.
+ */
+export async function authorize(
+  db: Db,
+  actorId: string,
+  action: Action,
+  resource: { channelId: string },
+): Promise<Decision> {
+  return decide(action, await loadChannelFacts(db, actorId, resource.channelId));
+}
+
+/** `authorize()` for a message action: loads the message and its channel's facts, then decides. */
+export async function authorizeMessage(
+  db: Db,
+  actorId: string,
+  action: MessageAction,
+  resource: { messageId: string },
+): Promise<Decision> {
+  const { data: message, error } = await db
+    .from("message")
+    .select("channel_id, author_id, deleted_at")
+    .eq("id", resource.messageId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!message)
+    return decideMessage(action, actorId, {
+      message: null,
+      canReadChannel: false,
+      workspaceId: null,
+    });
+
+  const facts = await loadChannelFacts(db, actorId, message.channel_id);
+  return decideMessage(action, actorId, {
+    message: { authorId: message.author_id, deleted: message.deleted_at !== null },
+    canReadChannel: canReadChannel(facts),
+    workspaceId: facts.channel?.workspaceId ?? null,
   });
 }

@@ -12,7 +12,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 // docs/api.md §3.5 · AC-13, AC-14 (2)(3), AC-31, AC-41. Handler order is security rule 1.
 const RpcResult = z.union([
   z.object({ ok: z.literal(true), created: z.boolean(), message: z.object({ id: z.uuid() }) }),
-  z.object({ ok: z.literal(false), code: z.string() }),
+  z.object({ ok: z.literal(false), code: z.string(), retryAfter: z.number().int().optional() }),
 ]);
 
 export const POST = mutation<RouteContext<"/api/channels/[id]/messages">>(
@@ -51,7 +51,9 @@ export const POST = mutation<RouteContext<"/api/channels/[id]/messages">>(
     });
     if (error) throw error;
     const result = RpcResult.parse(data);
-    if (!result.ok) throw new ApiFailure(knownCode(result.code));
+    // rate_limited carries retryAfter in seconds (docs/api.md §2, §5); the client keeps the
+    // message as "Not sent" (AC-31).
+    if (!result.ok) throw new ApiFailure(knownCode(result.code), { retryAfter: result.retryAfter });
 
     // Read back as the caller, under RLS, joined to the author's profile and role.
     const message = await messageById(supabase, decision.workspaceId, result.message.id, user.id);

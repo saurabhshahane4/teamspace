@@ -17,7 +17,7 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 1 | 4 · UI and e2e | `slice-1/pr-4-ui-e2e` | 1.3 | done | #11. Channel page states from ChannelView (non-member, admin not joined, not found), live `membership.changed` on `user:{id}`, unsent text kept on 403, minimal sidebar; AC-14 c1/c4/c5/c6, AC-07, AC-12 e2e + axe; done-acs |
 | 2 | 1 · Slice 2 plan | `slice-2/pr-1-plan` | 1.4 | done | #12. Docs only. `docs/plans/slice-2.md`; open questions Q-S2-1 to Q-S2-4 there |
 | 2 | 2 · Database | `slice-2/pr-2-database` | 2.1 | done | #13. `message_revision`, `edit_message`, `delete_message`, `post_message` rate limit, `message.updated` / `message.deleted`; pgTAP |
-| 2 | 3 · API | `slice-2/pr-3-api` | 2.2 | todo | `PATCH`/`DELETE /api/messages/:id`, 429 `rate_limited`; AC-18, AC-31, AC-41 integration |
+| 2 | 3 · API | `slice-2/pr-3-api` | 2.2 | done | #14. `PATCH`/`DELETE /api/messages/:id`, 429 `rate_limited` with `retryAfter`; `authorizeMessage` (author only, `message_not_found` when the channel isn't readable); AC-18, AC-31, AC-41 integration. Denied edits/deletes not audited, 403 is `forbidden_role` (Q-S2-1) |
 | 2 | 4 · History, avatars, edit and delete | `slice-2/pr-4-history-edit` | 2.3 | todo | AC-17, AC-19, AC-18 e2e; live updated/deleted |
 | 2 | 5 · Send reliability | `slice-2/pr-5-send-reliability` | 2.4 | todo | Retry (AC-31), counter (AC-41) |
 | 2 | 6 · Reconnect and catch-up | `slice-2/pr-6-reconnect` | 2.5 | todo | NFR-Reconnect banner and catch-up; done-acs |

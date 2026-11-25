@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Action, decide } from "./authorize";
+import { type Action, canReadChannel, decide, decideMessage } from "./authorize";
 
 // ADR-0004 layer 2 · the PRD §2.2 matrix for the channel actions.
 describe("decide · channel.post", () => {
@@ -104,5 +104,75 @@ describe("decide · PRD §2.2 channel matrix", () => {
         code: "channel_not_found",
         workspaceId: null,
       });
+  });
+});
+
+// AC-18 · edit and delete are the author's only; a caller who can't read the channel may not
+// learn the message exists (AC-37). Mirrors edit_message / delete_message (ADR-0004 layer 3).
+describe("decideMessage · message.edit and message.delete", () => {
+  const PRIYA = "priya";
+  const VIKRAM = "vikram";
+  const own = { authorId: PRIYA, deleted: false };
+
+  for (const action of ["message.edit", "message.delete"] as const) {
+    it(`AC-18 · allows the author to ${action.split(".")[1]} their own message`, () => {
+      expect(
+        decideMessage(action, PRIYA, { message: own, canReadChannel: true, workspaceId: "ws" }),
+      ).toEqual({ allowed: true, workspaceId: "ws" });
+    });
+
+    it(`AC-18 · denies another member who can read the channel with forbidden_role (${action})`, () => {
+      expect(
+        decideMessage(action, VIKRAM, { message: own, canReadChannel: true, workspaceId: "ws" }),
+      ).toEqual({ allowed: false, code: "forbidden_role", workspaceId: "ws" });
+    });
+
+    it(`AC-18 · answers message_not_found when the caller can't read the channel (${action})`, () => {
+      for (const actor of [PRIYA, VIKRAM])
+        expect(
+          decideMessage(action, actor, { message: own, canReadChannel: false, workspaceId: "ws" }),
+        ).toEqual({ allowed: false, code: "message_not_found", workspaceId: "ws" });
+    });
+
+    it(`AC-18 · answers message_not_found for a missing or deleted message (${action})`, () => {
+      expect(
+        decideMessage(action, PRIYA, { message: null, canReadChannel: false, workspaceId: null }),
+      ).toEqual({ allowed: false, code: "message_not_found", workspaceId: null });
+      expect(
+        decideMessage(action, PRIYA, {
+          message: { authorId: PRIYA, deleted: true },
+          canReadChannel: true,
+          workspaceId: "ws",
+        }),
+      ).toEqual({ allowed: false, code: "message_not_found", workspaceId: "ws" });
+    });
+  }
+});
+
+describe("canReadChannel", () => {
+  const facts = (visibility: Visibility, role: Role, isChannelMember: boolean) => ({
+    channel: { workspaceId: "ws", visibility },
+    isChannelMember,
+    role,
+  });
+
+  it.each([
+    ["public", "member", false, true],
+    ["public", "admin", false, true],
+    ["public", "guest", false, false],
+    ["public", null, false, false],
+    ["private", "member", false, false],
+    ["private", "admin", false, false],
+    ["private", "guest", true, true],
+    ["private", "member", true, true],
+  ] as [Visibility, Role, boolean, boolean][])(
+    "%s channel as %s (in channel: %s) → %s",
+    (visibility, role, isChannelMember, expected) => {
+      expect(canReadChannel(facts(visibility, role, isChannelMember))).toBe(expected);
+    },
+  );
+
+  it("is false for a missing or deleted channel", () => {
+    expect(canReadChannel({ channel: null, isChannelMember: false, role: null })).toBe(false);
   });
 });
