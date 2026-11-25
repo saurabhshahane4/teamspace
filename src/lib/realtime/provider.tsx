@@ -1,11 +1,17 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { channelTopic, MessageCreated } from "@/lib/contracts/realtime";
+import {
+  channelTopic,
+  MembershipChanged,
+  MessageCreated,
+  userTopic,
+} from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
-// ADR-0003: one private Realtime topic per open channel. Events carry ids only (security rule 3);
-// listeners refetch under RLS. Catch-up after a reconnect arrives in Slice 2.
+// ADR-0003: one private Realtime topic per open channel, plus the user's own `user:{id}` topic.
+// Events carry ids only (security rule 3); listeners refetch under RLS. Catch-up after a
+// reconnect arrives in Slice 2.
 
 const RealtimeContext = createContext<ReturnType<typeof getBrowserClient> | null>(null);
 
@@ -19,47 +25,88 @@ export function useSupabase() {
   return client;
 }
 
-export type TopicStatus = "joining" | "joined" | "error";
+export type TopicStatus = "idle" | "joining" | "joined" | "error";
 
 /**
- * Subscribes to `channel:{id}` while mounted and calls `onMessageCreated` for each event.
- * Returns the subscription status.
+ * Subscribes to one private topic while mounted and `enabled`, calling `onEvent` with each
+ * broadcast of `event`. Returns the subscription status.
  */
-export function useChannelTopic(
-  channelId: string,
-  onMessageCreated: (event: MessageCreated) => void,
+function usePrivateTopic(
+  topicName: string,
+  event: string,
+  onEvent: (payload: unknown) => void,
+  enabled: boolean,
 ) {
   const supabase = useSupabase();
-  const handler = useRef(onMessageCreated);
-  const [status, setStatus] = useState<TopicStatus>("joining");
+  const handler = useRef(onEvent);
+  // Status per topic, so a re-subscription starts at "joining" without a setState in the effect.
+  const [state, setState] = useState<{ topic: string; status: TopicStatus } | null>(null);
   useEffect(() => {
-    handler.current = onMessageCreated;
+    handler.current = onEvent;
   });
 
   useEffect(() => {
+    if (!enabled) return;
     let topic: ReturnType<typeof supabase.channel> | null = null;
     let cancelled = false;
     (async () => {
-      // Private topics are authorised by the RLS policy on realtime.messages with the user's JWT.
+      // Private topics are authorised by the RLS policy on realtime.messages with the user's
+      // JWT. Refreshed before every join: membership may have changed since the last one.
       await supabase.realtime.setAuth();
       if (cancelled) return;
       topic = supabase
-        .channel(channelTopic(channelId), { config: { private: true } })
-        .on("broadcast", { event: "message.created" }, ({ payload }) => {
-          const event = MessageCreated.safeParse(payload);
-          if (event.success) handler.current(event.data);
-        })
+        .channel(topicName, { config: { private: true } })
+        .on("broadcast", { event }, ({ payload }) => handler.current(payload))
         .subscribe((state) => {
-          if (state === "SUBSCRIBED") setStatus("joined");
-          else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") setStatus("error");
-          else setStatus("joining");
+          const status: TopicStatus =
+            state === "SUBSCRIBED"
+              ? "joined"
+              : state === "CHANNEL_ERROR" || state === "TIMED_OUT"
+                ? "error"
+                : "joining";
+          if (!cancelled) setState({ topic: topicName, status });
         });
     })();
     return () => {
       cancelled = true;
+      setState(null);
       if (topic) void supabase.removeChannel(topic);
     };
-  }, [supabase, channelId]);
+  }, [supabase, topicName, event, enabled]);
 
-  return status;
+  if (!enabled) return "idle";
+  return state?.topic === topicName ? state.status : "joining";
+}
+
+/** `channel:{id}` while `enabled` (the caller is a member): `message.created` events. */
+export function useChannelTopic(
+  channelId: string,
+  onMessageCreated: (event: MessageCreated) => void,
+  enabled = true,
+) {
+  return usePrivateTopic(
+    channelTopic(channelId),
+    "message.created",
+    (payload) => {
+      const event = MessageCreated.safeParse(payload);
+      if (event.success) onMessageCreated(event.data);
+    },
+    enabled,
+  );
+}
+
+/** `user:{id}`: `membership.changed` events for the signed-in user (AC-14 (5), AC-12). */
+export function useUserTopic(
+  userId: string,
+  onMembershipChanged: (event: MembershipChanged) => void,
+) {
+  return usePrivateTopic(
+    userTopic(userId),
+    "membership.changed",
+    (payload) => {
+      const event = MembershipChanged.safeParse(payload);
+      if (event.success) onMembershipChanged(event.data);
+    },
+    true,
+  );
 }
