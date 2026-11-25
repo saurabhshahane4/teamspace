@@ -15,7 +15,13 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 1 | 2 · Database | `slice-1/pr-2-database` | 1.1 | done | #9. `channel_preview`, `join_channel`, `add_channel_member`, `leave_channel`, `sidebar_state`, `membership.changed`, RLS matrix pgTAP. Join/add/leave take an optional `p_request_id` for audit rows. Members adding to a public channel refused (`forbidden_role`) pending an answer |
 | 1 | 3 · API | `slice-1/pr-3-api` | 1.2 | done | #10. `GET /api/channels/:id`, join, members, leave; AC-14 c2–c6, AC-07, AC-15 integration |
 | 1 | 4 · UI and e2e | `slice-1/pr-4-ui-e2e` | 1.3 | done | #11. Channel page states from ChannelView (non-member, admin not joined, not found), live `membership.changed` on `user:{id}`, unsent text kept on 403, minimal sidebar; AC-14 c1/c4/c5/c6, AC-07, AC-12 e2e + axe; done-acs |
-| 2 | 1 · Slice 2 plan | `slice-2/pr-1-plan` | 1.4 | todo | Docs only |
+| 2 | 1 · Slice 2 plan | `slice-2/pr-1-plan` | 1.4 | in-review | Docs only. `docs/plans/slice-2.md`; open questions Q-S2-1 to Q-S2-4 there |
+| 2 | 2 · Database | `slice-2/pr-2-database` | 2.1 | todo | `message_revision`, `edit_message`, `delete_message`, `post_message` rate limit, `message.updated` / `message.deleted`; pgTAP |
+| 2 | 3 · API | `slice-2/pr-3-api` | 2.2 | todo | `PATCH`/`DELETE /api/messages/:id`, 429 `rate_limited`; AC-18, AC-31, AC-41 integration |
+| 2 | 4 · History, avatars, edit and delete | `slice-2/pr-4-history-edit` | 2.3 | todo | AC-17, AC-19, AC-18 e2e; live updated/deleted |
+| 2 | 5 · Send reliability | `slice-2/pr-5-send-reliability` | 2.4 | todo | Retry (AC-31), counter (AC-41) |
+| 2 | 6 · Reconnect and catch-up | `slice-2/pr-6-reconnect` | 2.5 | todo | NFR-Reconnect banner and catch-up; done-acs |
+| 2 | Staging NFR-01 / NFR-04 measurement | — | 2.6 | needs-human | Needs the Slice 0 staging work |
 | 3 | 1 · Slice 3 plan | `slice-3/pr-1-plan` | slice 2 | todo | Docs only |
 | 4 | 1 · Slice 4 plan | `slice-4/pr-1-plan` | slice 3 | todo | Docs only |
 | 5 | 1 · Slice 5 plan | `slice-5/pr-1-plan` | slice 4 | todo | Docs only |
