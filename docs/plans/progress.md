@@ -12,7 +12,7 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 0 | 5 · E2E, health, staging | `slice-0/pr-5-e2e-health` | 0.4 | done | #7. 5.1–5.2 (health, AC-16 e2e, axe). 5.3–5.6 are the needs-human row below |
 | 0 | 5 (staging part) · tasks 5.3–5.6, prerequisites P3–P7 | — | 0.5 | needs-human | Staging Supabase/Vercel projects, GitHub `staging` secrets, staging users, manual check |
 | 1 | 1 · Slice 1 plan | `slice-1/pr-1-plan` | 0.5 | done | #8. Docs only. `docs/plans/slice-1.md`; open questions Q-S1-1, Q-S1-2 there |
-| 1 | 2 · Database | `slice-1/pr-2-database` | 1.1 | todo | `channel_preview`, `join_channel`, `add_channel_member`, `leave_channel`, `sidebar_state`, `membership.changed`, RLS matrix pgTAP |
+| 1 | 2 · Database | `slice-1/pr-2-database` | 1.1 | in-review | #9. `channel_preview`, `join_channel`, `add_channel_member`, `leave_channel`, `sidebar_state`, `membership.changed`, RLS matrix pgTAP |
 | 1 | 3 · API | `slice-1/pr-3-api` | 1.2 | todo | `GET /api/channels/:id`, join, members, leave; AC-14 c2–c6, AC-07, AC-15 integration |
 | 1 | 4 · UI and e2e | `slice-1/pr-4-ui-e2e` | 1.3 | todo | Non-member and admin states, live membership, sidebar; AC-14 c1/c4/c5/c6, AC-12 e2e; done-acs |
 | 2 | 1 · Slice 2 plan | `slice-2/pr-1-plan` | 1.4 | todo | Docs only |

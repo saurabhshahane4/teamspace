@@ -187,8 +187,23 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
+            "add_channel_member":
+{ Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string,"p_user": string }; Returns: Json
+                           },
+            "channel_preview":
+{ Args: { "p_actor": string,"p_channel": string }; Returns: Json
+                           },
+            "join_channel":
+{ Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
+                           },
+            "leave_channel":
+{ Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
+                           },
             "post_message":
 { Args: { "p_actor": string,"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
+                           },
+            "sidebar_state":
+{ Args: { "ws": string }; Returns: { "id": string,"mention_count": number,"name": string,"unread_count": number,"visibility": Database["public"]["Enums"]["channel_visibility"] }[]
                            }
           }
           Enums: {
