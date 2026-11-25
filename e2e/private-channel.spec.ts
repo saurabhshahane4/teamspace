@@ -24,7 +24,8 @@ async function resetFinance(browser: import("@playwright/test").Browser) {
     const page = await context.newPage();
     await signIn(page, email);
     const response = await api(page, `/api/channels/${FINANCE}/leave`);
-    expect([200, 403, 404]).toContain(response.status());
+    // 204 left; 403 not_a_member when already out of it.
+    expect([204, 403]).toContain(response.status());
     await context.close();
   }
 }
