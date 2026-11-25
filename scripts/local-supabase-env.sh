@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Prints the public Supabase settings of the local stack (`supabase start`) as KEY=value lines,
-# for CI (`>> "$GITHUB_ENV"`) and the integration tests. Only public values: the anon key is
-# meant for browsers. It never prints the server-only key.
+# Prints the Supabase settings of the local stack (`supabase start`) as KEY=value lines, for CI
+# (`>> "$GITHUB_ENV"`) and the integration tests. By default only public values (the anon key is
+# meant for browsers). `--server` adds the local stack's service-role key, which the server reads
+# in src/lib/supabase/service.ts. Local stacks use fixed development keys; never point this at a
+# hosted project.
 set -euo pipefail
 
 status="$(supabase status -o env)"
@@ -18,3 +20,10 @@ fi
 
 echo "NEXT_PUBLIC_SUPABASE_URL=$url"
 echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$key"
+
+if [ "${1:-}" = "--server" ]; then
+  server_key="$(value SERVICE_ROLE_KEY)"
+  [ -n "$server_key" ] || server_key="$(value SECRET_KEY)"
+  [ -n "$server_key" ] || { echo "local-supabase-env: no service-role key in 'supabase status'." >&2; exit 1; }
+  echo "SUPABASE_SERVICE_ROLE_KEY=$server_key"
+fi

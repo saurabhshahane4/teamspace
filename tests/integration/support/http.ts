@@ -34,3 +34,19 @@ export function sessionCookies(response: Response): string[] {
     .filter((cookie) => !/max-age=0\b/i.test(cookie))
     .map((cookie) => cookie.split(";")[0]);
 }
+
+export const FINANCE = "c0000000-0000-4000-8000-000000000002";
+export const PRIYA = "a0000000-0000-4000-8000-000000000002";
+
+/** Session cookies for a seed user, from the real sign-in handler. */
+export async function sessionFor(email: string): Promise<string[]> {
+  const { POST: signIn } = await import("@/app/api/auth/sign-in/route");
+  const response = await signIn(post("/api/auth/sign-in", { email, password: SEED_PASSWORD }));
+  if (response.status !== 200) throw new Error(`sign-in as ${email} failed: ${response.status}`);
+  return sessionCookies(response);
+}
+
+/** The second argument Next.js passes to a dynamic route handler. */
+export const params = <T extends Record<string, string>>(value: T) => ({
+  params: Promise.resolve(value),
+});
