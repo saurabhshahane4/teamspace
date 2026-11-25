@@ -1,0 +1,176 @@
+# teamspace · Technical requirements document
+
+**Version:** 1.0 · **Date:** 22 November 2026 · **Owner:** Engineering
+**Sources:** `docs/brd.md` v1.0, `docs/prd.md` v1.2, `docs/decisions.md`, `docs/adr/`, `docs/data-model.md`, `docs/api.md`, `docs/hld.md`
+
+This document turns the PRD into technical requirements: measurable targets, security requirements, how we test, and the order we build in. It links to ADRs rather than repeating them.
+
+---
+
+## 1. Scope
+
+The MVP in PRD §3.2: sign-in and workspaces, invitations, public and private channels, real-time messaging, threads and mentions, presence and typing, read state, audit log. Stretch and out-of-scope items (PRD §3.3, §3.4) are not built.
+
+## 2. Architecture summary
+
+| Area | Decision | ADR |
+|---|---|---|
+| Stack | Next.js App Router + TypeScript, Supabase (Postgres, Auth, Realtime), one app | 0002 |
+| Real-time | Broadcast on private topics, thin events, per-channel sequence catch-up | 0003 |
+| Permissions | RLS for reads; writes only via `/api` → `authorize()` → SQL function | 0004 |
+| Audit | Append-only `audit_event` | 0005 |
+| Auth | Supabase Auth, email and password | 0006 |
+| Messages | Tokens for mentions, soft delete, revisions, `client_msg_id` | 0007 |
+| Presence and read state | Realtime Presence, client-side away; `last_read_seq` | 0008 |
+| Invitations | Own tables, single-use hashed tokens | 0009 |
+| Join requests | Any channel member approves; 14-day expiry | 0010 |
+| Front end | Tokens pipeline, `next/font`, server and client split | 0011 |
+| Responsive and accessibility | 768 / 1024 px; axe in CI | 0012 |
+| Hosting | Vercel + Supabase per environment | 0013 |
+
+Diagrams and flows: `docs/hld.md`. Tables and policies: `docs/data-model.md`. Endpoints and errors: `docs/api.md`.
+
+---
+
+## 3. Non-functional requirements
+
+| ID | Requirement | Target | How measured | Source |
+|---|---|---|---|---|
+| NFR-01 | Message delivery | p95 < 1 s from send to render on another client | Synthetic test on staging: 2 clients, 200 messages, timestamps compared; and k6 load run with 500 connected clients before launch | AC-16, BO-3 |
+| NFR-02 | Channel open | p95 < 1.5 s to first messages rendered | Playwright trace timing on staging; Vercel Speed Insights | PRD §6 |
+| NFR-03 | Availability | 99.5% monthly | Uptime check on `/api/health` every minute | PRD §6 |
+| NFR-04 | Reconnect | Banner within 3 s; no gaps or duplicates after reconnect | Playwright: offline → post from another client → online → assert | NFR-Reconnect |
+| NFR-05 | Presence | Online/away visible to others within 5 s; dropped connection within 60 s | Playwright with fake timers + two contexts | PRD §6 Presence |
+| NFR-06 | Accessibility | WCAG 2.1 AA; zero serious/critical axe violations | axe in Playwright on every state, 360/768/1280 px, both themes; manual keyboard + VoiceOver per slice | BR-10, ADR-0012 |
+| NFR-07 | Responsive | Usable 360–1440 px | Playwright screenshots at 360, 768, 1024, 1440 | PRD §6 |
+| NFR-08 | Scale | 500 members and 200 channels per workspace | Seeded load workspace on staging | BRD §8 |
+| NFR-09 | Auditability | Every permission event in §4.3 has exactly one audit row | Integration tests | BR-09 |
+| NFR-10 | Privacy | 0 unauthorised reads or posts in private channels | RLS matrix tests (pgTAP) + API tests on every PR | BO-4 |
+
+---
+
+## 4. Security requirements
+
+### 4.1 Rules that must always hold
+
+| ID | Rule | Enforced by | Verified by |
+|---|---|---|---|
+| SEC-01 | RLS enabled on every `public` table | Migrations | `pnpm db:check-rls` in CI |
+| SEC-02 | `authenticated` has no INSERT/UPDATE/DELETE on app tables; `anon` has nothing | Grants in migration 0001 | pgTAP grant tests |
+| SEC-03 | Every `/api` mutation calls `authorize()` before writing | Code review + test | Route test that lists all route files and checks each is covered by an authz test |
+| SEC-04 | Service-role key never reaches the browser | Only `src/lib/supabase/service.ts` reads it; `server-only` import | Claude Code hook + CI grep; bundle check in CI |
+| SEC-05 | Realtime events carry no message content | Trigger code | pgTAP on trigger payloads |
+| SEC-06 | No raw HTML is rendered from message bodies | Renderer escapes; no `dangerouslySetInnerHTML` | Lint rule + unit tests with XSS payloads |
+| SEC-07 | Invitation and session secrets stored only as hashes | `token_hash` | Unit test |
+| SEC-08 | Mutating requests check `Origin` | Middleware | API test |
+| SEC-09 | Secrets never committed | `.gitignore`, `.env.example` only | gitleaks in CI |
+
+### 4.2 Threat notes (to expand before Week 6)
+
+Abuse of the service-role key; RLS policy gaps when a table is added; IDOR on ids in `/api` paths; invitation token leakage via logs or referrers (link page sets `Referrer-Policy: no-referrer`); audit log flooding (shares message rate limit); stale Realtime topic authorization (mitigated by thin events).
+
+### 4.3 Audit events
+
+As listed in ADR-0005. The AC-14 set: `channel.post_denied` (c3) and `channel.admin_joined` (c6).
+
+---
+
+## 5. Test strategy
+
+### 5.1 Layers
+
+| Layer | Tool | Owns | Runs |
+|---|---|---|---|
+| Database | pgTAP via `supabase test db` | RLS for every table × role (§5.3), grants, write functions, triggers and payloads, constraints | Every PR |
+| Unit | Vitest | `authorize()` matrix, Zod contracts, mention parsing and rendering, catch-up/gap logic, presence timer, unread maths | Every PR |
+| Integration | Vitest against local Supabase | `/api` route handlers end to end (HTTP status, error codes, audit rows), idempotency, rate limits | Every PR |
+| End to end | Playwright + `@axe-core/playwright` | Journeys J-01–J-15 per role, realtime with two browser contexts, accessibility, responsive | Every PR (smoke set); full set on `main` |
+| Performance | k6 + synthetic Playwright on staging | NFR-01, NFR-02, NFR-08 | Nightly on staging; before launch |
+
+### 5.2 Naming and traceability
+
+- Test names start with the AC id and condition: `AC-14 c2 · returns 403 not_a_member for a direct API call`.
+- pgTAP files are named by area: `supabase/tests/rls_messages.test.sql`; each assertion's description carries the AC.
+- A script (`pnpm trace`) lists every AC in PRD v1.2 and the tests that mention it; CI fails if an MVP AC whose slice is done has no test.
+
+### 5.3 The RLS matrix
+
+Seed users (data-model §9) × tables × operations. For each cell the test asserts rows visible or zero rows / permission denied. Minimum cells for the private-channel model:
+
+| Caller | `#finance` (private, not member) | `#project-x` (private, member/invited) | `#general` (public) |
+|---|---|---|---|
+| Priya (member) | 0 messages, 0 channel rows | read | read |
+| Arjun (admin, not joined) | 0 messages until joined | — | read |
+| Meera (guest) | 0 rows; preview → `channel_not_found` | read | **0 rows** |
+| Anonymous | nothing | nothing | nothing |
+
+### 5.4 AC-14 test map
+
+| Condition | Layer | Test |
+|---|---|---|
+| c1 Composer disabled with reason | E2E | Priya opens `#finance` link → composer disabled, reason text, no messages in DOM |
+| c2 Direct API call returns 403 | Integration | `POST /api/channels/finance/messages` as Priya → 403 `not_a_member`, no row inserted; direct Supabase insert → rejected |
+| c3 Blocked attempt audited | Integration + pgTAP | Exactly one `audit_event` with `channel.post_denied`, actor Priya, outcome `denied` |
+| c4 Invited guest unaffected | Integration + E2E | Meera posts in `#project-x` → 201 and visible to Priya |
+| c5 Posting enables on membership | E2E (two contexts) | Priya on the `#finance` page; Vikram (channel member) adds Priya → messages load and composer enables without reload |
+| c6 Admin may join and post, logged | Integration + E2E | Arjun joins `#finance` → `channel.admin_joined` row in same transaction; post → 201 |
+
+### 5.5 CI gates (`.github/workflows/ci.yml`)
+
+A pull request merges only when all pass: lint, typecheck, `tokens:check`, `db:check-rls`, gitleaks, pgTAP, unit, integration, Playwright smoke + axe, build. Coverage is reported, not gated; AC traceability is gated (§5.2).
+
+### 5.6 Definition of done (per slice)
+
+1. Every AC in the slice has passing tests at the layer in §5.4 style, named by AC.
+2. RLS and grants tests updated for any new table.
+3. axe clean; keyboard walk-through and VoiceOver pass recorded in the PR.
+4. `docs/` updated if behaviour or contracts changed (spec first).
+5. Deployed to staging and smoke-tested there.
+
+---
+
+## 6. Development plan
+
+Slices are vertical: database → API → UI → tests, each deployable. Course weeks are shown where they apply; later slices follow in order. Milestones, sizes and the phases after the MVP are in `docs/roadmap.md`.
+
+| Slice | Goal | ACs | Exit criteria |
+|---|---|---|---|
+| **0 · Walking skeleton** (Week 3) | Prove the architecture end to end | AC-01 (seed users), AC-13, AC-16 (basic) | Next.js app + Supabase local and staging; migrations 0001–0006 (minimal); sign in as seed user; open `#general`; post; second browser receives it via Realtime; CI green; deployed to staging |
+| **1 · Private channel integrity** (Week 4) | The running example, test-first | **AC-14 (1–6)**, AC-07, AC-12, AC-15 | §5.4 tests all pass; RLS matrix §5.3 passes; audit rows verified |
+| **2 · Messaging core** | Reliable messaging | AC-16, AC-17, AC-18, AC-19, AC-31, AC-41, NFR-Reconnect | Pagination, edit/delete, idempotent retry, catch-up E2E |
+| **3 · Channels** | Create, browse, join, leave, members | AC-05, AC-06, AC-08, AC-10, AC-11, AC-35, AC-37 | SCR-06, SCR-07, SCR-13 complete |
+| **4 · Workspaces, invitations, guests** | Bring people in with the right role | AC-02, AC-03, AC-04, AC-09, AC-28, AC-29, AC-30, AC-38, AC-39, AC-40 | Invitation emails on staging; guest RLS matrix |
+| **5 · Threads and mentions** | Side discussions and attention | AC-20, AC-21, AC-22, AC-23, AC-36 | Thread panel; mention menu scoped |
+| **6 · Presence, typing, unreads** | Know what you've missed | AC-24, AC-25, AC-26, AC-27 | Cross-tab read sync E2E |
+| **7 · Join requests** | Request and approve access | AC-32, AC-33, AC-34 | SCR-06 Requests designed and built |
+| **Hardening** (Week 5–6) | Ready for production | NFR-01–NFR-10 | Load test, security review, threat model, runbook, production deploy with rollback drill |
+
+Slice 1 comes before the general messaging work on purpose: it is the course's running example and exercises every layer of the permission model.
+
+---
+
+## 7. Environments and configuration
+
+As in ADR-0013 and `infra/README.md`. Variable names only are listed there; values live in Vercel, Supabase and GitHub secrets.
+
+## 8. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| RLS policy mistake leaks private content | BO-4 | Writes impossible from client; RLS matrix tests on every PR; thin events; review checklist |
+| Supabase Realtime quotas lower than needed | AC-16, AC-26 | Check plan limits in Slice 0; 80-topic cap with polling fallback; load test |
+| Two permission layers drift apart (`authorize()` vs RLS) | Inconsistent behaviour | Both tested against the same PRD §2.2 matrix fixture |
+| Service-role key misuse | Full data access | One module, `server-only`, hook + CI checks |
+| Vendor lock-in | Migration cost later | Plain Postgres + SQL migrations; Supabase-specific code isolated in `src/lib/supabase` and `src/lib/realtime` |
+| Scope creep from stretch items | Timeline | PRD §3.3 stays out; new behaviour needs an AC first |
+
+## 9. Open items
+
+| Item | Owner | Needed by |
+|---|---|---|
+| Who may remove someone from a channel (assumed admins only) | Product | Slice 3 |
+| Retention of deleted message text in `message_revision` | Security | Before production |
+| SCR-06 Requests section and SCR-04 "Request declined" visual design | Design | Slice 7 |
+| Prototype breakpoint updated to 768 px | Design | Slice 3 |
+| Supabase plan and region; Vercel region | Engineering | Slice 0 |
+| Email provider account (Resend or Postmark) | Engineering | Slice 4 |

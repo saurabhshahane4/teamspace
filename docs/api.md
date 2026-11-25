@@ -1,0 +1,225 @@
+# teamspace · API and error contract
+
+**Version:** 1.0 · **Date:** 22 November 2026 · **Owner:** Engineering
+**Sources:** `docs/prd.md` v1.2, `docs/data-model.md`, ADR-0003, ADR-0004, ADR-0006, ADR-0007, ADR-0009, ADR-0010
+**Implements in:** `src/app/api/**/route.ts`, schemas in `src/lib/contracts/`
+
+The app has three interfaces:
+1. **Product API**: `/api/*` route handlers. Every write goes here. AC-14 (2) is tested against it.
+2. **Direct reads**: supabase-js queries from server components and the browser, filtered by RLS (`docs/data-model.md` §6).
+3. **Realtime events**: Supabase Realtime topics (§6).
+
+---
+
+## 1. Conventions
+
+- JSON in and out, `camelCase` fields. Ids are UUID strings. Times are ISO 8601 UTC.
+- **Auth:** the Supabase session cookie set by `@supabase/ssr`. Every handler gets the user with `supabase.auth.getUser()` (or `getClaims()`); no user → 401.
+- **CSRF:** mutating requests must carry an `Origin` header matching the app's origin, otherwise 403 `forbidden_origin`.
+- **Validation:** every body and query string is parsed with its Zod schema from `src/lib/contracts`. Unknown fields are rejected.
+- **Request id:** every response has an `x-request-id` header, also returned in error bodies and written to audit rows.
+- **Status codes:** 200 read or idempotent repeat, 201 created, 204 no content.
+
+### Handler outline (every write)
+```ts
+const user = await requireUser(req);                          // 401
+const input = Schema.parse(await req.json());                 // 400
+const decision = await authorize(user, "channel.post", { channelId });
+if (!decision.allowed) {
+  await writeAudit({ action: "channel.post_denied", outcome: "denied", reason: decision.code, … });
+  return apiError(decision.code);                             // 403 / 404
+}
+const result = await rpc("post_message", { … });              // re-checks inside the transaction
+return result.ok ? json(result.data, 201) : apiError(result.code);
+```
+
+---
+
+## 2. Error contract
+
+```json
+{ "error": { "code": "not_a_member", "message": "You're not a member of #finance.", "requestId": "b2c1…", "fields": {}, "retryAfter": 0 } }
+```
+`fields` (validation) and `retryAfter` (seconds) appear only when relevant. The client maps `code` to UI and never parses `message`.
+
+| HTTP | Code | Meaning | UI |
+|---|---|---|---|
+| 400 | `validation_failed` | Body or query failed its schema; `fields` lists problems | Inline field errors |
+| 400 | `invalid_credentials` | Sign-in failed; same for unknown email and wrong password (AC-02) | "Email or password is incorrect" |
+| 401 | `unauthenticated` | No or expired session | Go to SCR-01 |
+| 403 | `forbidden_origin` | Missing or foreign `Origin` | Generic error |
+| 403 | `not_a_member` | Caller isn't in the channel | Non-member state, composer disabled with reason (AC-14 (1)) |
+| 403 | `forbidden_role` | Caller's role can't do this | Hide or disable the action |
+| 404 | `channel_not_found` | Doesn't exist, deleted, or caller may not know it exists | Not found state (AC-37) |
+| 404 | `message_not_found` | Doesn't exist or not visible | Toast |
+| 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
+| 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
+| 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
+| 409 | `already_member` | Already in the workspace or channel | Inline |
+| 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
+| 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
+| 409 | `limit_reached` | 500 members or 200 channels (BRD §8) | Inline |
+| 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
+| 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
+| 413 | `message_too_long` | Over 4,000 characters (AC-41) | Counter state |
+| 422 | `invalid_parent` | Reply target is itself a reply, deleted, or in another channel | Toast |
+| 429 | `rate_limited` | Too many requests; `retryAfter` | Keep the message as "Not sent" |
+| 500 | `internal_error` | Unexpected; logged with `requestId` | "Something went wrong" |
+
+Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Adding a code means updating this table.
+
+---
+
+## 3. Endpoints
+
+**Who** uses the PRD §2.2 roles. "Channel member" means the caller has a `channel_member` row.
+
+### 3.1 Auth (wrappers around Supabase Auth, so errors match §2)
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/auth/sign-in` | anyone | `{ email, password }` → 200 `{ redirectTo }` (last workspace, or create-workspace) | 400 `invalid_credentials`*, 429 | AC-01, AC-02, AC-03, AC-04 |
+| `POST /api/auth/sign-up` | anyone | `{ email, password, displayName }` → 201 `{ confirmationSent: true }` | 400 | AC-04 |
+| `POST /api/auth/sign-out` | signed in | — → 204 | | |
+| `POST /api/auth/reset-password` | anyone | `{ email }` → 200 always | 429 | AC-40 |
+| `POST /api/auth/update-password` | signed in via reset link | `{ password }` → 204 | 400 | AC-40 |
+
+\* `invalid_credentials` (400): "Email or password is incorrect". The same response whether or not the email exists (AC-02).
+
+### 3.2 Workspaces
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/workspaces` | signed in | `{ name }` → 201 `Workspace` (caller is admin) | 400 | AC-04, AC-39 |
+| `POST /api/workspaces/:wsId/open` | workspace member | — → 204 (sets `last_workspace_id`) | 404 | AC-03 |
+
+### 3.3 Channels
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/workspaces/:wsId/channels` | member, admin | `{ name, visibility, topic? }` → 201 `Channel` | 400, 403 `forbidden_role`, 409 `channel_name_taken` / `limit_reached` | AC-05, AC-35 |
+| `GET /api/channels/:id` | workspace member | → 200 `ChannelView` (below) | 404 `channel_not_found` | AC-07, AC-11, AC-37 |
+| `PATCH /api/channels/:id` | channel member | `{ topic }` → 200 `Channel` | 403, 404 | AC-11 |
+| `POST /api/channels/:id/join` | member, admin (public); admin (private) | — → 200 `ChannelView` | 403 `forbidden_role`, 404 | AC-06, AC-14 (6) |
+| `POST /api/channels/:id/leave` | channel member | — → 204 | 403 | AC-10 |
+| `POST /api/channels/:id/members` | channel member (private), admin | `{ userId }` → 201 | 403, 404, 409 `already_member` | AC-08 |
+| `DELETE /api/channels/:id/members/:userId` | admin | — → 204 | 403, 404 | J-07 X6 |
+| `POST /api/channels/:id/read` | channel member | `{ seq }` → 204 | 403 | AC-27 |
+
+`ChannelView`:
+```ts
+{
+  id: string; name: string; visibility: "public" | "private";
+  membership: "member" | "none";
+  // present only when membership = "member", or public and role isn't guest:
+  topic?: string; memberCount?: number; lastSeq?: number; lastReadSeq?: number;
+  // present only when membership = "none":
+  canJoin?: boolean;                  // public (member/admin) or private (admin)
+  joinRequest?: { status: "pending" | "declined"; retryAfter?: number } | null;
+}
+```
+A guest or outsider opening a channel they can't see gets 404 `channel_not_found`, never a `ChannelView` (AC-37).
+
+### 3.4 Join requests
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/channels/:id/join-requests` | member, admin | — → 201 `JoinRequest` | 403 `forbidden_role` (guest), 404, 409 `request_pending` / `request_cooldown` / `already_member` | AC-32, AC-33 |
+| `POST /api/join-requests/:id/approve` | channel member | — → 200 `JoinRequest` | 403, 404, 410 | AC-33, AC-14 (5) |
+| `POST /api/join-requests/:id/decline` | channel member | — → 200 `JoinRequest` | 403, 404, 410 | AC-33 |
+
+### 3.5 Messages
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/channels/:id/messages` | channel member | `{ body, clientMsgId, parentId? }` → **201** `Message`, or **200** with the existing message when `clientMsgId` repeats | 400, **403 `not_a_member`** (audited), 404, 413, 422, 429 | AC-13, **AC-14 (2) (3)**, AC-20, AC-22, AC-31, AC-41 |
+| `PATCH /api/messages/:id` | author | `{ body }` → 200 `Message` | 403, 404, 413 | AC-18 |
+| `DELETE /api/messages/:id` | author | — → 204 | 403, 404 | AC-18, AC-36 |
+| `POST /api/mentions/seen` | signed in | `{ messageIds: string[] }` (max 100) → 204 | 400 | AC-23 |
+
+`Message`:
+```ts
+{
+  id: string; channelId: string; parentId: string | null;
+  author: { id: string; displayName: string; avatarColor: number; role: "member" | "admin" | "guest" };
+  body: string;                 // "" when deleted
+  seq: number; changeSeq: number;
+  createdAt: string; editedAt: string | null; deleted: boolean;
+  replyCount: number; lastReplyAt: string | null;
+  mentions: string[];           // user ids
+  clientMsgId?: string;         // only on the author's own messages
+}
+```
+
+### 3.6 Invitations
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/workspaces/:wsId/invitations` | admin | `{ email, role: "member" \| "guest", channelIds?: string[] }` → 201 `Invitation` (email sent) | 400 (guest without channels), 403, 409 `already_member` | RULE-2, AC-28, AC-29 |
+| `POST /api/invitations/:id/resend` | admin | — → 200 `Invitation` (old link revoked) | 403, 404 | AC-30 |
+| `GET /api/invitations/lookup?token=` | anyone with the link | → 200 `{ workspaceName, role, email, accountExists }` | 404 `invitation_not_found`, 410 `invitation_expired` | AC-28, AC-30, AC-38 |
+| `POST /api/invitations/accept` | anyone with the link | `{ token, displayName?, password? }` → 200 `{ redirectTo }`. New account: name and password required. Existing account: must be signed in as that email | 400, 401, 404, 410 | AC-28, AC-30, AC-38 |
+
+### 3.7 Profile and health
+
+| Method · Path | Who | Body → Response | AC |
+|---|---|---|---|
+| `PATCH /api/me` | signed in | `{ displayName }` → 200 `Profile` | SCR-10 |
+| `GET /api/health` | anyone | → 200 `{ ok: true, db: "up" }` or 503 | ADR-0013 |
+
+---
+
+## 4. Direct reads (supabase-js, under RLS)
+
+These read straight from Supabase with the user's session. RLS guarantees they return only what the caller may see. A non-member simply gets no rows, not an error.
+
+| Read | Query | Used by | AC |
+|---|---|---|---|
+| Sidebar | `rpc('sidebar_state', { ws })` | SCR-02 | AC-12, AC-23, AC-26 |
+| Latest messages | `message` where `channel_id`, `parent_id is null`, order `seq desc`, limit 50 | SCR-04 | AC-17, AC-19 |
+| Older or newer page | same with `seq < cursor` or `seq > cursor` | SCR-04 | AC-19 |
+| Open at first unread | 25 with `seq <= last_read_seq` + 25 with `seq > last_read_seq` | SCR-04 | AC-27 |
+| Catch-up | `message` where `channel_id` and `change_seq > n`, order `change_seq` | Reconnect | NFR-Reconnect |
+| One message (after an event) | `message` by id, joined to `profile` | Realtime | AC-16 |
+| Thread replies | `message` where `parent_id`, order `seq` | SCR-05 | AC-20, AC-21 |
+| Members | `channel_member` joined to `profile`, `workspace_member.role` | SCR-06 | AC-11, AC-24 |
+| Mention menu | `rpc('mention_candidates', { channel, prefix })` | Composer | AC-21, AC-22 |
+| Browse | `channel` where `workspace_id`, `visibility = 'public'` | SCR-13 | AC-06, AC-07 |
+| Join requests | `join_request` where `channel_id`, `status = 'pending'` | SCR-06 | AC-33 |
+| Invitations | `invitation` where `workspace_id` (admins) | SCR-12 | AC-28, AC-30 |
+
+Server components use the same queries with the server client for the first render (ADR-0011).
+
+---
+
+## 5. Rate limits
+
+| What | Limit | Enforced in | Response |
+|---|---|---|---|
+| Sign-in attempts | Supabase Auth defaults, tuned in dashboard | Supabase Auth | 429 |
+| Password reset emails | Supabase Auth defaults | Supabase Auth | 429 (UI still shows the same message) |
+| Messages | 10 per user per 10 s | `post_message` | 429 `rate_limited` |
+| Join requests | 10 per user per hour | `request_join` | 429 |
+| Invitations | 100 per workspace per hour | `create_invitation` | 429 |
+| Typing broadcasts | 1 per 3 s per user per channel | Client | — |
+
+---
+
+## 6. Realtime events
+
+Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payload types are in `src/lib/contracts/realtime.ts`. Every server event payload includes `v: 1` for versioning.
+
+| Event | Topic | Payload | Client does | AC |
+|---|---|---|---|---|
+| `message.created` | `channel:{id}` | `{ messageId, parentId, authorId, seq, changeSeq }` | Gap check; fetch message; append, or bump reply count; update sidebar unread | AC-16, AC-20, AC-26 |
+| `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
+| `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
+| `typing` | `channel:{id}` | `{ userId }` | Show indicator for 5 s | AC-25 |
+| `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
+| `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |
+| `read_state.updated` | `user:{id}` | `{ channelId, lastReadSeq }` | Clear the count in every tab | AC-27 |
+| `mention.created` | `user:{id}` | `{ messageId, channelId }` | Bump mention badge | AC-23 |
+| `join_request.decided` | `user:{id}` | `{ requestId, channelId, status }` | Update the request state | AC-33 |
+| presence | `workspace:{id}` | `{ userId, status: "online" \| "away" }` | Update dots | AC-24 |
+
+**Client rules:** apply events idempotently by id and `changeSeq`; on a gap or a resubscribe, run catch-up (§4) before applying newer events; never trust an event's content, always refetch under RLS.

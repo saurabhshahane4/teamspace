@@ -1,0 +1,391 @@
+# teamspace · Screens
+
+**Version:** 1.1 · **Sources:** `docs/brd.md` v1.0, `docs/prd.md` v1.2, `docs/appflow.md` v1.1, `docs/decisions.md` · **Owner:** Design
+**Next:** the design system is scoped by §5 Shared components; the screens are designed from §3.
+
+---
+
+## 1. How to read this file
+
+- Each screen lists its **states**: default, loading, empty, error, and every permission or role variant.
+- **Role variants** come from PRD §2.2 (roles and permissions). If a role sees something different, that's a state.
+- ACs are cited by ID; `AC-14 (n)` is condition n of AC-14.
+- **MVP** screens are designed and built. **Stretch** screens are outlined only.
+
+---
+
+## 2. Screen inventory
+
+| ID | Screen | Type | Scope | Stories | Journeys |
+|---|---|---|---|---|---|
+| SCR-01 | Sign-in | Page | MVP | US-01 | J-01, J-15 |
+| SCR-02 | Workspace home + sidebar | App frame | MVP | US-01, US-04, US-12, US-13 | J-01 to J-06, J-08, J-11 to J-13 |
+| SCR-03 | Create workspace | Page | MVP | US-02 | J-02 |
+| SCR-04 | Channel view | Main area | MVP | US-04, US-07 to US-13 | J-04 to J-13 |
+| SCR-05 | Thread panel | Side panel | MVP | US-10, US-11 | J-09 to J-11 |
+| SCR-06 | Channel members + settings | Modal | MVP | US-05, US-06, US-12 | J-05, J-06, J-07, J-12 |
+| SCR-07 | Create channel | Modal | MVP | US-03 | J-03 |
+| SCR-08 | Search | Page | Stretch | n/a | n/a |
+| SCR-09 | Direct messages | Main area | Stretch | n/a | n/a |
+| SCR-10 | Profile + presence | Modal | MVP | US-12 | J-12 |
+| SCR-11 | Notifications | Panel | Stretch | n/a | n/a |
+| SCR-12 | Invite people | Modal | MVP | US-14 | J-14 |
+| SCR-13 | Browse channels | Main area | MVP | US-04 | J-04 |
+| SCR-14 | Accept invitation | Page | MVP | US-15 | J-15 |
+
+**Layout:** SCR-02 is the frame for every signed-in screen. Its sidebar is always present, while SCR-04, SCR-09 and SCR-13 replace the main area. SCR-05 opens beside SCR-04. Modals open over the frame.
+
+---
+
+## 3. MVP screens
+
+### SCR-01 · Sign-in
+
+- **Purpose:** Get a returning user into their workspace.
+- **Entry points:** E-01 (signed out); from SCR-14 when the invitee already has an account
+- **Key elements:** product mark · email · password · "Sign in" button
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Page opens | Empty form; "Sign in" disabled until both fields are filled | AC-01 |
+| Submitting | After clicking "Sign in" | Button shows a spinner; fields read-only | AC-01 |
+| Error: credentials | Wrong email or password | "Email or password is incorrect", never which one | AC-02 |
+| Error: network | Request fails | "Couldn't sign in. Check your connection and try again." | NEW |
+| Reset password | Clicked "Forgot password?" | Email field; after sending: "If that email has an account, we've sent a reset link." | AC-40 |
+
+- **ACs covered:** AC-01, AC-02, AC-03 (redirect target), AC-40
+- **Components:** input, button, inline-error
+- **Responsive:** single column at all widths; form max width 400 px.
+
+### SCR-02 · Workspace home + sidebar
+
+- **Purpose:** The app frame: switch channels, see unreads and mentions, reach every other screen.
+- **Entry points:** E-02; after sign-in, workspace creation or accepting an invitation
+- **Key elements:**
+  - **Header:** workspace name · user avatar with presence (opens SCR-10)
+  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only)
+  - **Main area:** the current channel (SCR-04) or Browse (SCR-13)
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Signed in with channels | Sidebar with channels; last-opened channel in the main area | AC-03, AC-12 |
+| Loading | Sidebar data loading | Skeleton channel list | NEW |
+| Empty | No channels (new workspace, or left them all) | "You're not in any channels yet" with "Browse channels" and "Create a channel"; admins also see "Invite people" | AC-10, NEW |
+| Unread | New messages since last visit | Channel names bold, unread count; mention badge where mentioned | AC-23, AC-26 |
+| Offline | Connection lost | "Reconnecting…" banner across the top within 3 s; presence greyed; missed messages appear after reconnecting | NFR-Reconnect |
+
+**Role variants**
+
+| Role | Differences |
+|---|---|
+| Member | "+" and "Browse channels" shown; no "Invite people" |
+| Admin | Also shows "Invite people" |
+| Guest | Only invited channels; no "+", "Browse channels" or "Invite people"; "Guest" label by their name |
+
+- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27
+- **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state
+- **Responsive:** tablet → sidebar collapses to a rail with icons and badges; narrow → sidebar behind a menu button, main area full width.
+
+### SCR-03 · Create workspace
+
+- **Purpose:** First-run path for a user who belongs to no workspace.
+- **Entry points:** J-01 X3
+- **Key elements:** "You're not in a workspace yet" · workspace name · "Create" button
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Page opens | Name field; "Create" disabled until a name is entered | AC-04 |
+| Submitting | After "Create" | Button spinner | AC-04 |
+| Error | Request fails | Inline error with "Try again"; name kept | NEW |
+
+- **ACs covered:** AC-04
+- **Components:** input, button, inline-error
+- **Responsive:** single column at all widths.
+
+### SCR-04 · Channel view
+
+- **Purpose:** Read and post messages in one channel.
+- **Entry points:** sidebar · E-04 shared link · E-05 unread · E-06 mention · SCR-13 · SCR-07
+- **Key elements:**
+  - **Channel header:** name · lock if private · topic · member count (opens SCR-06)
+  - **Message list:** author, avatar with presence, time, text, "(edited)", reply count · "new messages" divider · hover actions: Reply in thread, Edit, Delete (own messages only)
+  - **Composer:** text area · @mention autocomplete · Send
+  - **Typing indicator:** under the message list
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Member opens a channel with messages | Latest 50 messages, oldest to newest; composer enabled | AC-12, AC-17, AC-19 |
+| Loading | Messages being fetched | Skeleton message rows; composer disabled | AC-19 |
+| Loading older | Scrolled to the top | Spinner at the top of the list | AC-19 |
+| Empty | No messages yet | "No messages yet. Start the conversation." Composer enabled | NEW |
+| Error | Messages fail to load | "Couldn't load messages" with Retry | NEW |
+| Unread | Opened with unread messages | List opens at the "new messages" divider | AC-27 |
+| Mention target | Opened from a mention | Mentioned message highlighted | AC-22 |
+| Editing | Author edits a message | Message turns into an inline editor; Enter saves, Esc cancels | AC-18 |
+| Delete confirm | Author deletes a message | Confirm dialog | AC-18 |
+| Send failed | A message fails to send | Message marked "Not sent" with Retry | AC-31 |
+| Near length limit | Over 3,500 characters typed | Counter "n / 4,000"; Send disabled above 4,000 | AC-41 |
+| Typing | Others typing | "Arjun is typing…" or "Several people are typing…" | AC-25 |
+| Public, not joined | Member previews a public channel from Browse | Messages visible; composer replaced by "Join channel" | AC-06 |
+| **Non-member, private** | Opened by link without membership | Name and lock only, **no messages**; composer disabled: "You're not a member of #[channel]"; "Request to join" | AC-07, AC-14 (1) |
+| **Request pending** | After "Request to join" | As above; button reads "Request pending" (disabled) | AC-32 |
+| **Request declined** | Next visit after a decline | As non-member, with "Your request wasn't approved"; "Request to join" returns after 7 days | AC-33 |
+| **Admin, not joined** | Admin opens a private channel they're not in | Composer disabled; "Join channel" (joining is logged) | AC-14 (6) |
+| **Membership granted** | Added while the channel is open | Messages load and the composer enables, without a reload | AC-14 (5) |
+| Not found | Channel deleted, link invalid, or a guest opens a channel they aren't in | "This channel doesn't exist or you can't see it" with "Go to workspace home" | AC-37 |
+
+**Role variants**
+
+| Role | Differences |
+|---|---|
+| Member | As above |
+| Admin | "Join channel" instead of "Request to join" on private channels |
+| Guest (invited) | Same as member inside invited channels; guests can post (AC-14 (4)) |
+| Guest (not invited) | Not found state, public or private (AC-37); never sees a preview |
+
+- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41
+- **Components:** channel-header, message-row, composer, avatar, typing-indicator, divider, button, modal, empty-state, toast
+- **Responsive:** narrow → header collapses to name + overflow menu; composer fixed at the bottom; hover actions move to a long-press menu.
+
+### SCR-05 · Thread panel
+
+- **Purpose:** A side discussion on one message.
+- **Entry points:** "Reply in thread" on a message · reply count on a parent · E-06 mention in a thread
+- **Key elements:** header "Thread · #[channel]" with close · parent message · replies · composer with @mention
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Thread has replies | Parent, then replies oldest to newest | AC-20 |
+| Empty | No replies yet | Parent, then "No replies yet" | NEW |
+| Loading | Replies being fetched | Skeleton replies | NEW |
+| Error | Replies fail to load | "Couldn't load replies" with Retry | NEW |
+| Parent deleted | Parent removed after replies | "The original message was deleted"; replies stay | AC-36 |
+| Non-member | User can't post in the channel | Composer disabled with the same reason as SCR-04 | AC-14 (1), AC-21 |
+| Mention target | Opened from a mention | Mentioned reply highlighted | AC-22 |
+
+- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36
+- **Components:** thread-panel, message-row, composer, avatar, empty-state
+- **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button.
+
+### SCR-06 · Channel members + settings
+
+- **Purpose:** See who's in a channel, add people, approve requests, change the topic, leave.
+- **Entry points:** member count in the channel header
+- **Key elements:**
+  - **Tabs:** Members · Settings
+  - **Members:** list with avatar, name, presence, "Guest" label · "Add people" (search members) · join requests (private channels)
+  - **Settings:** topic · privacy (read-only) · "Leave channel"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened | Member list with presence | AC-11, AC-24 |
+| Loading | Opening | Skeleton list | NEW |
+| Add people | Clicked "Add people" | Search field; results exclude existing members (shown as "In channel") | AC-08 |
+| Join requests | Private channel with pending requests | "Requests (n)" section at the top of Members with requester, time and Approve / Decline; the count also shows on the header's member button; updates live; requests expire after 14 days | AC-33, AC-34 |
+| Leave confirm | Clicked "Leave channel" | Dialog; private channels warn "You'll need to be added again to return" | AC-10 |
+| Error | Action fails | Toast with the reason; list unchanged | NEW |
+
+**Role variants**
+
+| Role | Differences |
+|---|---|
+| Member, private channel | "Add people" shown; join requests shown, and any member can approve or decline (AC-33) |
+| Member, public channel | No "Add people" (anyone can join); no join requests |
+| Admin | "Add people" on any channel |
+| Guest | Read-only member list and "Leave channel" only |
+
+- **ACs covered:** AC-08, AC-10, AC-11, AC-24, AC-33, AC-34
+- **Components:** modal, tabs, avatar, input, button, toast
+- **Responsive:** narrow → full-screen sheet.
+
+### SCR-07 · Create channel
+
+- **Purpose:** Create a public or private channel.
+- **Entry points:** "+" next to Channels; "Create a channel" in empty states
+- **Key elements:** name · topic (optional) · Public / Private choice with one-line explanations · "Create"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened | Empty form; Public selected; "Create" disabled until named | AC-05 |
+| Submitting | After "Create" | Button spinner | AC-05 |
+| Error: name taken | Name already used (any case) | Inline "A channel with this name exists" | AC-35 |
+| Error: invalid name | Name breaks the rules | Inline "Use lowercase letters, numbers, hyphens and underscores (up to 80)" | AC-35 |
+| Error: network | Request fails | Inline error; values kept | NEW |
+
+- **ACs covered:** AC-05, AC-11, AC-35
+- **Components:** modal, input, radio-group, button, inline-error
+- **Responsive:** narrow → full-screen sheet.
+
+### SCR-10 · Profile + presence
+
+- **Purpose:** Set name, avatar and status; sign out.
+- **Entry points:** user avatar in the SCR-02 header
+- **Key elements:** avatar · display name · status: online / away · "Sign out"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened | Current details and status | AC-24 |
+| Saving | After a change | Inline saving indicator | NEW |
+| Error | Save fails | Inline error; previous values restored | NEW |
+
+- **ACs covered:** AC-24
+- **Components:** modal, avatar, input, segmented-control, button
+- **Responsive:** narrow → full-screen sheet.
+
+### SCR-12 · Invite people (admin)
+
+- **Purpose:** Invite people by email as members or guests.
+- **Entry points:** "Invite people" in the sidebar or empty states (admin only)
+- **Key elements:** email field (multiple) · role: Member / Guest · channel picker (guests) · "Send invites" · pending invitations list with expiry and "Resend"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened | Email field; Member selected | AC-28 |
+| Guest selected | Role set to Guest | Channel picker appears; "Send invites" disabled until a channel is picked | AC-29 |
+| Validation error | Invalid email or already a member | Inline message on that email | NEW |
+| Sending | After "Send invites" | Button spinner | AC-28 |
+| Sent | Invites sent | Confirmation toast; pending list updated with expiry dates | AC-28, AC-30 |
+| Expired invite | An invitation passed 7 days | "Expired" label with "Resend" | AC-30 |
+
+- **ACs covered:** AC-28, AC-29, AC-30
+- **Components:** modal, input, chip, segmented-control, select, button, toast
+- **Responsive:** narrow → full-screen sheet.
+
+### SCR-13 · Browse channels
+
+- **Purpose:** Find and join public channels.
+- **Entry points:** "Browse channels" in the sidebar or empty states (members and admins)
+- **Key elements:** filter field · list of public channels with name, topic, member count, "Joined" label or "Join" button
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened | Public channels, alphabetical | AC-06 |
+| Loading | Fetching | Skeleton list | NEW |
+| Empty | No public channels | "No public channels yet" with "Create a channel" | NEW |
+| No results | Filter matches nothing | "No channels match '[text]'" | NEW |
+| Error | Fetch fails | Error with Retry | NEW |
+
+- **ACs covered:** AC-06, AC-07 (private channels never listed), AC-11
+- **Components:** input, channel-list-item, button, empty-state
+- **Responsive:** full width in the main area at all sizes.
+
+### SCR-14 · Accept invitation
+
+- **Purpose:** Turn an email invitation into an account in the workspace.
+- **Entry points:** E-03 invitation link
+- **Key elements:** workspace name · role ("You've been invited as a guest") · display name · password · "Join workspace"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Valid invitation | Form with workspace name and role | AC-28 |
+| Submitting | After "Join workspace" | Button spinner | AC-28 |
+| Existing account | Email already has an account | "Sign in to accept" → SCR-01; no second account | AC-38 |
+| Expired | Invitation older than 7 days | "This invitation has expired. Ask an admin to resend it." | AC-30 |
+| Invalid | Link broken or already used | Error with link to sign in | NEW |
+
+- **ACs covered:** AC-28, AC-30, AC-38
+- **Components:** input, button, empty-state
+- **Responsive:** single column at all widths.
+
+---
+
+## 4. Stretch screens (outline only)
+
+| ID | Screen | Notes for later |
+|---|---|---|
+| SCR-08 | Search | Results must respect AC-07 and AC-21: no private content for non-members |
+| SCR-09 | Direct messages | Reuses the SCR-04 layout and components |
+| SCR-11 | Notifications | List of mentions; reuses message-row; links to E-06 |
+
+---
+
+## 5. Shared components
+
+The design system covers exactly these components.
+
+| # | Component | Variants and states | Used on |
+|---|---|---|---|
+| 1 | Button | primary, secondary, ghost, destructive × default, hover, focus, disabled, loading | all |
+| 2 | Input | default, focus, error, disabled; with label and helper text | 01, 03, 06, 07, 10, 12, 13, 14 |
+| 3 | Composer | default, typing, sending, **disabled-with-reason** (reason + one action), with @mention list | 04, 05 |
+| 4 | Channel list item | default, active, unread (bold + count), mention badge, private (lock), joined | 02, 13 |
+| 5 | Message row | default, hover actions, own message, edited, not sent, highlighted, deleted placeholder, with reply count | 04, 05 |
+| 6 | Avatar | sm, md × online, away, none; guest label | 02, 04, 05, 06, 10 |
+| 7 | Badge | unread count, mention | 02 |
+| 8 | Channel header | public, private, non-member | 04 |
+| 9 | Thread panel | docked, overlay, full screen | 05 |
+| 10 | Modal / sheet | default, confirm, destructive confirm; full-screen sheet on narrow | 04, 06, 07, 10, 12 |
+| 11 | Toast + banner | success, error, info; offline banner | 02, 04, 06, 12 |
+| 12 | Empty state | with action, without action | 02, 04, 05, 13, 14 |
+
+Smaller elements used inside these (tabs, chip, select, radio group, segmented control, divider, typing indicator, inline error) come from the design system's base set.
+
+---
+
+## 6. AC coverage
+
+| AC | Screens | Notes |
+|---|---|---|
+| AC-01 | SCR-01 | |
+| AC-02 | SCR-01 | |
+| AC-03 | SCR-01, SCR-02 | |
+| AC-04 | SCR-03 | |
+| AC-05 | SCR-07 | |
+| AC-06 | SCR-13, SCR-04 | |
+| AC-07 | SCR-04, SCR-13 | |
+| AC-08 | SCR-06 | |
+| AC-09 | SCR-02 | Guest role variant |
+| AC-10 | SCR-06, SCR-02 | |
+| AC-11 | SCR-04, SCR-06, SCR-13 | |
+| AC-12 | SCR-02, SCR-04 | |
+| AC-13 | SCR-04 | Author and time shown; the record itself is server-side |
+| AC-14 (1) | SCR-04, SCR-05 | Non-member state |
+| AC-14 (2) | n/a | Server: 403, tested in Session 05 |
+| AC-14 (3) | n/a | Server: audit log, tested in Session 05 |
+| AC-14 (4) | SCR-04 | Invited guest variant |
+| AC-14 (5) | SCR-04 | Membership granted state |
+| AC-14 (6) | SCR-04 | Admin, not joined state |
+| AC-15 | SCR-04 | |
+| AC-16 | SCR-04 | Timing verified by performance test |
+| AC-17 | SCR-04, SCR-05 | |
+| AC-18 | SCR-04 | |
+| AC-19 | SCR-04 | |
+| AC-20 | SCR-04, SCR-05 | |
+| AC-21 | SCR-05 | |
+| AC-22 | SCR-04, SCR-05 | |
+| AC-23 | SCR-02 | |
+| AC-24 | SCR-04, SCR-06, SCR-10 | |
+| AC-25 | SCR-04 | |
+| AC-26 | SCR-02 | |
+| AC-27 | SCR-02, SCR-04 | |
+| AC-28 | SCR-12, SCR-14 | |
+| AC-29 | SCR-12 | |
+| AC-30 | SCR-12, SCR-14 | |
+| AC-31 | SCR-04 | Send failed state; no duplicate is a server test |
+| AC-32 | SCR-04 | Request pending state |
+| AC-33 | SCR-06, SCR-04 | Join requests section; request declined state |
+| AC-34 | SCR-06 | Expiry is a server rule |
+| AC-35 | SCR-07 | |
+| AC-36 | SCR-04, SCR-05 | Deleted placeholder; parent deleted |
+| AC-37 | SCR-04 | Not found state |
+| AC-38 | SCR-14 | Existing account state |
+| AC-39 | SCR-03, SCR-02 | Creator lands as admin |
+| AC-40 | SCR-01 | Reset password state |
+| AC-41 | SCR-04, SCR-05 | Composer counter |
+| NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
+
+Every MVP AC is covered by a screen or marked as verified on the server.
+
+---
+
+## 7. Resolved questions
+
+Closed on 22 November 2026 (`docs/decisions.md`). The states above already reflect the answers.
+
+| # | Question | Answer |
+|---|---|---|
+| F1 | Who approves "Request to join"? | Any channel member (AC-33) |
+| F2 | Does an admin see private messages before joining? | No (PRD Q2) |
+| F3 | Does a deleted message with replies leave a placeholder? | Yes (AC-36) |
+| F4 | What's the maximum message length? | 4,000 characters (AC-41) |
+| F5 | Is the requester told when a request is declined? | Yes, on their next visit (AC-33) |

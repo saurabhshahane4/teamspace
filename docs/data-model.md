@@ -1,0 +1,330 @@
+# teamspace · Data model
+
+**Version:** 1.0 · **Date:** 22 November 2026 · **Owner:** Engineering
+**Sources:** `docs/prd.md` v1.2, `docs/decisions.md`, ADR-0002 to ADR-0010
+**Implements in:** `supabase/migrations/*.sql` · **Tested by:** `supabase/tests/*.sql` (pgTAP)
+
+This file is the contract for the database: tables, constraints, row-level security (RLS), write functions, triggers and Realtime topics. If a migration and this file disagree, fix one of them in the same pull request.
+
+---
+
+## 1. Principles
+
+1. **RLS is on for every table in `public`.** CI fails if any table has it off (`pnpm db:check-rls`).
+2. **Users only read.** The `authenticated` role has `SELECT` only. `INSERT`, `UPDATE` and `DELETE` are revoked on every app table. All writes go through the write functions in §5, called by Next.js `/api` route handlers with the service role (ADR-0002, ADR-0004).
+3. **`anon` gets nothing.** Signed-out pages (sign-in, accept invitation) go through route handlers.
+4. **Write functions check again.** Each write function re-checks permission inside its transaction, even though `authorize()` already did. A missed TypeScript check still can't write.
+5. **Helpers live in a `private` schema** that the Supabase Data API doesn't expose. They are `SECURITY DEFINER` with `search_path = ''`, so policies don't recurse into RLS.
+6. **Every rule carries its AC.** Each constraint and policy below cites the AC it enforces; pgTAP test names use the same ID.
+
+---
+
+## 2. Entity-relationship diagram
+
+```mermaid
+erDiagram
+  auth_users ||--|| profile : "1:1"
+  profile ||--o{ workspace_member : "belongs to"
+  workspace ||--o{ workspace_member : has
+  workspace ||--o{ channel : has
+  channel ||--o{ channel_member : has
+  profile ||--o{ channel_member : "is in"
+  channel ||--o{ message : contains
+  profile ||--o{ message : authors
+  message ||--o{ message : "replies (parent_id)"
+  message ||--o{ message_mention : mentions
+  message ||--o{ message_revision : "earlier versions"
+  channel ||--o{ join_request : receives
+  workspace ||--o{ invitation : sends
+  invitation ||--o{ invitation_channel : "names (guests)"
+  workspace ||--o{ audit_event : records
+```
+
+---
+
+## 3. Types
+
+```sql
+create type workspace_role       as enum ('member', 'admin', 'guest');          -- RULE-1
+create type channel_visibility   as enum ('public', 'private');
+create type join_request_status  as enum ('pending', 'approved', 'declined', 'expired', 'cancelled');
+create type invitation_status    as enum ('pending', 'accepted', 'revoked', 'expired');
+create type audit_outcome        as enum ('allowed', 'denied');
+```
+
+---
+
+## 4. Tables
+
+All ids are `uuid default gen_random_uuid()` unless noted. All timestamps are `timestamptz`.
+
+### 4.1 `profile` — one per `auth.users` row
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | `references auth.users on delete cascade` | |
+| `display_name` | text | not null, 1–80 chars | AC-17 |
+| `avatar_color` | smallint | 1–6, derived from name at creation | |
+| `last_workspace_id` | uuid | `references workspace on delete set null` | AC-03 |
+| `created_at` | timestamptz | default `now()` | |
+
+Created by the route handler that creates the auth user (sign-up or accept invitation), in the same request.
+
+### 4.2 `workspace`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `name` | text | not null, 1–80 chars | |
+| `created_by` | uuid | `references profile` | AC-39 |
+| `created_at` | timestamptz | | |
+
+### 4.3 `workspace_member`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `workspace_id` | uuid | PK part, `references workspace on delete cascade` | |
+| `user_id` | uuid | PK part, `references profile on delete cascade` | |
+| `role` | workspace_role | not null | RULE-1 |
+| `joined_at` | timestamptz | default `now()` | |
+
+Max 500 members per workspace (BRD §8), checked in `accept_invitation`.
+
+### 4.4 `channel`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `workspace_id` | uuid | not null, `references workspace on delete cascade` | |
+| `name` | text | not null, `check (name ~ '^[a-z0-9_-]{1,80}$')` | AC-35 |
+| `visibility` | channel_visibility | not null | AC-05 |
+| `topic` | text | max 250 chars | AC-11 |
+| `created_by` | uuid | `references profile` | |
+| `created_at` | timestamptz | | |
+| `deleted_at` | timestamptz | null = live; a deleted channel reads as "not found" | AC-37 |
+| `last_seq` | bigint | not null default 0; per-channel counter (ADR-0003) | |
+
+- `unique (workspace_id, name)`. Names are stored lowercase, so this is case-insensitive (AC-35).
+- Max 200 live channels per workspace (BRD §8), checked in `create_channel`.
+
+### 4.5 `channel_member`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `channel_id` | uuid | PK part, `references channel on delete cascade` | |
+| `user_id` | uuid | PK part, `references profile on delete cascade` | |
+| `workspace_id` | uuid | not null; copied from the channel to make policies cheap | |
+| `added_by` | uuid | null when the user joined themselves | AC-08 |
+| `joined_at` | timestamptz | | |
+| `last_read_seq` | bigint | not null default 0; only moves forward | AC-26, AC-27 |
+
+Leaving deletes the row. Messages keep `author_id` (AC-15).
+
+### 4.6 `message`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `channel_id` | uuid | not null, `references channel` | AC-13 |
+| `author_id` | uuid | not null, `references profile` (not `channel_member`) | AC-13, AC-15 |
+| `parent_id` | uuid | `references message`; null = top level. A reply's parent must be top level (one level of threads) | AC-20 |
+| `seq` | bigint | not null; per-channel creation order | AC-17, AC-19 |
+| `change_seq` | bigint | not null; per-channel last mutation | NFR-Reconnect |
+| `body` | text | not null, `check (char_length(body) between 1 and 4000)`; blanked on delete (check relaxed when `deleted_at` is set) | AC-41 |
+| `client_msg_id` | uuid | not null | AC-31 |
+| `reply_count` | int | not null default 0; replies that aren't deleted | AC-20 |
+| `last_reply_at` | timestamptz | | |
+| `created_at` | timestamptz | default `now()` | AC-13 |
+| `edited_at` | timestamptz | set on edit; shows "(edited)" | AC-18 |
+| `deleted_at` | timestamptz | soft delete | AC-18, AC-36 |
+
+- `unique (channel_id, seq)`, `unique (author_id, client_msg_id)` (AC-31).
+- Indexes: `(channel_id, seq desc) where parent_id is null`, `(parent_id, seq)`, `(channel_id, change_seq)`.
+
+### 4.7 `message_mention`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `message_id` | uuid | PK part, `references message on delete cascade` | AC-22 |
+| `user_id` | uuid | PK part, `references profile` | AC-22 |
+| `channel_id` | uuid | not null | |
+| `seen_at` | timestamptz | null until the mentioned person sees it | AC-23 |
+
+Index: `(user_id) where seen_at is null` for the badge count.
+
+### 4.8 `message_revision`
+
+| Column | Type | Rules |
+|---|---|---|
+| `id` | uuid PK | |
+| `message_id` | uuid | `references message` |
+| `body` | text | the text before this edit or delete |
+| `editor_id` | uuid | |
+| `created_at` | timestamptz | |
+
+Not readable by users in the MVP (ADR-0007).
+
+### 4.9 `join_request`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `channel_id` | uuid | not null, `references channel` | AC-32 |
+| `workspace_id` | uuid | not null | |
+| `requester_id` | uuid | not null, `references profile` | AC-32 |
+| `status` | join_request_status | not null default `pending` | AC-33 |
+| `decided_by` | uuid | | AC-33 |
+| `decided_at` | timestamptz | | AC-33 |
+| `created_at` | timestamptz | | |
+| `expires_at` | timestamptz | not null default `now() + interval '14 days'` | AC-34 |
+
+- `unique (channel_id, requester_id) where status = 'pending'`: one pending request (AC-32).
+- Expiry is applied lazily: functions and reads treat `pending` past `expires_at` as `expired`, and a daily `pg_cron` job updates the status.
+
+### 4.10 `invitation` and `invitation_channel`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `workspace_id` | uuid | not null | AC-28 |
+| `email` | text | not null, stored lowercase | AC-28 |
+| `role` | workspace_role | `member` or `guest` (admins are promoted later, not invited as admins) | AC-28 |
+| `invited_by` | uuid | not null | RULE-2 |
+| `token_hash` | bytea | not null, SHA-256 of the link token; **not selectable by users** | |
+| `status` | invitation_status | not null default `pending` | AC-30 |
+| `expires_at` | timestamptz | not null default `now() + interval '7 days'` | RULE-7, AC-30 |
+| `accepted_at` | timestamptz | | |
+| `created_at` | timestamptz | | |
+
+- `unique (workspace_id, email) where status = 'pending'`.
+- `invitation_channel (invitation_id, channel_id)`, PK on both. A guest invitation needs at least one row (AC-29), checked in `create_invitation`.
+
+### 4.11 `audit_event`
+
+Schema as in ADR-0005. Append-only: RLS on with no policies, `UPDATE`, `DELETE` and `TRUNCATE` revoked, and a `before update or delete` trigger that raises. Index: `(workspace_id, occurred_at desc)`, `(channel_id, occurred_at desc)`.
+
+---
+
+## 5. Write functions
+
+All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `service_role` only. Each takes `p_actor uuid` (from the verified session in the route handler) and returns `jsonb`: either `{ "ok": true, ... }` or `{ "ok": false, "code": "<error code>" }`. They **return** errors rather than raise them, so the route handler can audit a denial and map the code to HTTP (ADR-0004).
+
+| Function | Does | Checks | Audit | AC |
+|---|---|---|---|---|
+| `create_workspace(actor, name)` | Creates workspace; actor becomes `admin` | — | — | AC-04, AC-39 |
+| `create_channel(actor, ws, name, visibility, topic)` | Creates channel; creator becomes member | Role is member or admin; name rule and uniqueness; ≤ 200 channels | `channel.created` | AC-05, AC-35 |
+| `update_channel_topic(actor, channel, topic)` | Sets topic | Channel member | — | AC-11 |
+| `join_channel(actor, channel)` | Adds actor | Public: member or admin role. Private: admin only | Private: `channel.admin_joined` | AC-06, AC-14 (6) |
+| `leave_channel(actor, channel)` | Removes actor | Is a member | `channel.left` | AC-10, AC-15 |
+| `add_channel_member(actor, channel, user)` | Adds a workspace member | Actor is a channel member (private) or admin; target is a workspace member; a guest target must already have been invited to this channel (J-05 X2) | `channel.member_added` | AC-08 |
+| `remove_channel_member(actor, channel, user)` | Removes someone else | Admin only (assumption: no AC names who may remove; J-07 X6 needs it to exist) | `channel.member_removed` | AC-14 (1) |
+| `post_message(actor, channel, parent, body, client_msg_id)` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41 |
+| `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted | — | AC-18 |
+| `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count` | Author | — | AC-18, AC-36 |
+| `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, seq)` | Member | — | AC-27 |
+| `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
+| `request_join(actor, channel)` | Creates pending request | Workspace role member or admin (not guest); private channel; not a member; no pending request; last decline ≥ 7 days ago | `join_request.created` | AC-32, AC-33 |
+| `decide_join_request(actor, request, approve)` | Approves (adds member) or declines | Actor is a channel member; request still pending and not expired | `join_request.approved` / `declined` | AC-33, AC-34, AC-14 (5) |
+| `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel | `invitation.created` | RULE-2, AC-28, AC-29 |
+| `resend_invitation(actor, invitation, token_hash)` | Revokes old, creates new with a fresh 7-day expiry | Actor is admin | `invitation.resent` | AC-30 |
+| `accept_invitation(user, token_hash)` | Adds workspace member and, for guests, channel members | Pending, not expired, email matches the user's | `invitation.accepted` | AC-28, AC-30, AC-38 |
+| `channel_preview(actor, channel)` | Returns what the actor may see of one channel (ADR-0004 A12 table) | Guest or outsider without access → `channel_not_found` | — | AC-07, AC-37 |
+
+Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
+
+| Function | Returns | AC |
+|---|---|---|
+| `sidebar_state(ws)` | Per channel the caller belongs to: id, name, visibility, unread count, unseen mention count | AC-12, AC-23, AC-26 |
+| `mention_candidates(channel, prefix)` | Channel members whose name starts with prefix, max 8 | AC-22, AC-21 |
+
+---
+
+## 6. Row-level security
+
+Helpers in `private` (all `stable security definer`, `search_path = ''`, using `auth.uid()`):
+
+| Helper | True when |
+|---|---|
+| `private.ws_role(ws)` | Returns the caller's role in workspace `ws`, or null |
+| `private.is_channel_member(ch)` | Caller has a `channel_member` row for `ch` |
+| `private.can_read_channel(ch)` | Channel not deleted, and caller is a member, **or** the channel is public and the caller's role in its workspace is `member` or `admin` |
+| `private.shares_channel(user)` | Caller and `user` are members of at least one common channel |
+
+`SELECT` policies for `authenticated` (no other policies exist):
+
+| Table | Readable when | AC |
+|---|---|---|
+| `profile` | Own row; or `private.shares_channel(id)`; or a common workspace where the caller's role isn't `guest` | AC-09 (guests only see people in their channels) |
+| `workspace` | `private.ws_role(id) is not null` | |
+| `workspace_member` | Caller's role in that workspace isn't `guest`; or own row; or `private.shares_channel(user_id)` | AC-09 |
+| `channel` | `private.can_read_channel(id)` | AC-07, AC-09, AC-12 |
+| `channel_member` | `private.can_read_channel(channel_id)` | AC-11 |
+| `message` | `private.can_read_channel(channel_id)` | **AC-14**, AC-21, RULE-4 |
+| `message_mention` | `user_id = auth.uid() and private.can_read_channel(channel_id)` | AC-23 |
+| `message_revision` | never | ADR-0007 |
+| `join_request` | `requester_id = auth.uid()` or `private.is_channel_member(channel_id)` | AC-32, AC-33 |
+| `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
+| `audit_event` | never | ADR-0005 |
+
+A non-member can't learn a private channel's name through `SELECT`. The name and lock shown for AC-07 come only from `channel_preview`, through `GET /api/channels/:id`.
+
+**Grants** (in the first migration and re-asserted in a CI check):
+```sql
+revoke all on all tables in schema public from anon;
+revoke insert, update, delete, truncate on all tables in schema public from authenticated;
+grant select on all tables in schema public to authenticated;           -- filtered by RLS
+revoke select (token_hash) on invitation from authenticated;
+revoke execute on all functions in schema public from anon, authenticated;
+grant execute on function sidebar_state, mention_candidates to authenticated;
+```
+
+---
+
+## 7. Realtime
+
+### 7.1 Topic policies (on `realtime.messages`)
+
+All topics are **private** (clients join with `config: { private: true }`).
+
+| Topic | `SELECT` (listen) when | `INSERT` (send) when |
+|---|---|---|
+| `channel:{uuid}` | `private.can_read_channel(uuid)` | `extension = 'broadcast'` and event is `typing` and `private.is_channel_member(uuid)` |
+| `user:{uuid}` | `uuid = auth.uid()` | never (server only) |
+| `workspace:{uuid}` | `private.ws_role(uuid) is not null` | `extension = 'presence'` and same check |
+
+### 7.2 Triggers that send events
+
+Sent with `realtime.send(payload, event, topic, true)` after the row change. Payloads carry ids only (ADR-0003).
+
+| Trigger on | Event | Topic | Payload |
+|---|---|---|---|
+| `message` insert | `message.created` | `channel:{channel_id}` | `messageId, parentId, authorId, seq, changeSeq` |
+| `message` update (edit, delete, reply count) | `message.updated` / `message.deleted` | `channel:{channel_id}` | `messageId, parentId, changeSeq` |
+| `channel_member` insert / delete | `membership.changed` | `user:{user_id}` | `channelId, change: added \| removed` |
+| `channel_member` update of `last_read_seq` | `read_state.updated` | `user:{user_id}` | `channelId, lastReadSeq` |
+| `message_mention` insert | `mention.created` | `user:{user_id}` | `messageId, channelId` |
+| `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
+| `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
+
+Client-sent: `typing` on `channel:{id}` (`{ userId }`), presence on `workspace:{id}` (`{ userId, status }`).
+
+---
+
+## 8. Migration order
+
+| # | Migration | Contents |
+|---|---|---|
+| 0001 | `base` | types, `private` schema, grants, `audit_event` + append-only trigger |
+| 0002 | `identity` | `profile`, `workspace`, `workspace_member`, RLS |
+| 0003 | `channels` | `channel`, `channel_member`, helpers, RLS |
+| 0004 | `messages` | `message`, `message_mention`, `message_revision`, RLS, indexes |
+| 0005 | `write_functions` | all §5 functions |
+| 0006 | `realtime` | topic policies, broadcast triggers |
+| 0007 | `join_requests` | table, RLS, functions, triggers, expiry job |
+| 0008 | `invitations` | tables, RLS, column grants, functions |
+
+Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
+
+## 9. Seed data (`supabase/seed.sql`)
+
+One workspace "Acme" with **Arjun** (admin), **Priya** (member), **Meera** (guest, invited to `#project-x`) and **Vikram** (member). Channels: `#general` (public: Arjun, Priya, Vikram), `#finance` (private: Vikram only; Priya and Arjun are not members), `#project-x` (private: Priya and Meera). Password for all local seed users: set in `seed.sql` for local use only, never used in staging or production. This set covers every AC-14 condition.

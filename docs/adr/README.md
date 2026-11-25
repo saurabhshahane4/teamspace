@@ -1,0 +1,41 @@
+# Architecture decision records
+
+One file per decision, numbered in order and never renumbered. To change a decision, write a new ADR that supersedes the old one and update the old one's status line.
+
+**Statuses:** Proposed → Accepted → (Superseded by ADR-nnnn | Deprecated)
+
+| ADR | Title | Answers | Status |
+|---|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | — | Accepted |
+| [0002](0002-stack-and-repo-layout.md) | Stack and repository layout: Next.js + Supabase | A19 (part) | Accepted |
+| [0003](0003-realtime-transport-and-catch-up.md) | Real-time transport and catch-up (Supabase Realtime) | A1, A2, A4 | Accepted |
+| [0004](0004-authorization-enforcement.md) | Authorization enforcement and error contract | A10, A12, A13 | Accepted |
+| [0005](0005-audit-log.md) | Append-only audit log | A11 | Accepted |
+| [0006](0006-authentication-and-sessions.md) | Authentication and sessions (Supabase Auth) | A15 | Accepted |
+| [0007](0007-message-model.md) | Message model, pagination, edits and idempotency | A6, A7, A8, A9 | Accepted |
+| [0008](0008-presence-and-read-state.md) | Presence and read state | A3, A5 | Accepted |
+| [0009](0009-invitations-and-email.md) | Invitations and email | A16 | Accepted |
+| [0010](0010-join-requests.md) | Join requests for private channels | A14 | Accepted |
+| [0011](0011-frontend-tokens-fonts-components.md) | Front end: tokens, fonts, server and client components | A17, A18, A19 | Accepted |
+| [0012](0012-responsive-and-accessibility-checks.md) | Breakpoints and accessibility checks | A20 | Accepted |
+| [0013](0013-hosting-and-environments.md) | Hosting and environments | — | Accepted |
+
+## Template
+
+```markdown
+# ADR-nnnn · Title
+
+**Status:** Proposed · **Date:** YYYY-MM-DD · **Answers:** A-nn · **ACs:** AC-nn
+
+## Context
+What forces the decision: requirements, constraints, IDs.
+
+## Options
+1. Option — pros / cons
+
+## Decision
+What we will do, stated so it can be checked.
+
+## Consequences
+What gets easier, what gets harder, what we must now build or test.
+```

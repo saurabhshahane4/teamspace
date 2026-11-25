@@ -1,0 +1,96 @@
+# teamspace · Decisions log
+
+**Status:** Accepted, 22 November 2026. Spec changes in §5 applied.
+**Date:** 22 November 2026
+**Answers:** PRD Q1–Q5, appflow F1–F5, handoff §7 gaps, handoff §8 A1–A20
+**Detail:** architecture decisions live in [`docs/adr/`](adr/README.md); this file is the index and the product answers.
+
+A row moves from **Proposed** to **Accepted** when the product owner (Q/F rows) or the engineering lead (A rows) agrees. Once a row is accepted, edit the PRD, appflow or screens document it changes. The spec stays the source of truth.
+
+---
+
+## 1. Product questions (PRD Q1–Q5, appflow F1–F5)
+
+| # | Question | Recommended answer | Why | Status |
+|---|---|---|---|---|
+| Q1 | Can a guest create channels? | **No.** Guests can't create, browse or request to join channels. | RULE-3: a guest sees only what they're invited to. Letting them create channels would let them pull members into spaces admins don't oversee. | Accepted |
+| Q2 / F2 | Can admins see private channel content before joining? | **No.** An admin sees only the name, the lock and a "Join channel" button. Joining is logged, and only after joining do messages load. | RULE-4 and RULE-5. Logging the join makes admin access visible and accountable, and this is what the prototype already shows. | Accepted |
+| Q3 | How fast does presence update? | Online shows within **5 s** of connecting. Away shows within **60 s** after 10 minutes of inactivity, and offline within **60 s** of disconnecting. | Fast enough to feel live. A 30-second heartbeat keeps the cost low in a 500-person workspace. See [ADR-0008](adr/0008-presence-and-read-state.md). | Accepted |
+| Q4 / F4 | Maximum message length? | **4,000 characters** (counted as Unicode code points after trimming). The composer shows a counter from 3,500 and blocks sending above 4,000. | Long enough for a detailed update, short enough to keep the list readable and limit the size of real-time messages. | Accepted |
+| Q5 / F1 | Who approves "Request to join"? | **Any current channel member** can approve or decline. Admins can also join directly (logged). | If only the creator could approve, requests would get stuck when the creator leaves or is away. Any member can already add people (AC-08), so approving a request is the same power. See [ADR-0010](adr/0010-join-requests.md). | Accepted |
+| F3 | Does a deleted message with replies leave a placeholder? | **Yes.** It shows "This message was deleted." and keeps its reply count and thread. A deleted message with no replies disappears from the list. | Deleting the parent shouldn't orphan other people's replies or remove them from the record. | Accepted |
+| F5 | Is the requester told when a request is declined? | **Yes, quietly.** The next time they open the channel link they see "Your request wasn't approved" and can ask again after **7 days**. Nothing is pushed to them. | Being honest beats leaving them on "pending" forever. The cool-down prevents repeated requests. | Accepted |
+
+---
+
+## 2. Design behaviours with no AC yet (handoff §7, appflow §7)
+
+New AC numbers continue from AC-30. "Design detail" means no AC is needed.
+
+| Item | Recommendation | Proposed AC text |
+|---|---|---|
+| Send failure and retry | Add an AC to §4.4 | **AC-31** A message that fails to send stays in the channel marked "Not sent" with Retry; retrying never creates a duplicate message. |
+| Connection lost / reconnecting | Add an NFR to §6 | **NFR-Reconnect** Within 3 s of losing the connection the app shows "Reconnecting…". After reconnecting, the client shows every message created, edited or deleted while it was away, with no gaps and no duplicates. |
+| Request to join + pending state | Add ACs to §4.2 | **AC-32** A workspace member (not a guest) who opens a private channel link can request to join; one pending request per person per channel. **AC-33** Any channel member can approve or decline a request; approval grants membership (and AC-14 (5) applies). **AC-34** A pending request expires after 14 days. |
+| Duplicate or badly formatted channel name | Add an AC to §4.2 | **AC-35** Channel names are unique per workspace regardless of case, 1–80 characters, using lowercase letters, numbers, hyphens and underscores; a taken or invalid name is rejected with a reason. |
+| Deleted message keeps its replies | Add an AC to §4.5 (F3) | **AC-36** Deleting a message that has replies leaves a "This message was deleted." placeholder that keeps the thread and reply count. |
+| Preview a public channel before joining | In scope for AC-06 | Members and admins only. Guests never preview. Clarify AC-06: "…browse, preview and join any public channel." |
+| Channel not found | Add an AC to §4.2 | **AC-37** A deleted channel, a wrong link, or a channel a guest isn't invited to all show the same "This channel doesn't exist or you can't see it." |
+| Invitee who already has an account | Add an AC to §4.7 | **AC-38** An invitee whose email already has an account accepts by signing in; no second account is created. |
+| Workspace creator becomes admin | Add an AC to §4.1 | **AC-39** The person who creates a workspace becomes its first admin. |
+| Password rule | Decide policy (A15) | At least 10 characters, no composition rules, plus Supabase leaked-password protection. See [ADR-0006](adr/0006-authentication-and-sessions.md). |
+| Maximum message length | Add an AC to §4.4 (Q4) | **AC-41** A message is at most 4,000 characters; the composer shows a counter from 3,500 and blocks sending above the limit. |
+| Password reset | Add an AC to §4.1 (comes with Supabase Auth) | **AC-40** A user can reset a forgotten password by email; the request shows the same message whether or not the email has an account. |
+| Admin sees "Join channel", not messages | Confirmed by Q2 | — |
+| Invite validation, empty states | Design detail | — |
+
+---
+
+## 3. Architecture questions (handoff §8, A1–A20)
+
+Architecture: **Next.js + Supabase** (Postgres with row-level security, Auth, Realtime). See [ADR-0002](adr/0002-stack-and-repo-layout.md).
+
+| # | Short answer | ADR |
+|---|---|---|
+| A1 | Supabase Realtime Broadcast on private topics. Every change in a channel gets the next number in a per-channel sequence. After reconnecting, the client fetches everything newer than the last number it saw, so "Reconnecting…" can promise nothing is lost. | [0003](adr/0003-realtime-transport-and-catch-up.md) |
+| A2 | A database trigger sends `membership.changed` to the user's private `user:{id}` topic. The client joins or leaves the channel topic and refetches, without a reload. Events carry only ids, so a removed member can't read content even if their client stays subscribed. | [0003](adr/0003-realtime-transport-and-catch-up.md) |
+| A3 | Supabase Realtime Presence on the workspace topic. Away is computed on the client after 10 minutes without input. | [0008](adr/0008-presence-and-read-state.md) |
+| A4 | Typing is a client-sent Broadcast, at most once every 3 s. Receivers expire it after 5 s or when that person's message arrives. Never stored. | [0003](adr/0003-realtime-transport-and-catch-up.md) |
+| A5 | `last_read_seq` per user per channel in Postgres. A trigger pushes changes to all of the user's tabs and devices. | [0008](adr/0008-presence-and-read-state.md) |
+| A6 | Keyset pagination on `seq`, 50 per page. Opens around `last_read_seq` when there are unreads. | [0007](adr/0007-message-model.md) |
+| A7 | Plain text with a small markdown subset. Mentions are stored as `<@user_id>` tokens plus a `message_mention` row. Max 4,000 characters, enforced by a database check. | [0007](adr/0007-message-model.md) |
+| A8 | Soft delete. Edits keep the previous text in `message_revision`, which isn't shown in the MVP. | [0007](adr/0007-message-model.md) |
+| A9 | The client sends a `client_msg_id`. Uniqueness on (author, client_msg_id) means a retry returns the existing message. | [0007](adr/0007-message-model.md) |
+| A10 | Two layers. RLS on every table for reads. All writes go through Next.js `/api` route handlers, which call `authorize()` and then SQL functions that check again. Users have no write grants on the Supabase Data API. Errors use one format; 403 `not_a_member` makes the client switch to the non-member state. | [0004](adr/0004-authorization-enforcement.md) |
+| A11 | An `audit_event` table with RLS and no user policies. A trigger blocks update and delete. Denials are written by the route handler before it returns 403. | [0005](adr/0005-audit-log.md) |
+| A12 | Workspace members and admins see the name and lock (AC-07). Guests and people outside the workspace get 404 `channel_not_found`. | [0004](adr/0004-authorization-enforcement.md) |
+| A13 | RLS policies scope every channel, message, thread and mention query by membership. Guests have no access to public channels they aren't in. | [0004](adr/0004-authorization-enforcement.md) |
+| A14 | Any channel member approves. A pending count and a Requests section in SCR-06 update live. Requests expire after 14 days. | [0010](adr/0010-join-requests.md) |
+| A15 | Supabase Auth (email and password) with cookie sessions through `@supabase/ssr`. Minimum 10 characters plus leaked-password protection. Supabase's built-in sign-in rate limits. | [0006](adr/0006-authentication-and-sessions.md) |
+| A16 | Our own invitation table. Single-use links with only a hash stored, 7-day expiry, and resend revokes the old link. One email provider for invitations and Supabase Auth emails (custom SMTP). | [0009](adr/0009-invitations-and-email.md) |
+| A17 | `design/tokens.json` is the source. A script generates `tokens.css` and a Tailwind v4 theme, and CI fails if they're stale. | [0011](adr/0011-frontend-tokens-fonts-components.md) |
+| A18 | Self-hosted through `next/font`. | [0011](adr/0011-frontend-tokens-fonts-components.md) |
+| A19 | Server components for page shells and first loads. Client components for everything real-time. `index.d.ts` props are the component contract. | [0011](adr/0011-frontend-tokens-fonts-components.md) |
+| A20 | 768 px. axe in Playwright in CI, plus `eslint-plugin-jsx-a11y`. | [0012](adr/0012-responsive-and-accessibility-checks.md) |
+
+---
+
+## 4. Other decisions (not raised as questions)
+
+| Topic | Decision | ADR |
+|---|---|---|
+| Recording decisions | ADRs in `docs/adr/` | [0001](adr/0001-record-architecture-decisions.md) |
+| Stack and repo layout | Next.js App Router + TypeScript + Supabase (Postgres, Auth, Realtime). No ORM: supabase-js, generated types, SQL migrations. Single app. | [0002](adr/0002-stack-and-repo-layout.md) |
+| Hosting | Vercel for the app, plus a Supabase project each for staging and production. The app also builds as a Docker image for Week 6. | [0013](adr/0013-hosting-and-environments.md) |
+| Password reset | Comes with Supabase Auth. The PRD needs an AC for it. | [0006](adr/0006-authentication-and-sessions.md) |
+
+---
+
+## 5. Spec changes (applied 22 November 2026)
+
+| File | Change |
+|---|---|
+| `docs/prd.md` → v1.2 | Close Q1–Q5 with the answers above; add AC-31 to AC-39 and NFR-Reconnect; clarify AC-06 (preview, members only); add a changelog line |
+| `docs/appflow.md` | Close F1–F5; replace the NEW tags covered by AC-31 to AC-39 with those ACs; J-07: guests not invited get "not found" (A12) |
+| `docs/screens.md` | SCR-04: "Guest (not invited)" moves from the non-member state to the Not found state; add "Request declined" state (F5); SCR-06: add the join-requests section (A14); composer counter (Q4) |
+| `docs/handoff.md` | Mark A1–A20 answered with ADR links; fix the prototype breakpoint to 768 px |
