@@ -44,7 +44,10 @@ test.describe("walking skeleton @smoke", () => {
     await page.getByLabel("Email").fill("priya@acme.test");
     await page.getByLabel("Password").fill("not-the-password");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect");
+    // Scoped to the form: Next.js adds its own role="alert" route announcer to every page.
+    await expect(page.locator("form").getByRole("alert")).toHaveText(
+      "Email or password is incorrect",
+    );
     await expect(page).toHaveURL(/\/sign-in$/);
   });
 
