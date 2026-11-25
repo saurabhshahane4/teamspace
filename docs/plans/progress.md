@@ -7,7 +7,7 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 |---|---|---|---|---|---|
 | 0 | 1 · Scaffold and tooling | `slice-0/pr-1-scaffold` | — | done | #3. Also brought forward `scripts/check-rls.sql` (2.3) and `rls_enabled.test.sql` (2.4) so CI's `database` job could pass. |
 | 0 | 2 · Database | `slice-0/pr-2-database` | 0.1 | done | #4. Migrations 0001–0006 (Slice 0 parts), seed, pgTAP, generated types |
-| 0 | 3 · Auth | `slice-0/pr-3-auth` | 0.2 | todo | AC-01 |
+| 0 | 3 · Auth | `slice-0/pr-3-auth` | 0.2 | done | #5. AC-01, AC-02 (API); `src/proxy.ts` is Next 16's name for `middleware.ts` |
 | 0 | 4 · Messaging vertical | `slice-0/pr-4-messaging` | 0.3 | todo | AC-13, AC-31 guard |
 | 0 | 5 · E2E, health, staging | `slice-0/pr-5-e2e-health` | 0.4 | todo | 5.1–5.2 only; 5.3–5.6 need staging accounts and secrets → needs-human |
 | 0 | 5 (staging part) · tasks 5.3–5.6, prerequisites P3–P7 | — | 0.5 | needs-human | Staging Supabase/Vercel projects, GitHub `staging` secrets, staging users, manual check |
