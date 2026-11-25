@@ -115,6 +115,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"message_revision": {
+                  Row: {
+                    "body": string,"created_at": string,"editor_id": string,"id": string,"message_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"editor_id": string,"id"?: string,"message_id": string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"editor_id"?: string,"id"?: string,"message_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_revision_editor_id_fkey"
+      columns: ["editor_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_revision_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profile": {
                   Row: {
                     "avatar_color": number,"created_at": string,"display_name": string,"id": string,"last_workspace_id": string | null
@@ -192,6 +218,12 @@ isOneToOne: false
                            },
 "channel_preview":
 { Args: { "p_actor": string,"p_channel": string }; Returns: Json
+                           },
+"delete_message":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"edit_message":
+{ Args: { "p_actor": string,"p_body": string,"p_message": string }; Returns: Json
                            },
 "join_channel":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json

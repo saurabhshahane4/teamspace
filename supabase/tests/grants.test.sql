@@ -2,23 +2,23 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(44);
 
 select tables_are(
   'public',
-  array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message'],
-  'Slice 0 tables exist in public'
+  array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision'],
+  'Slice 0–2 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
 select table_privs_are('public', t, 'authenticated', array['SELECT'],
   format('authenticated holds SELECT only on %s', t))
-  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message']) as t;
+  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision']) as t;
 
 -- anon: nothing, on every table
 select table_privs_are('public', t, 'anon', array[]::text[],
   format('anon holds no privileges on %s', t))
-  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message']) as t;
+  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision']) as t;
 
 select is_empty(
   $$ select c.relname::text || ' ' || r.rolname || ' ' || p.priv
@@ -55,6 +55,21 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
     ('join_channel', array['uuid', 'uuid', 'text']),
     ('add_channel_member', array['uuid', 'uuid', 'uuid', 'text']),
     ('leave_channel', array['uuid', 'uuid', 'text'])
+  ) as f(name, args);
+
+-- Slice 2 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-18 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('edit_message', array['uuid', 'uuid', 'text']),
+    ('delete_message', array['uuid', 'uuid'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('edit_message', array['uuid', 'uuid', 'text']),
+    ('delete_message', array['uuid', 'uuid'])
   ) as f(name, args);
 
 -- sidebar_state is a read helper for signed-in users (security invoker, so RLS applies)
