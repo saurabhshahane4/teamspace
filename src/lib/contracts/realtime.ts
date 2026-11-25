@@ -16,6 +16,26 @@ export const MessageCreated = z.object({
 });
 export type MessageCreated = z.infer<typeof MessageCreated>;
 
+/** An edit (AC-18) on channel:{id}; replies change it too from Slice 5 (data-model §7.2). */
+export const MessageUpdated = z.object({
+  type: z.literal("message.updated"),
+  messageId: z.uuid(),
+  parentId: z.uuid().nullable(),
+  changeSeq: z.number().int(),
+  v: z.literal(1),
+});
+export type MessageUpdated = z.infer<typeof MessageUpdated>;
+
+/** A delete (AC-18) on channel:{id}. */
+export const MessageDeleted = z.object({
+  type: z.literal("message.deleted"),
+  messageId: z.uuid(),
+  parentId: z.uuid().nullable(),
+  changeSeq: z.number().int(),
+  v: z.literal(1),
+});
+export type MessageDeleted = z.infer<typeof MessageDeleted>;
+
 export const userTopic = (userId: string) => `user:${userId}`;
 
 /** Sent to user:{id} when that user is added to or removed from a channel (AC-14 (5), AC-12). */

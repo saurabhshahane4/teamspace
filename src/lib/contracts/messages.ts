@@ -11,6 +11,15 @@ export const PostMessageBody = z.strictObject({
 });
 export type PostMessageBody = z.infer<typeof PostMessageBody>;
 
+/**
+ * `PATCH /api/messages/:id` body (docs/api.md §3.5, AC-18). As for posting, the 4,000-character
+ * limit is `edit_message`'s, so an over-long body answers 413 message_too_long (AC-41).
+ */
+export const EditMessageBody = z.strictObject({
+  body: z.string().trim().min(1, "Write a message first."),
+});
+export type EditMessageBody = z.infer<typeof EditMessageBody>;
+
 export type WorkspaceRole = "member" | "admin" | "guest";
 
 /** A message as the API and the UI see it (docs/api.md §3.5). */
