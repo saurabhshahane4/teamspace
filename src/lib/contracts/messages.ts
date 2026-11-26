@@ -20,6 +20,12 @@ export const EditMessageBody = z.strictObject({
 });
 export type EditMessageBody = z.infer<typeof EditMessageBody>;
 
+/** `POST /api/mentions/seen` body (docs/api.md §3.5, AC-23): 1 to 100 message ids. */
+export const MarkMentionsSeenBody = z.strictObject({
+  messageIds: z.array(z.uuid()).min(1).max(100),
+});
+export type MarkMentionsSeenBody = z.infer<typeof MarkMentionsSeenBody>;
+
 export type WorkspaceRole = "member" | "admin" | "guest";
 
 /** A message as the API and the UI see it (docs/api.md §3.5). */

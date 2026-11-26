@@ -46,3 +46,12 @@ export const MembershipChanged = z.object({
   v: z.literal(1),
 });
 export type MembershipChanged = z.infer<typeof MembershipChanged>;
+
+/** Sent to user:{id} when a message mentions that user (AC-23, data-model §7.2). Ids only. */
+export const MentionCreated = z.strictObject({
+  type: z.literal("mention.created"),
+  messageId: z.uuid(),
+  channelId: z.uuid(),
+  v: z.literal(1),
+});
+export type MentionCreated = z.infer<typeof MentionCreated>;

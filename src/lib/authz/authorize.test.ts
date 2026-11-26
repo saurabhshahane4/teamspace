@@ -6,6 +6,7 @@ import {
   decideCreateChannel,
   decideMessage,
   decideInvitation,
+  decideMention,
   decideWorkspace,
 } from "./authorize";
 
@@ -267,6 +268,21 @@ describe("decideInvitation", () => {
       allowed: false,
       code: "invitation_not_found",
       workspaceId: null,
+    });
+  });
+});
+
+describe("decideMention · mention.seen", () => {
+  it("AC-23 · allows any signed-in user (mark_mentions_seen scopes to their own rows)", () => {
+    expect(decideMention("mention.seen", "a0000000-0000-4000-8000-000000000002")).toEqual({
+      allowed: true,
+    });
+  });
+
+  it("AC-23 · denies without an actor", () => {
+    expect(decideMention("mention.seen", null)).toEqual({
+      allowed: false,
+      code: "unauthenticated",
     });
   });
 });

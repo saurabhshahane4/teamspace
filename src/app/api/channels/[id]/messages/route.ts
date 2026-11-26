@@ -9,7 +9,7 @@ import { PostMessageBody } from "@/lib/contracts/messages";
 import { messageById } from "@/lib/messages/read";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// docs/api.md §3.5 · AC-13, AC-14 (2)(3), AC-31, AC-41. Handler order is security rule 1.
+// docs/api.md §3.5 · AC-13, AC-14 (2)(3), AC-20, AC-22, AC-31, AC-41. Handler order is security rule 1.
 const RpcResult = z.union([
   z.object({ ok: z.literal(true), created: z.boolean(), message: z.object({ id: z.uuid() }) }),
   z.object({ ok: z.literal(false), code: z.string(), retryAfter: z.number().int().optional() }),
@@ -45,7 +45,9 @@ export const POST = mutation<RouteContext<"/api/channels/[id]/messages">>(
     const { data, error } = await db.rpc("post_message", {
       p_actor: user.id,
       p_channel: channelId.data,
-      p_parent: input.parentId as string, // null until threads (Slice 5); the function accepts it
+      // A reply (AC-20): post_message checks the parent (top level, same channel, not deleted)
+      // and answers invalid_parent (422) otherwise. null for a top-level message.
+      p_parent: input.parentId as string,
       p_body: input.body,
       p_client_msg_id: input.clientMsgId,
     });

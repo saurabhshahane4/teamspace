@@ -252,6 +252,17 @@ export async function authorizeOpenWorkspace(
   return decideWorkspace("workspace.open", data?.role ?? null);
 }
 
+/** Mention actions (AC-23). */
+export type MentionAction = "mention.seen";
+
+/**
+ * Any signed-in user may mark mentions seen: `mark_mentions_seen` touches only the caller's own
+ * rows and ignores other ids, so there's nothing else to check (docs/plans/slice-5.md 3.2).
+ */
+export function decideMention(_action: MentionAction, actorId: string | null): WorkspaceDecision {
+  return actorId ? { allowed: true } : { allowed: false, code: "unauthenticated" };
+}
+
 /** Invitation actions: PRD §2.2 "Invite people to the workspace", admins only (RULE-2). */
 export type InvitationAction = "invitation.create" | "invitation.resend";
 
