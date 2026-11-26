@@ -12,9 +12,18 @@ import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
 import type { MembershipChanged } from "@/lib/contracts/realtime";
 import { applyChange, applyDelete, prependOlder } from "@/lib/messages/apply";
-import { latestMessages, messageById, olderMessages, PAGE_SIZE } from "@/lib/messages/read";
+import {
+  AROUND_UNREAD,
+  latestMessages,
+  messageById,
+  newerMessages,
+  olderMessages,
+  PAGE_SIZE,
+} from "@/lib/messages/read";
 import { channelChanges, createCatchUp } from "@/lib/realtime/catch-up";
 import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
+import { firstUnreadIndex } from "@/lib/unreads";
+import { useUnreadCounts } from "@/lib/unreads/counts";
 import { Composer, DisabledComposer } from "./composer";
 import { MembersDialog } from "./members-dialog";
 import { MentionViewProvider } from "./mentions";
@@ -38,6 +47,14 @@ interface ChannelScreenProps {
    * highlighted for this visit (Q-S5-4); E-06 opens at the first one.
    */
   initialMentions: { id: string; parentId: string | null }[];
+  /**
+   * The member's last_read_seq when the visit started with unreads, else null (AC-27): the
+   * messages are then the 25 either side of it, and the "New messages" line sits above the first
+   * message after it for the whole visit.
+   */
+  initialLastReadSeq?: number | null;
+  /** More messages after the 25 unreads loaded (AC-27). */
+  initialHasNewer?: boolean;
 }
 
 /**
@@ -47,12 +64,27 @@ interface ChannelScreenProps {
  */
 export function ChannelScreen(props: ChannelScreenProps) {
   const { workspaceId, channelId, viewer, initialView, initialMessages, initialMentions } = props;
+  const { initialLastReadSeq = null, initialHasNewer = false } = props;
   const supabase = useSupabase();
   const router = useRouter();
   const [view, setView] = useState<ChannelView | null>(initialView);
   const [rows, setRows] = useState<Row[]>(initialMessages);
-  const [hasOlder, setHasOlder] = useState(initialMessages.length >= PAGE_SIZE);
+  const [hasOlder, setHasOlder] = useState(
+    initialLastReadSeq === null
+      ? initialMessages.length >= PAGE_SIZE
+      : initialMessages.filter((m) => m.seq <= initialLastReadSeq).length >= AROUND_UNREAD,
+  );
   const [loadingOlder, setLoadingOlder] = useState(false);
+  // AC-27: opened at the first unread, the messages after the loaded ones come page by page as
+  // the reader scrolls down; until then live messages aren't appended (they'd leave a gap).
+  const [hasNewer, setHasNewer] = useState(initialHasNewer);
+  const [loadingNewer, setLoadingNewer] = useState(false);
+  const newerPending = useRef(initialHasNewer);
+  /** The visit's starting last_read_seq: the "New messages" line stays put (AC-27, ADR-0008). */
+  const [visitLastReadSeq] = useState(initialLastReadSeq);
+  const unreads = useUnreadCounts();
+  const [atBottom, setAtBottom] = useState(false);
+  const [visible, setVisible] = useState(true);
   const [draft, setDraft] = useState("");
   const [composerError, setComposerError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
@@ -81,7 +113,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
       initial: Math.max(0, ...initialMessages.map((m) => m.changeSeq)),
       read: channelChanges(supabase, workspaceId, channelId, viewer.id),
       apply: (message) => {
-        if (message.parentId === null) setRows((current) => applyChange(current, message));
+        if (message.parentId === null) setRows((current) => applyLoaded(current, message));
       },
     }),
   );
@@ -91,8 +123,17 @@ export function ChannelScreen(props: ChannelScreenProps) {
   /** Sends made while the connection is down, flushed in order after catch-up (AC-31). */
   const queued = useRef<Row[]>([]);
 
+  /** applyChange, except that a message after the loaded page waits for its page (AC-27). */
+  function applyLoaded(current: Row[], message: Message) {
+    if (newerPending.current) {
+      const newest = current.findLast((row) => row.status === undefined);
+      if (newest && message.seq > newest.seq) return current;
+    }
+    return applyChange(current, message);
+  }
+
   const upsert = useCallback((message: Message) => {
-    setRows((current) => applyChange(current, message));
+    setRows((current) => applyLoaded(current, message));
   }, []);
 
   /** Loads the latest page under RLS; retries once if the new membership isn't visible yet. */
@@ -104,7 +145,25 @@ export function ChannelScreen(props: ChannelScreenProps) {
     }
     setRows(messages);
     setHasOlder(messages.length >= PAGE_SIZE);
+    newerPending.current = false;
+    setHasNewer(false);
   }, [supabase, workspaceId, channelId, viewer.id]);
+
+  /** AC-27: the page after the newest loaded message, until the channel's newest is loaded. */
+  const loadNewer = useCallback(async () => {
+    const newest = rows.findLast((row) => row.status === undefined);
+    if (!newest || loadingNewer) return;
+    setLoadingNewer(true);
+    try {
+      const newer = await newerMessages(supabase, workspaceId, channelId, viewer.id, newest.seq);
+      const more = newer.length >= PAGE_SIZE;
+      newerPending.current = more;
+      setRows((current) => prependOlder(current, newer));
+      setHasNewer(more);
+    } finally {
+      setLoadingNewer(false);
+    }
+  }, [rows, loadingNewer, supabase, workspaceId, channelId, viewer.id]);
 
   /** AC-19: the page before the oldest loaded message; stops at the channel's first. */
   const loadOlder = useCallback(async () => {
@@ -160,7 +219,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const live = useChannelTopic(
     channelId,
     {
-      onCreated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
+      onCreated: (event) => {
+        // AC-26: the sidebar counts it unless this channel is being read.
+        unreads?.onEvent({ ...event, channelId });
+        void catchUp.onEvent(event.changeSeq, () => refetch(event));
+      },
       onUpdated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
       // AC-36: a deleted parent with replies stays as a placeholder, so read it back.
       onDeleted: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
@@ -242,7 +305,56 @@ export function ChannelScreen(props: ChannelScreenProps) {
       if (event.channelId === channelId)
         setHighlighted((current) => new Set(current).add(event.messageId));
     },
+    // AC-27: read in another tab or device, or here: the count clears everywhere.
+    (event) => unreads?.onEvent(event),
   );
+
+  // hld §4.6: being read = a member, in a visible tab, with the channel's newest message in view.
+  useEffect(() => {
+    const onVisible = () => setVisible(document.visibilityState === "visible");
+    onVisible();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  const reading = isMember && atBottom && visible && !hasNewer;
+  useEffect(() => {
+    unreads?.setReading(reading ? channelId : null);
+    return () => unreads?.setReading(null);
+  }, [unreads, reading, channelId]);
+
+  // AC-27: mark read up to the newest top-level message once it's in view, and again for each
+  // newer one that arrives while it stays in view. The server only moves forward (Q-S6-3).
+  const marked = useRef(-1);
+  const newestSeq = rows.reduce(
+    (max, row) =>
+      row.status === undefined && row.parentId === null ? Math.max(max, row.seq) : max,
+    -1,
+  );
+  useEffect(() => {
+    if (!reading || newestSeq <= marked.current) return;
+    const seq = newestSeq;
+    const before = marked.current;
+    marked.current = seq;
+    void fetch(`/api/channels/${channelId}/read`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ seq }),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        // read_state.updated clears every tab; re-read here too in case it was missed.
+        return unreads?.refresh();
+      })
+      .catch(() => {
+        if (marked.current === seq) marked.current = before; // tried again on the next change
+      });
+  }, [reading, newestSeq, channelId, unreads]);
+
+  const firstUnreadId = (() => {
+    if (visitLastReadSeq === null) return null;
+    const settled = rows.filter((row) => row.status === undefined);
+    return settled[firstUnreadIndex(settled, visitLastReadSeq)]?.id ?? null;
+  })();
 
   /** AC-23: highlighted messages that came into view; the badge clears in every tab. */
   const markSeen = useCallback(
@@ -441,6 +553,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
                   onDelete={remove}
                   onRetry={retry}
                   onOpenThread={openThread}
+                  firstUnreadId={firstUnreadId}
+                  hasNewer={hasNewer}
+                  loadingNewer={loadingNewer}
+                  onLoadNewer={loadNewer}
+                  onAtBottom={setAtBottom}
                 />
               ) : (
                 <div className="flex-1" aria-hidden />

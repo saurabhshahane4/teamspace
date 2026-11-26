@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Row } from "@/lib/messages/apply";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { MessageBody, useMentionView } from "./mentions";
@@ -25,17 +25,37 @@ interface MessageListProps {
   onRetry: (row: Row) => void;
   /** Opens a message's thread (SCR-05, AC-20). */
   onOpenThread: (id: string) => void;
+  /**
+   * The first message after the visit's starting last_read_seq: the "New messages" line goes
+   * above it, and the list opens there (AC-27). null when the visit started with nothing unread.
+   */
+  firstUnreadId?: string | null;
+  /** More messages after the loaded ones (opened at the first unread; AC-27). */
+  hasNewer?: boolean;
+  loadingNewer?: boolean;
+  onLoadNewer?: () => void;
+  /** Whether the end of the list (the newest message) is in view (hld §4.6). */
+  onAtBottom?: (atBottom: boolean) => void;
 }
 
 /**
  * The channel's messages, oldest first (SCR-04, AC-17). An observer at the top loads older pages
- * and keeps the scroll position (AC-19). Own messages get Edit and Delete (AC-18).
+ * and keeps the scroll position (AC-19); one at the end reports whether the newest message is in
+ * view and loads newer pages after opening at the first unread (AC-27). Own messages get Edit and
+ * Delete (AC-18).
  */
 export function MessageList(props: MessageListProps) {
   const { channelName, rows, live, viewerId, hasOlder, loadingOlder, onLoadOlder } = props;
+  const { firstUnreadId = null, hasNewer = false, loadingNewer = false } = props;
   const scroller = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
-  const previous = useRef<{ first?: string; last?: string; height: number }>({ height: 0 });
+  const bottom = useRef<HTMLDivElement>(null);
+  const previous = useRef<{ first?: string; last?: string; height: number; hasNewer: boolean }>({
+    height: 0,
+    hasNewer: false,
+  });
+  /** Opens at the "New messages" line once, when the visit started with unreads (AC-27). */
+  const anchored = useRef(firstUnreadId === null);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Row | null>(null);
 
@@ -46,13 +66,18 @@ export function MessageList(props: MessageListProps) {
     const first = rows[0]?.id;
     const last = rows.at(-1)?.id;
     const was = previous.current;
-    if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
+    const line = el.querySelector<HTMLElement>("[data-new-messages]");
+    if (!anchored.current && line) {
+      anchored.current = true;
+      el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    } else if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
       el.scrollTop += el.scrollHeight - was.height;
-    } else if (last !== was.last) {
+    } else if (last !== was.last && !was.hasNewer) {
+      // A newer page appended below the reader (hasNewer) keeps their place.
       el.scrollTop = el.scrollHeight;
     }
-    previous.current = { first, last, height: el.scrollHeight };
-  }, [rows]);
+    previous.current = { first, last, height: el.scrollHeight, hasNewer };
+  }, [rows, hasNewer]);
 
   const load = useRef(onLoadOlder);
   useEffect(() => {
@@ -72,6 +97,29 @@ export function MessageList(props: MessageListProps) {
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasOlder, loadingOlder]);
+
+  const newer = useRef(props.onLoadNewer);
+  const atBottom = useRef(props.onAtBottom);
+  useEffect(() => {
+    newer.current = props.onLoadNewer;
+    atBottom.current = props.onAtBottom;
+  });
+
+  useEffect(() => {
+    const el = scroller.current;
+    const sentinel = bottom.current;
+    if (!el || !sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const inView = entries.some((entry) => entry.isIntersecting);
+        atBottom.current?.(inView);
+        if (inView && hasNewer && !loadingNewer) newer.current?.();
+      },
+      { root: el },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNewer, loadingNewer]);
 
   return (
     <section
@@ -93,21 +141,31 @@ export function MessageList(props: MessageListProps) {
       ) : (
         <ol className="flex flex-col gap-300 p-400">
           {rows.map((row) => (
-            <MessageRow
-              key={row.clientMsgId ?? row.id}
-              row={row}
-              own={row.author.id === viewerId && row.status === undefined}
-              editing={editing === row.id}
-              onStartEdit={() => setEditing(row.id)}
-              onEndEdit={() => setEditing(null)}
-              onSave={(body) => props.onEdit(row.id, body)}
-              onAskDelete={() => setConfirming(row)}
-              onRetry={() => props.onRetry(row)}
-              onOpenThread={() => props.onOpenThread(row.id)}
-            />
+            <Fragment key={row.clientMsgId ?? row.id}>
+              {row.id === firstUnreadId && <NewMessagesDivider />}
+              <MessageRow
+                row={row}
+                firstUnread={row.id === firstUnreadId}
+                own={row.author.id === viewerId && row.status === undefined}
+                editing={editing === row.id}
+                onStartEdit={() => setEditing(row.id)}
+                onEndEdit={() => setEditing(null)}
+                onSave={(body) => props.onEdit(row.id, body)}
+                onAskDelete={() => setConfirming(row)}
+                onRetry={() => props.onRetry(row)}
+                onOpenThread={() => props.onOpenThread(row.id)}
+              />
+            </Fragment>
           ))}
         </ol>
       )}
+      {loadingNewer && (
+        <p role="status" className="flex justify-center p-200 text-ink-muted">
+          <Loader2 aria-hidden size={16} className="animate-spin" />
+          <span className="sr-only">Loading newer messages</span>
+        </p>
+      )}
+      <div ref={bottom} aria-hidden className="h-px" />
       <DeleteDialog
         row={confirming}
         onClose={() => setConfirming(null)}
@@ -117,6 +175,17 @@ export function MessageList(props: MessageListProps) {
         }}
       />
     </section>
+  );
+}
+
+/** handoff NewMessagesDivider: above the first unread, for the whole visit (AC-27). */
+function NewMessagesDivider() {
+  return (
+    <li data-new-messages className="flex items-center gap-200 small text-danger">
+      <span aria-hidden className="h-px flex-1 bg-danger" />
+      New messages
+      <span aria-hidden className="h-px flex-1 bg-danger" />
+    </li>
   );
 }
 
@@ -154,6 +223,8 @@ const ACTION =
 
 interface MessageRowProps {
   row: Row;
+  /** The first message after the visit's last_read_seq (AC-27), marked for tests and styling. */
+  firstUnread?: boolean;
   own: boolean;
   editing: boolean;
   onStartEdit: () => void;
@@ -170,7 +241,11 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
   // AC-36: a deleted message is only listed while it has replies, as a placeholder.
   if (row.deleted)
     return (
-      <li data-message-id={row.id} className="flex gap-200">
+      <li
+        data-message-id={row.id}
+        data-first-unread={actions.firstUnread || undefined}
+        className="flex gap-200"
+      >
         <span aria-hidden className="size-avatar shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="body italic text-ink-muted">This message was deleted.</p>
@@ -181,7 +256,7 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
   return <LiveRow row={row} own={own} editing={editing} {...actions} />;
 }
 
-function LiveRow({ row, own, editing, ...actions }: MessageRowProps) {
+function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps) {
   const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
   // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
   // row reports itself seen once it is on screen (AC-23).
@@ -200,6 +275,7 @@ function LiveRow({ row, own, editing, ...actions }: MessageRowProps) {
     <li
       ref={element}
       data-message-id={row.id}
+      data-first-unread={firstUnread || undefined}
       data-mentions-you={mentionsYou || undefined}
       className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
     >

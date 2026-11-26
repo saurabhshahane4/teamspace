@@ -59,11 +59,12 @@ export default async function InvitePage({ params }: PageProps<"/w/[workspaceId]
 
   const nav = {
     workspaceId,
-    channels: (sidebar.data ?? []).map(({ id, name, visibility, mention_count }) => ({
+    channels: (sidebar.data ?? []).map(({ id, name, visibility, mention_count, unread_count }) => ({
       id,
       name,
       visibility,
       mentionCount: mention_count,
+      unreadCount: unread_count,
     })),
     activeChannelId: null,
     browseActive: false,

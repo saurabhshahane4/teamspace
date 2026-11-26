@@ -1,7 +1,7 @@
-import { Compass, Hash, Lock, UserPlus } from "lucide-react";
+import { Compass, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
-import { MentionBadge } from "@/lib/mentions/counts";
+import { ChannelLink } from "./channel-link";
 import { CreateChannelButton } from "./create-channel-button";
 
 export interface SidebarChannel {
@@ -10,6 +10,8 @@ export interface SidebarChannel {
   visibility: ChannelVisibility;
   /** Unseen mentions of the viewer (`sidebar_state.mention_count`, AC-23). */
   mentionCount?: number;
+  /** Others' unread top-level messages (`sidebar_state.unread_count`, AC-26). */
+  unreadCount?: number;
 }
 
 interface ChannelSidebarProps {
@@ -31,7 +33,8 @@ interface ChannelSidebarProps {
  * SCR-02 sidebar, Slice 1 version (AC-12): every channel the caller belongs to, from
  * `sidebar_state` under RLS, so private channels they aren't in never appear (AC-07). "+" opens
  * SCR-07 and "Browse channels" SCR-13, for members and admins only (AC-05, AC-06). The mention
- * badge (AC-23) is live inside a MentionCountsProvider; unread counts arrive with Slice 6. "Invite people" opens SCR-12, admins only (AC-28). The page re-reads the list on
+ * badge (AC-23) is live inside a MentionCountsProvider, the unread count and bold name (AC-26)
+ * inside an UnreadCountsProvider. "Invite people" opens SCR-12, admins only (AC-28). The page re-reads the list on
  * `membership.changed` (router refresh).
  */
 export function ChannelList({
@@ -53,23 +56,19 @@ export function ChannelList({
         <p className="small px-200 text-sidebar-text">You&apos;re not in any channels yet.</p>
       ) : (
         <ul className="flex flex-col">
-          {channels.map((channel) => {
-            const Icon = channel.visibility === "private" ? Lock : Hash;
-            return (
-              <li key={channel.id}>
-                <Link
-                  href={`/w/${workspaceId}/c/${channel.id}`}
-                  aria-current={channel.id === activeChannelId ? "page" : undefined}
-                  className="flex h-row items-center gap-150 rounded-sm px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
-                >
-                  <Icon aria-hidden size={14} className="shrink-0" />
-                  <span className="truncate">{channel.name}</span>
-                  {channel.visibility === "private" && <span className="sr-only">(private)</span>}
-                  <MentionBadge channelId={channel.id} initial={channel.mentionCount ?? 0} />
-                </Link>
-              </li>
-            );
-          })}
+          {channels.map((channel) => (
+            <li key={channel.id}>
+              <ChannelLink
+                href={`/w/${workspaceId}/c/${channel.id}`}
+                name={channel.name}
+                visibility={channel.visibility}
+                channelId={channel.id}
+                active={channel.id === activeChannelId}
+                unreadCount={channel.unreadCount ?? 0}
+                mentionCount={channel.mentionCount ?? 0}
+              />
+            </li>
+          ))}
         </ul>
       )}
       {canBrowse && (
