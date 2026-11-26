@@ -12,14 +12,20 @@ interface ComposerProps {
   onSend: (body: string) => void;
   /** Why the last send came back (a 413 from a client that skipped the check, AC-41). */
   error?: string | null;
+  /** The thread panel's compact composer (SCR-05): its own id, label and placeholder. */
+  id?: string;
+  label?: string;
+  placeholder?: string;
 }
 
 /**
  * Message composer (handoff §2 Composer, full). Enter sends; Shift+Enter adds a new line. From
  * 3,500 characters a counter shows; above 4,000 Send is disabled and Enter is blocked (AC-41).
  */
-export function Composer({ channelName, value, onChange, onSend, error }: ComposerProps) {
+export function Composer({ channelName, value, onChange, onSend, error, ...field }: ComposerProps) {
   const limit = composerLimit(value);
+  const id = field.id ?? "composer";
+  const hint = `${id}-limit`;
 
   function send() {
     const text = value.trim();
@@ -42,18 +48,18 @@ export function Composer({ channelName, value, onChange, onSend, error }: Compos
         send();
       }}
     >
-      <label htmlFor="composer" className="sr-only">
-        Message #{channelName}
+      <label htmlFor={id} className="sr-only">
+        {field.label ?? `Message #${channelName}`}
       </label>
       <textarea
-        id="composer"
+        id={id}
         rows={2}
         value={value}
-        placeholder={`Message #${channelName}`}
+        placeholder={field.placeholder ?? `Message #${channelName}`}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         aria-invalid={limit.over || undefined}
-        aria-describedby={limit.counter || error ? "composer-limit" : undefined}
+        aria-describedby={limit.counter || error ? hint : undefined}
         className="body min-h-input flex-1 resize-none rounded-md border border-ink-muted bg-surface p-200 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       />
       <button
@@ -65,7 +71,7 @@ export function Composer({ channelName, value, onChange, onSend, error }: Compos
       </button>
       {(limit.counter || error) && (
         <p
-          id="composer-limit"
+          id={hint}
           aria-live="polite"
           className={`small w-full ${limit.over || error ? "text-danger" : "text-ink-muted"}`}
         >
