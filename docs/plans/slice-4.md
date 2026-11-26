@@ -211,6 +211,7 @@ Email provider account and domain, staging SMTP for Supabase Auth, `EMAIL_*` sec
 | Q-S4-5 | If the email provider fails after the invitation row is created, should the API return an error (and roll back) or 201 with the invitation pending so "Resend" can retry? | 201 with `emailSent: false` and a toast "Invitation saved but the email didn't send. Use Resend." until answered |
 | Q-S4-6 | SCR-12 takes several emails at once, but `POST /api/workspaces/:wsId/invitations` takes one. | The modal sends one request per email and shows per-email results; no batch endpoint |
 | Q-S4-7 | ADR-0009 allows one pending invitation per workspace and email, but nothing says what inviting an email that already has a pending invitation does. api.md §3.6 has no error for it, and an expired invitation still reads `pending` (no job sets `expired`). | `create_invitation` revokes the earlier pending row and issues a new one, as Resend does. The alternative is a 409 `already_invited` code (api.md §2 change) |
+| Q-S4-8 | api.md §3.1 gives `POST /api/auth/reset-password` "200 always" but also lists 429 under Errors, and §5 says "429 (UI still shows the same message)". Supabase's reset limit is per email, so a 429 would only ever come back for emails that have an account. | The route answers the same 200 `{ ok: true }` on Supabase's 429 too (PR 3, task 3.5). If 429 should pass through, api.md and the route change together |
 
 ## 7. What Slice 5 inherits
 

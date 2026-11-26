@@ -5,6 +5,7 @@ import {
   decide,
   decideCreateChannel,
   decideMessage,
+  decideWorkspace,
 } from "./authorize";
 
 // ADR-0004 layer 2 · the PRD §2.2 matrix for the channel actions.
@@ -211,6 +212,26 @@ describe("decideCreateChannel", () => {
       allowed: false,
       code: "forbidden_role",
       workspaceId: null,
+    });
+  });
+});
+
+// PRD §2.2 has no workspace rows; api.md §3.2 sets who may call each workspace endpoint.
+describe("decideWorkspace", () => {
+  it("AC-39 · workspace.create is allowed for any signed-in user, with or without a workspace", () => {
+    for (const role of ["member", "admin", "guest", null] as const)
+      expect(decideWorkspace("workspace.create", role)).toEqual({ allowed: true });
+  });
+
+  it("AC-03 · workspace.open is allowed for any member of the workspace", () => {
+    for (const role of ["member", "admin", "guest"] as const)
+      expect(decideWorkspace("workspace.open", role)).toEqual({ allowed: true });
+  });
+
+  it("AC-03 · workspace.open denies an outsider with workspace_not_found", () => {
+    expect(decideWorkspace("workspace.open", null)).toEqual({
+      allowed: false,
+      code: "workspace_not_found",
     });
   });
 });

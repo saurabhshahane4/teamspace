@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SignInInput } from "./auth";
+import { ResetPasswordBody, SignInInput, UpdatePasswordBody } from "./auth";
 
 describe("SignInInput", () => {
   it("accepts an email and a password", () => {
@@ -13,5 +13,25 @@ describe("SignInInput", () => {
     expect(
       SignInInput.safeParse({ email: "priya@acme.test", password: "x", remember: true }).success,
     ).toBe(false);
+  });
+});
+
+describe("ResetPasswordBody", () => {
+  it("AC-40 · takes one email, trimmed and lowercased", () => {
+    expect(ResetPasswordBody.parse({ email: " Priya@Acme.test " })).toEqual({
+      email: "priya@acme.test",
+    });
+    expect(ResetPasswordBody.safeParse({ email: "priya" }).success).toBe(false);
+    expect(ResetPasswordBody.safeParse({ email: "priya@acme.test", next: "/x" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("UpdatePasswordBody", () => {
+  it("AC-40 · takes a non-empty password, the same rule as sign-in", () => {
+    expect(UpdatePasswordBody.parse({ password: "secret" })).toEqual({ password: "secret" });
+    expect(UpdatePasswordBody.safeParse({ password: "" }).success).toBe(false);
+    expect(UpdatePasswordBody.safeParse({}).success).toBe(false);
   });
 });

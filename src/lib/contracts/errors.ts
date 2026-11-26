@@ -13,6 +13,7 @@ export const ERRORS = {
   message_not_found: { status: 404, message: "Message not found." },
   join_request_not_found: { status: 404, message: "Join request not found." },
   invitation_not_found: { status: 404, message: "This invitation link isn't valid." },
+  workspace_not_found: { status: 404, message: "Workspace not found." },
   channel_name_taken: { status: 409, message: "That channel name is already taken." },
   already_member: { status: 409, message: "Already a member." },
   request_pending: { status: 409, message: "A request is already pending." },

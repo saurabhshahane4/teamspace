@@ -1,10 +1,13 @@
 import type { ServerSupabase } from "@/lib/supabase/server";
 
+/** SCR-03 Create workspace (AC-04). */
+export const CREATE_WORKSPACE_PATH = "/workspaces/new";
+
 /**
  * Where a user lands after sign-in: their last workspace (else the first one they joined), at
  * #general if they're in it, else their first channel by name; the workspace's empty state
- * (SCR-02, AC-10) when they're in no channel there. "/" when they have no workspace.
- * Reads run as the user, under RLS.
+ * (SCR-02, AC-10) when they're in no channel there. The create-workspace page (SCR-03, AC-04)
+ * when they have no workspace. Reads run as the user, under RLS.
  */
 export async function landingPath(supabase: ServerSupabase, userId: string): Promise<string> {
   const { data: profile } = await supabase
@@ -24,7 +27,7 @@ export async function landingPath(supabase: ServerSupabase, userId: string): Pro
       .maybeSingle();
     workspaceId = first?.workspace_id ?? null;
   }
-  if (!workspaceId) return "/";
+  if (!workspaceId) return CREATE_WORKSPACE_PATH;
 
   const { data: memberships } = await supabase
     .from("channel_member")

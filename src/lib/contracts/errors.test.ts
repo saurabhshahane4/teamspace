@@ -24,4 +24,8 @@ describe("error codes (docs/api.md §2)", () => {
   it("gives every code a default message", () => {
     for (const error of Object.values(ERRORS)) expect(error.message.length).toBeGreaterThan(0);
   });
+
+  it("AC-03 · has workspace_not_found (404) for a workspace the caller isn't in (Q-S4-4)", () => {
+    expect(ERRORS).toHaveProperty("workspace_not_found.status", 404);
+  });
 });

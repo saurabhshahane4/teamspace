@@ -211,3 +211,43 @@ export async function authorizeCreateChannel(
   if (error) throw error;
   return decideCreateChannel(resource.workspaceId, data?.role ?? null);
 }
+
+/** Workspace actions (docs/api.md §3.2). PRD §2.2 has no workspace rows. */
+export type WorkspaceAction =
+  | "workspace.create" // AC-04, AC-39: any signed-in user
+  | "workspace.open"; // AC-03: a member of the workspace
+
+export type WorkspaceDecision = { allowed: true } | { allowed: false; code: ErrorCode };
+
+/**
+ * The decision for a workspace action from the actor's role in it (null when not a member, or
+ * for create, when there's no workspace yet). An outsider may not learn a workspace exists
+ * (Q-S4-4), so open answers workspace_not_found and nothing is audited against it.
+ */
+export function decideWorkspace(
+  action: WorkspaceAction,
+  role: WorkspaceRole | null,
+): WorkspaceDecision {
+  switch (action) {
+    case "workspace.create":
+      return { allowed: true };
+    case "workspace.open":
+      return role ? { allowed: true } : { allowed: false, code: "workspace_not_found" };
+  }
+}
+
+/** `authorize()` for opening a workspace (AC-03). */
+export async function authorizeOpenWorkspace(
+  db: Db,
+  actorId: string,
+  resource: { workspaceId: string },
+): Promise<WorkspaceDecision> {
+  const { data, error } = await db
+    .from("workspace_member")
+    .select("role")
+    .eq("workspace_id", resource.workspaceId)
+    .eq("user_id", actorId)
+    .maybeSingle();
+  if (error) throw error;
+  return decideWorkspace("workspace.open", data?.role ?? null);
+}
