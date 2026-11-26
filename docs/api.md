@@ -54,6 +54,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 404 | `message_not_found` | Doesn't exist or not visible | Toast |
 | 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
+| 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
 | 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
 | 409 | `already_member` | Already in the workspace or channel | Inline |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
@@ -91,7 +92,7 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 | Method · Path | Who | Body → Response | Errors | AC |
 |---|---|---|---|---|
 | `POST /api/workspaces` | signed in | `{ name }` → 201 `Workspace` (caller is admin) | 400 | AC-04, AC-39 |
-| `POST /api/workspaces/:wsId/open` | workspace member | — → 204 (sets `last_workspace_id`) | 404 | AC-03 |
+| `POST /api/workspaces/:wsId/open` | workspace member | — → 204 (sets `last_workspace_id`) | 404 `workspace_not_found` | AC-03 |
 
 ### 3.3 Channels
 
