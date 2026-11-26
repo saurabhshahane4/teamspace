@@ -145,8 +145,12 @@ test.describe("unreads @smoke", () => {
     await expect(row(priya, `unread 30 ${tag}`)).not.toBeInViewport();
     await expectUnread(priya, name, "30");
 
-    // Reaching the newest marks the channel read.
-    await row(priya, `unread 30 ${tag}`).scrollIntoViewIfNeeded();
+    // Only 25 load after the line (api.md §4); scrolling down loads the rest, and reaching the
+    // newest marks the channel read.
+    await expect(async () => {
+      await list(priya).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+      await expect(row(priya, `unread 30 ${tag}`)).toBeInViewport({ timeout: 1000 });
+    }).toPass();
     await expectRead(priya, name);
   });
 
