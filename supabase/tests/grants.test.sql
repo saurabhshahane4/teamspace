@@ -2,24 +2,26 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(74);
+select plan(82);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
-        'invitation', 'invitation_channel'],
-  'Slice 0–4 tables exist in public'
+        'invitation', 'invitation_channel', 'message_mention'],
+  'Slice 0–5 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
 select table_privs_are('public', t, 'authenticated', array['SELECT'],
   format('authenticated holds SELECT only on %s', t))
-  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision']) as t;
+  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
+               'message_mention']) as t;
 
 -- anon: nothing, on every table
 select table_privs_are('public', t, 'anon', array[]::text[],
   format('anon holds no privileges on %s', t))
-  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision']) as t;
+  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
+               'message_mention']) as t;
 
 select is_empty(
   $$ select c.relname::text || ' ' || r.rolname || ' ' || p.priv
@@ -123,6 +125,21 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
     ('accept_invitation', array['uuid', 'bytea', 'text']),
     ('lookup_invitation', array['bytea'])
   ) as f(name, args);
+
+-- Slice 5 write function: service_role only (docs/data-model.md §5)
+select function_privs_are('public', 'mark_mentions_seen', array['uuid', 'uuid[]'], r.rolname, array[]::text[],
+  format('AC-23 · %s cannot execute mark_mentions_seen', r.rolname))
+  from (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', 'mark_mentions_seen', array['uuid', 'uuid[]'], 'service_role', array['EXECUTE'],
+  'service_role can execute mark_mentions_seen');
+
+-- mention_candidates is a read helper for signed-in users (security invoker, so RLS applies; AC-21)
+select function_privs_are('public', 'mention_candidates', array['uuid', 'text'], 'authenticated', array['EXECUTE'],
+  'AC-22 · authenticated can execute mention_candidates');
+select function_privs_are('public', 'mention_candidates', array['uuid', 'text'], 'anon', array[]::text[],
+  'AC-21 · anon cannot execute mention_candidates');
+select is((select prosecdef from pg_proc where oid = 'public.mention_candidates(uuid, text)'::regprocedure), false,
+  'AC-21 · mention_candidates runs as the caller (security invoker)');
 
 -- sidebar_state is a read helper for signed-in users (security invoker, so RLS applies)
 select function_privs_are('public', 'sidebar_state', array['uuid'], 'authenticated', array['EXECUTE'],
