@@ -1,7 +1,7 @@
 -- add_channel_member (docs/data-model.md §5; AC-14 (5) via the path in docs/trd.md §5.4: Vikram adds Priya).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(14);
 
 create function pg_temp.act_as(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
@@ -61,6 +61,24 @@ select is(public.add_channel_member('a0000000-0000-4000-8000-000000000003', 'c00
 -- An admin who isn't in the channel may add people (PRD §2.2: "Add someone to a private channel · Admin: Yes")
 select is(public.add_channel_member('a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000003',
   'a0000000-0000-4000-8000-000000000004') ->> 'ok', 'true', 'an admin may add someone to a private channel');
+
+-- Slice 4 (Q-S1-2, J-05 X2): a guest may be added back to a channel an accepted invitation named, and nowhere else
+insert into auth.users (id, aud, role, email) values
+  ('d0000000-0000-4000-8000-000000000008', 'authenticated', 'authenticated', 'gus-add-s4@example.test');
+insert into public.profile (id, display_name, avatar_color) values ('d0000000-0000-4000-8000-000000000008', 'Gus', 2);
+select public.create_invitation('a0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001',
+  'gus-add-s4@example.test', 'guest', array['c0000000-0000-4000-8000-000000000003'::uuid], sha256('add-gus'::bytea), null);
+select public.accept_invitation('d0000000-0000-4000-8000-000000000008', sha256('add-gus'::bytea), null);
+select public.leave_channel('d0000000-0000-4000-8000-000000000008', 'c0000000-0000-4000-8000-000000000003', null);
+select is(public.add_channel_member('a0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000003',
+  'd0000000-0000-4000-8000-000000000008') ->> 'ok', 'true',
+  'AC-08 · a guest invited to #project-x who left can be added back');
+select is(public.add_channel_member('a0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000002',
+  'd0000000-0000-4000-8000-000000000008'), '{"ok": false, "code": "forbidden_role"}'::jsonb,
+  'AC-09 · that guest can''t be added to #finance, which the invitation didn''t name');
+select is(public.add_channel_member('a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+  'a0000000-0000-4000-8000-000000000003'), '{"ok": false, "code": "forbidden_role"}'::jsonb,
+  'AC-09 · adding Meera to #general returns forbidden_role');
 
 select * from finish();
 rollback;

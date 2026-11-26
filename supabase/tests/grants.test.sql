@@ -2,12 +2,13 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(74);
 
 select tables_are(
   'public',
-  array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision'],
-  'Slice 0–2 tables exist in public'
+  array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
+        'invitation', 'invitation_channel'],
+  'Slice 0–4 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -85,6 +86,42 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
   from (values
     ('create_channel', array['uuid', 'uuid', 'text', 'text', 'text', 'text']),
     ('update_channel_topic', array['uuid', 'uuid', 'text'])
+  ) as f(name, args);
+
+-- Slice 4 tables (docs/data-model.md §4.10, §6; ADR-0009): authenticated reads invitation through column
+-- grants that leave out token_hash, and reads invitation_channel; anon gets nothing.
+select table_privs_are('public', t, 'anon', array[]::text[], format('AC-28 · anon holds no privileges on %s', t))
+  from unnest(array['invitation', 'invitation_channel']) as t;
+select table_privs_are('public', 'invitation_channel', 'authenticated', array['SELECT'],
+  'AC-28 · authenticated holds SELECT only on invitation_channel');
+select table_privs_are('public', 'invitation', 'authenticated', array[]::text[],
+  'AC-28 · authenticated holds no table-wide privilege on invitation (column grants only)');
+select is(has_column_privilege('authenticated', 'public.invitation', 'token_hash', 'SELECT'), false,
+  'AC-28 · authenticated cannot select invitation.token_hash');
+select is(has_column_privilege('authenticated', 'public.invitation', 'email', 'SELECT'), true,
+  'AC-28 · authenticated can select invitation.email (rows still filtered by RLS)');
+
+-- Slice 4 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('%s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('create_workspace', array['uuid', 'text']),
+    ('open_workspace', array['uuid', 'uuid']),
+    ('create_invitation', array['uuid', 'uuid', 'text', 'text', 'uuid[]', 'bytea', 'text']),
+    ('resend_invitation', array['uuid', 'uuid', 'bytea', 'text']),
+    ('accept_invitation', array['uuid', 'bytea', 'text']),
+    ('lookup_invitation', array['bytea'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('create_workspace', array['uuid', 'text']),
+    ('open_workspace', array['uuid', 'uuid']),
+    ('create_invitation', array['uuid', 'uuid', 'text', 'text', 'uuid[]', 'bytea', 'text']),
+    ('resend_invitation', array['uuid', 'uuid', 'bytea', 'text']),
+    ('accept_invitation', array['uuid', 'bytea', 'text']),
+    ('lookup_invitation', array['bytea'])
   ) as f(name, args);
 
 -- sidebar_state is a read helper for signed-in users (security invoker, so RLS applies)
