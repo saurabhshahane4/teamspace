@@ -1,10 +1,11 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { SignInResult } from "@/lib/contracts/auth";
 import type { ErrorBody } from "@/lib/contracts/errors";
+import { inputClass, linkButtonClass, primaryButtonClass } from "./form-styles";
+import { Spinner } from "./spinner";
 
 type Status = "idle" | "submitting" | "credentials" | "network" | "error";
 
@@ -16,7 +17,8 @@ const MESSAGES: Partial<Record<Status, string>> = {
 
 // SCR-01 states: default (button disabled until both fields are filled), submitting (spinner,
 // fields read-only), credentials error (never says which field, AC-02), network error.
-export function SignInForm() {
+// "Forgot password?" switches SCR-01 to its Reset password state (AC-40).
+export function SignInForm({ onForgotPassword }: { onForgotPassword: () => void }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,9 +54,6 @@ export function SignInForm() {
     );
   }
 
-  const input =
-    "h-input w-full rounded-md border border-ink-muted bg-surface px-200 text-ink read-only:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
-
   return (
     <form className="flex flex-col gap-300" onSubmit={onSubmit} noValidate aria-busy={submitting}>
       <div className="flex flex-col gap-100">
@@ -66,7 +65,7 @@ export function SignInForm() {
           name="email"
           type="email"
           autoComplete="email"
-          className={input}
+          className={inputClass}
           value={email}
           readOnly={submitting}
           aria-invalid={status === "credentials" || undefined}
@@ -83,7 +82,7 @@ export function SignInForm() {
           name="password"
           type="password"
           autoComplete="current-password"
-          className={input}
+          className={inputClass}
           value={password}
           readOnly={submitting}
           aria-invalid={status === "credentials" || undefined}
@@ -94,19 +93,12 @@ export function SignInForm() {
       <p id="sign-in-error" role="alert" className="small min-h-[1lh] text-danger">
         {message}
       </p>
-      <button
-        type="submit"
-        disabled={!email || !password}
-        className="flex h-control items-center justify-center gap-100 rounded-md bg-accent px-300 body-strong text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-      >
-        {submitting && (
-          <LoaderCircle
-            aria-hidden
-            className="size-[18px] animate-spin motion-reduce:animate-none"
-            strokeWidth={1.75}
-          />
-        )}
+      <button type="submit" disabled={!email || !password} className={primaryButtonClass}>
+        {submitting && <Spinner />}
         {submitting ? "Signing in…" : "Sign in"}
+      </button>
+      <button type="button" onClick={onForgotPassword} className={linkButtonClass}>
+        Forgot password?
       </button>
     </form>
   );

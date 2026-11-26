@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
 }
 
 function isPublic(path: string) {
-  return path === "/sign-in" || path.startsWith("/api/");
+  // /auth/callback creates the session from the reset email's link (AC-40).
+  return path === "/sign-in" || path === "/auth/callback" || path.startsWith("/api/");
 }
 
 export const config = {
