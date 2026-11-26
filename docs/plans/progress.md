@@ -26,7 +26,7 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 3 | 2 · Database | `slice-3/pr-2-database` | 3.1 | done | #19. `create_channel`, `update_channel_topic`; pgTAP incl. browse RLS cells (`rls_browse.test.sql`). Names lowered before the check (Q-S3-1); guests can't set the topic (Q-S3-2) |
 | 3 | 3 · API | `slice-3/pr-3-api` | 3.2 | done | #20. `POST /api/workspaces/:wsId/channels`, `PATCH /api/channels/:id`; AC-05, AC-35, AC-11, AC-08, AC-10, AC-06 integration |
 | 3 | 4 · Create, browse, preview, header | `slice-3/pr-4-create-browse` | 3.3 | done | #21. SCR-07, SCR-13, public preview, channel header, AC-37 text |
-| 3 | 5 · Members and settings | `slice-3/pr-5-members-settings` | 3.4 | in-review | SCR-06, leave, empty state; done-acs. Branch pushed without a PR: `gh` had no valid token and Docker was missing on 2026-11-26 01:31Z, so e2e never ran; not merged (see `docs/plans/overnight-log.md`) |
+| 3 | 5 · Members and settings | `slice-3/pr-5-members-settings` | 3.4 | in-review | #22, merged into `dev` by the owner at 05:10Z before its e2e job finished; that job then failed 1 of 59 (AC-10 empty-state locator matched the narrow menu's copy too). Red check #23 at `fcc626c`: all 8 new e2e tests failed for the expected reasons. Locator fix in `slice-3/pr-5-e2e-fix`; set `done` once that PR's CI is green |
 | 3 | Remove member (J-07 X6) | — | — | blocked | No AC; Q-S3-3 in `docs/plans/slice-3.md` |
 | 4 | 1 · Slice 4 plan | `slice-4/pr-1-plan` | slice 3 | todo | Docs only |
 | 5 | 1 · Slice 5 plan | `slice-5/pr-1-plan` | slice 4 | todo | Docs only |
