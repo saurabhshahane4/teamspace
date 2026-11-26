@@ -219,8 +219,10 @@ test.describe("channel members and settings @smoke", () => {
     await page.getByLabel("Password").fill(SEED_PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE}$`));
-    // The sidebar says it too; the empty state is the one in the main area.
-    await expect(page.getByRole("main").getByText("You're not in any channels yet")).toBeVisible();
+    // The narrow channel menu inside main repeats the sidebar's text, so read the empty state's heading.
+    await expect(
+      page.getByRole("main").getByRole("heading", { name: "You're not in any channels yet" }),
+    ).toBeVisible();
 
     expect((await api(page, `/api/channels/${GENERAL}/join`)).status()).toBe(200);
     await page.goto(channelPath(GENERAL));
@@ -234,7 +236,9 @@ test.describe("channel members and settings @smoke", () => {
 
     await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE}$`));
     const main = page.getByRole("main");
-    await expect(main.getByText("You're not in any channels yet")).toBeVisible();
+    await expect(
+      main.getByRole("heading", { name: "You're not in any channels yet" }),
+    ).toBeVisible();
     await expect(main.getByRole("link", { name: "Browse channels" })).toBeVisible();
     await expect(main.getByRole("button", { name: "Create a channel" })).toBeVisible();
   });
