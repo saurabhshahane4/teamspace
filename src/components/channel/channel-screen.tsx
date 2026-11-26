@@ -195,16 +195,50 @@ export function ChannelScreen(props: ChannelScreenProps) {
    * out of the channel list (ADR-0008); their parent's own message.updated brings the new count.
    * A message that can no longer be read is removed.
    */
+  /**
+   * AC-27 with AC-16: a live message while newer pages are still to load brings the list up to
+   * the newest first, so it shows without a gap; the reader keeps their place (hasNewer).
+   */
+  const rowsNow = useRef(rows);
+  useEffect(() => {
+    rowsNow.current = rows;
+  });
+  const toNewest = useRef<Promise<void> | null>(null);
+  const loadToNewest = useCallback(() => {
+    toNewest.current ??= (async () => {
+      try {
+        while (newerPending.current) {
+          const newest = rowsNow.current.findLast((row) => row.status === undefined);
+          const page = await newerMessages(
+            supabase,
+            workspaceId,
+            channelId,
+            viewer.id,
+            newest?.seq ?? 0,
+          );
+          newerPending.current = page.length >= PAGE_SIZE;
+          rowsNow.current = prependOlder(rowsNow.current, page);
+          setRows((current) => prependOlder(current, page));
+        }
+        setHasNewer(false);
+      } finally {
+        toNewest.current = null;
+      }
+    })();
+    return toNewest.current;
+  }, [supabase, workspaceId, channelId, viewer.id]);
+
   const refetch = useCallback(
     async (event: { messageId: string; parentId: string | null; changeSeq: number }) => {
       if (event.parentId === threadId || event.messageId === threadId)
         setThreadVersion((v) => v + 1);
       if (event.parentId !== null) return;
+      if (newerPending.current) await loadToNewest().catch(() => {});
       const message = await messageById(supabase, workspaceId, event.messageId, viewer.id);
       if (message) upsert(message);
       else setRows((current) => applyDelete(current, event));
     },
-    [supabase, workspaceId, viewer.id, upsert, threadId],
+    [supabase, workspaceId, viewer.id, upsert, threadId, loadToNewest],
   );
 
   function openThread(id: string) {
