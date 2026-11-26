@@ -5,6 +5,7 @@ import {
   decide,
   decideCreateChannel,
   decideMessage,
+  decideInvitation,
   decideWorkspace,
 } from "./authorize";
 
@@ -232,6 +233,40 @@ describe("decideWorkspace", () => {
     expect(decideWorkspace("workspace.open", null)).toEqual({
       allowed: false,
       code: "workspace_not_found",
+    });
+  });
+});
+
+// PRD §2.2 "Invite people to the workspace": admins only (RULE-2).
+describe("decideInvitation", () => {
+  it("AC-28 · allows an admin to create and resend", () => {
+    for (const action of ["invitation.create", "invitation.resend"] as const)
+      expect(decideInvitation(action, "ws", "admin")).toEqual({ allowed: true, workspaceId: "ws" });
+  });
+
+  it("AC-28 · denies members and guests with forbidden_role, against the workspace (audited)", () => {
+    for (const action of ["invitation.create", "invitation.resend"] as const)
+      for (const role of ["member", "guest"] as const)
+        expect(decideInvitation(action, "ws", role)).toEqual({
+          allowed: false,
+          code: "forbidden_role",
+          workspaceId: "ws",
+        });
+  });
+
+  it("AC-28 · denies an outsider with no workspace to audit against", () => {
+    expect(decideInvitation("invitation.create", "ws", null)).toEqual({
+      allowed: false,
+      code: "forbidden_role",
+      workspaceId: null,
+    });
+  });
+
+  it("AC-30 · resending an invitation an outsider can't see is invitation_not_found", () => {
+    expect(decideInvitation("invitation.resend", "ws", null)).toEqual({
+      allowed: false,
+      code: "invitation_not_found",
+      workspaceId: null,
     });
   });
 });

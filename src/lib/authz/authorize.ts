@@ -251,3 +251,63 @@ export async function authorizeOpenWorkspace(
   if (error) throw error;
   return decideWorkspace("workspace.open", data?.role ?? null);
 }
+
+/** Invitation actions: PRD §2.2 "Invite people to the workspace", admins only (RULE-2). */
+export type InvitationAction = "invitation.create" | "invitation.resend";
+
+/**
+ * Admins only. A member or guest is denied against the workspace, so the denial is audited; an
+ * outsider gets no workspace id, and for resend can't learn the invitation exists.
+ */
+export function decideInvitation(
+  action: InvitationAction,
+  workspaceId: string,
+  role: WorkspaceRole | null,
+): Decision {
+  if (role === "admin") return { allowed: true, workspaceId };
+  if (role === null)
+    return {
+      allowed: false,
+      code: action === "invitation.resend" ? "invitation_not_found" : "forbidden_role",
+      workspaceId: null,
+    };
+  return { allowed: false, code: "forbidden_role", workspaceId };
+}
+
+async function workspaceRole(db: Db, actorId: string, workspaceId: string) {
+  const { data, error } = await db
+    .from("workspace_member")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", actorId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.role ?? null;
+}
+
+/** `authorize()` for inviting people to a workspace (AC-28). */
+export async function authorizeCreateInvitation(
+  db: Db,
+  actorId: string,
+  resource: { workspaceId: string },
+): Promise<Decision> {
+  const role = await workspaceRole(db, actorId, resource.workspaceId);
+  return decideInvitation("invitation.create", resource.workspaceId, role);
+}
+
+/** `authorize()` for resending an invitation (AC-30): loads its workspace, then decides. */
+export async function authorizeResendInvitation(
+  db: Db,
+  actorId: string,
+  resource: { invitationId: string },
+): Promise<Decision> {
+  const { data, error } = await db
+    .from("invitation")
+    .select("workspace_id")
+    .eq("id", resource.invitationId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return { allowed: false, code: "invitation_not_found", workspaceId: null };
+  const role = await workspaceRole(db, actorId, data.workspace_id);
+  return decideInvitation("invitation.resend", data.workspace_id, role);
+}
