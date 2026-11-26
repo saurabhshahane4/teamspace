@@ -12,8 +12,10 @@ export interface SidebarChannel {
 interface ChannelSidebarProps {
   workspaceId: string;
   channels: SidebarChannel[];
-  /** null on pages that aren't a channel (Browse). */
+  /** null on pages that aren't a channel (Browse, the workspace home). */
   activeChannelId: string | null;
+  /** Marks "Browse channels" as the current page; defaults to `activeChannelId === null`. */
+  browseActive?: boolean;
   /** Members and admins create and browse channels; guests don't (AC-05, AC-06). */
   canBrowse: boolean;
 }
@@ -29,6 +31,7 @@ export function ChannelList({
   workspaceId,
   channels,
   activeChannelId,
+  browseActive = activeChannelId === null,
   canBrowse,
 }: ChannelSidebarProps) {
   return (
@@ -62,7 +65,7 @@ export function ChannelList({
       {canBrowse && (
         <Link
           href={`/w/${workspaceId}/browse`}
-          aria-current={activeChannelId === null ? "page" : undefined}
+          aria-current={browseActive ? "page" : undefined}
           className="flex h-row items-center gap-150 rounded-sm px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
         >
           <Compass aria-hidden size={14} className="shrink-0" />

@@ -2,7 +2,8 @@ import type { ServerSupabase } from "@/lib/supabase/server";
 
 /**
  * Where a user lands after sign-in: their last workspace (else the first one they joined), at
- * #general if they're in it, else their first channel by name. "/" when they have neither.
+ * #general if they're in it, else their first channel by name; the workspace's empty state
+ * (SCR-02, AC-10) when they're in no channel there. "/" when they have no workspace.
  * Reads run as the user, under RLS.
  */
 export async function landingPath(supabase: ServerSupabase, userId: string): Promise<string> {
@@ -31,7 +32,7 @@ export async function landingPath(supabase: ServerSupabase, userId: string): Pro
     .eq("user_id", userId)
     .eq("workspace_id", workspaceId);
   const ids = (memberships ?? []).map((m) => m.channel_id);
-  if (ids.length === 0) return "/";
+  if (ids.length === 0) return `/w/${workspaceId}`;
 
   const { data: channels } = await supabase
     .from("channel")
@@ -40,5 +41,5 @@ export async function landingPath(supabase: ServerSupabase, userId: string): Pro
     .is("deleted_at", null)
     .order("name");
   const channel = channels?.find((c) => c.name === "general") ?? channels?.[0];
-  return channel ? `/w/${workspaceId}/c/${channel.id}` : "/";
+  return channel ? `/w/${workspaceId}/c/${channel.id}` : `/w/${workspaceId}`;
 }
