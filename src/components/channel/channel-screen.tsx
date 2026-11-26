@@ -1,8 +1,9 @@
 "use client";
 
 import { Hash, Lock } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
+import { z } from "zod";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
@@ -17,6 +18,7 @@ import { Composer, DisabledComposer } from "./composer";
 import { MembersDialog } from "./members-dialog";
 import { MessageList, type Row } from "./message-list";
 import { ChannelNotFound } from "./not-found";
+import { ThreadPanel } from "./thread-panel";
 
 interface ChannelScreenProps {
   workspaceId: string;
@@ -49,6 +51,13 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
+  // SCR-05 is addressed as ?thread=<messageId>, so it survives a reload (docs/plans/slice-5.md §2).
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const threadParam = searchParams.get("thread");
+  const threadId = threadParam && z.uuid().safeParse(threadParam).success ? threadParam : null;
+  /** Bumped for every event touching the open thread, so the panel refetches it (AC-20). */
+  const [threadVersion, setThreadVersion] = useState(0);
   const access = view ? accessOf(view) : null;
   const isMember = access?.kind === "member";
   /** SCR-04 "Public, not joined": a member or admin previews a public channel read-only. */
@@ -110,32 +119,49 @@ export function ChannelScreen(props: ChannelScreenProps) {
     return next;
   }, [channelId, view]);
 
-  /** Events carry ids only (security rule 3): refetch the row under RLS and apply it. */
+  /**
+   * Events carry ids only (security rule 3): refetch the row under RLS and apply it. Replies stay
+   * out of the channel list (ADR-0008); their parent's own message.updated brings the new count.
+   * A message that can no longer be read is removed.
+   */
   const refetch = useCallback(
-    async (event: { messageId: string; parentId: string | null }) => {
-      if (event.parentId !== null) return; // replies belong to threads (Slice 5)
+    async (event: { messageId: string; parentId: string | null; changeSeq: number }) => {
+      if (event.parentId === threadId || event.messageId === threadId)
+        setThreadVersion((v) => v + 1);
+      if (event.parentId !== null) return;
       const message = await messageById(supabase, workspaceId, event.messageId, viewer.id);
       if (message) upsert(message);
+      else setRows((current) => applyDelete(current, event));
     },
-    [supabase, workspaceId, viewer.id, upsert],
+    [supabase, workspaceId, viewer.id, upsert, threadId],
   );
+
+  function openThread(id: string) {
+    // Native history keeps Next's search params in sync without a server round trip.
+    window.history.pushState(null, "", `${pathname}?thread=${id}`);
+  }
+
+  function closeThread() {
+    window.history.pushState(null, "", pathname);
+  }
 
   const live = useChannelTopic(
     channelId,
     {
       onCreated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
       onUpdated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
-      onDeleted: (event) =>
-        void catchUp.onEvent(event.changeSeq, () =>
-          setRows((current) => applyDelete(current, event)),
-        ),
+      // AC-36: a deleted parent with replies stays as a placeholder, so read it back.
+      onDeleted: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
       onJoined: () => {
         // The first join catches up silently (changes between the page render and the join);
         // a rejoin keeps the banner until the missed changes are applied.
         const rejoin = joinedBefore.current;
         joinedBefore.current = true;
         setJoinedOnce(true);
-        if (rejoin) setCatchingUp(true);
+        if (rejoin) {
+          setCatchingUp(true);
+          setThreadVersion((v) => v + 1); // the open thread may have missed replies
+        }
         void catchUp
           .resync()
           .catch(() => {}) // the next event or rejoin tries again
@@ -172,12 +198,18 @@ export function ChannelScreen(props: ChannelScreenProps) {
     return "Couldn't save your edit. Try again.";
   }
 
-  /** AC-18: DELETE /api/messages/:id after the dialog confirms; the row goes away. */
+  /**
+   * AC-18: DELETE /api/messages/:id after the dialog confirms; the row goes away, or stays as
+   * "This message was deleted." when it has replies (AC-36).
+   */
   async function remove(id: string) {
     try {
       const response = await fetch(`/api/messages/${id}`, { method: "DELETE" });
-      if (response.ok || response.status === 404)
-        setRows((current) => current.filter((row) => row.id !== id));
+      if (!response.ok && response.status !== 404) return;
+      const message = await messageById(supabase, workspaceId, id, viewer.id).catch(() => null);
+      if (message?.deleted && message.replyCount > 0) upsert(message);
+      else setRows((current) => current.filter((row) => row.id !== id));
+      if (id === threadId) setThreadVersion((v) => v + 1);
     } catch {
       // Network failure: the message stays; the user can try again.
     }
@@ -339,40 +371,72 @@ export function ChannelScreen(props: ChannelScreenProps) {
       {!view || !access ? (
         <ChannelNotFound />
       ) : (
-        <>
-          {isMember || isPreview ? (
-            <MessageList
-              channelName={view.name}
-              rows={rows}
-              live={live}
-              viewerId={viewer.id}
-              hasOlder={hasOlder}
-              loadingOlder={loadingOlder}
-              onLoadOlder={loadOlder}
-              onEdit={edit}
-              onDelete={remove}
-              onRetry={retry}
-            />
-          ) : (
-            <div className="flex-1" aria-hidden />
-          )}
-          <div className="border-t border-ink-muted p-400">
-            {access.kind === "member" ? (
-              <Composer
+        <div className="relative flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            {isMember || isPreview ? (
+              <MessageList
                 channelName={view.name}
-                value={draft}
-                onChange={(value) => {
-                  setDraft(value);
-                  setComposerError(null);
-                }}
-                onSend={send}
-                error={composerError}
+                rows={rows}
+                live={live}
+                viewerId={viewer.id}
+                hasOlder={hasOlder}
+                loadingOlder={loadingOlder}
+                onLoadOlder={loadOlder}
+                onEdit={edit}
+                onDelete={remove}
+                onRetry={retry}
+                onOpenThread={openThread}
               />
             ) : (
-              <DisabledComposer access={access} joining={joining} error={joinError} onJoin={join} />
+              <div className="flex-1" aria-hidden />
             )}
+            <div className="border-t border-ink-muted p-400">
+              {access.kind === "member" ? (
+                <Composer
+                  channelName={view.name}
+                  value={draft}
+                  onChange={(value) => {
+                    setDraft(value);
+                    setComposerError(null);
+                  }}
+                  onSend={send}
+                  error={composerError}
+                />
+              ) : (
+                <DisabledComposer
+                  access={access}
+                  joining={joining}
+                  error={joinError}
+                  onJoin={join}
+                />
+              )}
+            </div>
           </div>
-        </>
+          {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
+          {threadId && (isMember || isPreview) && (
+            <ThreadPanel
+              key={threadId}
+              workspaceId={workspaceId}
+              channelId={channelId}
+              channelName={view.name}
+              parentId={threadId}
+              viewer={viewer}
+              version={threadVersion}
+              reconnecting={reconnecting}
+              onClose={closeThread}
+              disabledComposer={
+                access.kind === "member" ? null : (
+                  <DisabledComposer
+                    access={access}
+                    joining={joining}
+                    error={joinError}
+                    onJoin={join}
+                  />
+                )
+              }
+            />
+          )}
+        </div>
       )}
     </div>
   );

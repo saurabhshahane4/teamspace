@@ -67,7 +67,8 @@ export async function latestMessages(
   const { data, error } = await select(db)
     .eq("channel_id", channelId)
     .is("parent_id", null)
-    .is("deleted_at", null) // hidden until replies exist (AC-36, Slice 5; ADR-0007)
+    // A deleted message is listed only while it has replies, as a placeholder (AC-36, ADR-0007).
+    .or("deleted_at.is.null,reply_count.gt.0")
     .order("seq", { ascending: false })
     .limit(PAGE_SIZE);
   if (error) throw error;
@@ -99,7 +100,7 @@ export async function olderMessages(
   const { data, error } = await select(db)
     .eq("channel_id", channelId)
     .is("parent_id", null)
-    .is("deleted_at", null)
+    .or("deleted_at.is.null,reply_count.gt.0")
     .lt("seq", beforeSeq)
     .order("seq", { ascending: false })
     .limit(PAGE_SIZE);

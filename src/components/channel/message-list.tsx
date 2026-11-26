@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Row } from "@/lib/messages/apply";
 import type { TopicStatus } from "@/lib/realtime/provider";
@@ -22,6 +22,8 @@ interface MessageListProps {
   onDelete: (id: string) => Promise<void>;
   /** Resends a "Not sent" row with its clientMsgId (AC-31). */
   onRetry: (row: Row) => void;
+  /** Opens a message's thread (SCR-05, AC-20). */
+  onOpenThread: (id: string) => void;
 }
 
 /**
@@ -100,6 +102,7 @@ export function MessageList(props: MessageListProps) {
               onSave={(body) => props.onEdit(row.id, body)}
               onAskDelete={() => setConfirming(row)}
               onRetry={() => props.onRetry(row)}
+              onOpenThread={() => props.onOpenThread(row.id)}
             />
           ))}
         </ol>
@@ -157,9 +160,24 @@ interface MessageRowProps {
   onSave: (body: string) => Promise<string | null>;
   onAskDelete: () => void;
   onRetry: () => void;
+  /** "Reply in thread" and the reply summary (SCR-04, AC-20); absent inside a thread. */
+  onOpenThread?: () => void;
 }
 
-function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
+/** One message (handoff §2 MessageRow): used by the channel list and the thread panel. */
+export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
+  // AC-36: a deleted message is only listed while it has replies, as a placeholder.
+  if (row.deleted)
+    return (
+      <li data-message-id={row.id} className="flex gap-200">
+        <span aria-hidden className="size-avatar shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="body italic text-ink-muted">This message was deleted.</p>
+          <ReplySummary row={row} onOpen={actions.onOpenThread} />
+        </div>
+      </li>
+    );
+  const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
   return (
     <li
       data-message-id={row.id}
@@ -197,28 +215,57 @@ function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
             {row.editedAt && <span className="small text-ink-muted"> (edited)</span>}
           </p>
         )}
+        <ReplySummary row={row} onOpen={actions.onOpenThread} />
       </div>
-      {own && !editing && (
+      {(canReply || own) && !editing && (
         <div className="flex items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:opacity-100">
-          <button
-            type="button"
-            aria-label="Edit message"
-            onClick={actions.onStartEdit}
-            className={ACTION}
-          >
-            <Pencil aria-hidden size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label="Delete message"
-            onClick={actions.onAskDelete}
-            className={ACTION}
-          >
-            <Trash2 aria-hidden size={16} />
-          </button>
+          {canReply && (
+            <button
+              type="button"
+              aria-label="Reply in thread"
+              onClick={actions.onOpenThread}
+              className={ACTION}
+            >
+              <MessageSquare aria-hidden size={16} />
+            </button>
+          )}
+          {own && (
+            <>
+              <button
+                type="button"
+                aria-label="Edit message"
+                onClick={actions.onStartEdit}
+                className={ACTION}
+              >
+                <Pencil aria-hidden size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label="Delete message"
+                onClick={actions.onAskDelete}
+                className={ACTION}
+              >
+                <Trash2 aria-hidden size={16} />
+              </button>
+            </>
+          )}
         </div>
       )}
     </li>
+  );
+}
+
+/** "n replies" under a parent (SCR-04, AC-20); opens the thread. */
+function ReplySummary({ row, onOpen }: { row: Row; onOpen?: () => void }) {
+  if (!onOpen || row.replyCount === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="small mt-100 rounded-sm text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+    >
+      {row.replyCount} {row.replyCount === 1 ? "reply" : "replies"}
+    </button>
   );
 }
 
@@ -293,7 +340,7 @@ function InlineEditor({
 }
 
 /** SCR-04 "Delete confirm": a modal dialog; focus stays inside and Esc cancels (AC-18). */
-function DeleteDialog({
+export function DeleteDialog({
   row,
   onClose,
   onConfirm,

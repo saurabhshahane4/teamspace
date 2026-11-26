@@ -114,4 +114,17 @@ describe("createCatchUp", () => {
 
     expect(read.mock.calls.length).toBeLessThanOrEqual(2);
   });
+
+  it("AC-20 · a reply's message.created then the parent's message.updated (consecutive changeSeq) need no catch-up read", async () => {
+    const read = vi.fn(async () => [] as Message[]);
+    const catchUp = createCatchUp({ initial: 5, read, apply: () => {} });
+    const handled: string[] = [];
+
+    await catchUp.onEvent(6, () => void handled.push("reply created"));
+    await catchUp.onEvent(7, () => void handled.push("parent updated"));
+
+    expect(handled).toEqual(["reply created", "parent updated"]);
+    expect(read).not.toHaveBeenCalled();
+    expect(catchUp.last()).toBe(7);
+  });
 });
