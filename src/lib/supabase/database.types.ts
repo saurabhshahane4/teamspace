@@ -331,7 +331,7 @@ isOneToOne: false
 { Args: { "p_token_hash": string }; Returns: Json
                            },
 "mark_mentions_seen":
-{ Args: { "p_actor": string,"p_message_ids": string[] }; Returns: Json
+{ Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
                            },
 "mention_candidates":
 { Args: { "channel": string,"prefix": string }; Returns: {
