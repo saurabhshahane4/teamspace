@@ -129,7 +129,7 @@ test.describe("unreads @smoke", () => {
     const { page: priya } = await signedIn(browser, "priya@acme.test");
     const tag = stamp();
     let readSeq = 0;
-    for (let i = 1; i <= 6; i++) readSeq = await postMessage(vikram, id, `read ${i} ${tag}`);
+    for (let i = 1; i <= 6; i++) readSeq = await postMessage(vikram, id, `seen ${i} ${tag}`);
     expect((await api(priya, `/api/channels/${id}/read`, { seq: readSeq })).status()).toBe(204);
     for (let i = 1; i <= 30; i++) await postMessage(vikram, id, `unread ${i} ${tag}`);
 
@@ -140,7 +140,7 @@ test.describe("unreads @smoke", () => {
     await expect(divider(priya)).toBeInViewport();
     await expect(row(priya, `unread 1 ${tag}`)).toHaveAttribute("data-first-unread", "true");
     await expect(row(priya, `unread 1 ${tag}`)).toBeInViewport();
-    await expect(row(priya, `read 6 ${tag}`)).not.toHaveAttribute("data-first-unread", "true");
+    await expect(row(priya, `seen 6 ${tag}`)).not.toHaveAttribute("data-first-unread", "true");
     // The newest isn't in view yet, so nothing is marked read (hld §4.6, Q-S6-7).
     await expect(row(priya, `unread 30 ${tag}`)).not.toBeInViewport();
     await expectUnread(priya, name, "30");
