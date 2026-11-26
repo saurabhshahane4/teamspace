@@ -9,3 +9,8 @@ export function isAllowedOrigin(request: Request, appUrl = process.env.NEXT_PUBL
   if (appUrl) allowed.add(new URL(appUrl).origin);
   return allowed.has(origin);
 }
+
+/** The app's base URL for links in emails: NEXT_PUBLIC_APP_URL, else the request's origin. */
+export function appBaseUrl(request: Request, appUrl = process.env.NEXT_PUBLIC_APP_URL) {
+  return (appUrl ? new URL(appUrl).origin : new URL(request.url).origin).replace(/\/$/, "");
+}

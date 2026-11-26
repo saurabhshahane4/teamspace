@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { mutation, parseBody } from "@/lib/api/handler";
+import { appBaseUrl } from "@/lib/api/origin";
 import { ResetPasswordBody, type ResetPasswordResult } from "@/lib/contracts/auth";
 
 // docs/api.md §3.1, §5 · AC-40. The answer never says whether the email has an account: the same
@@ -9,7 +10,7 @@ import { ResetPasswordBody, type ResetPasswordResult } from "@/lib/contracts/aut
 // the set-new-password step (docs/plans/slice-4.md 3.5, Q-S4-3).
 export const POST = mutation(async (request, { requestId, supabase }) => {
   const { email } = await parseBody(request, ResetPasswordBody);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
+  const appUrl = appBaseUrl(request);
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${appUrl}/auth/callback?next=/reset-password`,

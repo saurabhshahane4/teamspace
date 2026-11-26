@@ -23,9 +23,10 @@ Supabase and Vercel regions must match. Record the chosen region here when the p
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Vercel, `.env.local` | yes | Public anon key (safe: RLS + no write grants) |
 | `NEXT_PUBLIC_APP_URL` | Vercel, `.env.local` | yes | Base URL for invitation links and `Origin` checks |
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel, `.env.local` | **no** | Server-only; used only by `src/lib/supabase/service.ts` |
-| `EMAIL_PROVIDER` | Vercel | no | `resend` or `postmark` |
+| `EMAIL_PROVIDER` | Vercel, `.env.local` | no | `resend` or `postmark`; `smtp` locally and in CI (the Supabase mail catcher) |
 | `EMAIL_API_KEY` | Vercel | no | Email provider key |
 | `EMAIL_FROM` | Vercel | no | Sender address for invitations |
+| `EMAIL_SMTP_URL` | `.env.local`, CI | no | With `EMAIL_PROVIDER=smtp`: `smtp://127.0.0.1:54325` (local mail catcher); not used on Vercel |
 
 ## GitHub secrets and variables (environment `staging`)
 
