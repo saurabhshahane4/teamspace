@@ -219,7 +219,8 @@ test.describe("channel members and settings @smoke", () => {
     await page.getByLabel("Password").fill(SEED_PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE}$`));
-    await expect(page.getByText("You're not in any channels yet")).toBeVisible();
+    // The sidebar says it too; the empty state is the one in the main area.
+    await expect(page.getByRole("main").getByText("You're not in any channels yet")).toBeVisible();
 
     expect((await api(page, `/api/channels/${GENERAL}/join`)).status()).toBe(200);
     await page.goto(channelPath(GENERAL));
