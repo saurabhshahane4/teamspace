@@ -109,6 +109,28 @@ export async function olderMessages(
 }
 
 /**
+ * The page of top-level messages after `afterSeq`, oldest first: scrolling down after opening at
+ * the first unread (AC-27; docs/plans/slice-6.md 4.3). Keyset on seq, as `olderMessages`.
+ */
+export async function newerMessages(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+  afterSeq: number,
+): Promise<Message[]> {
+  const { data, error } = await select(db)
+    .eq("channel_id", channelId)
+    .is("parent_id", null)
+    .or("deleted_at.is.null,reply_count.gt.0")
+    .gt("seq", afterSeq)
+    .order("seq", { ascending: true })
+    .limit(PAGE_SIZE);
+  if (error) throw error;
+  return toMessages(db, workspaceId, viewerId, data ?? []);
+}
+
+/**
  * Top-level messages created, edited or deleted after `since` (change_seq), oldest change first:
  * the catch-up read after a reconnect or a gap (NFR-Reconnect; api.md §4). Deleted rows are
  * included so the client can remove them. Pages through large gaps.
@@ -166,7 +188,7 @@ export const AROUND_UNREAD = 25;
  * Opening at the first unread (AC-27; api.md §4): up to 25 top-level messages with
  * `seq <= lastReadSeq` and up to 25 with `seq > lastReadSeq`, oldest first, read as the caller
  * (RLS decides). Deleted messages show only as placeholders for their replies, as in the other
- * channel reads. Older pages load with `olderMessages`.
+ * channel reads. Older pages load with `olderMessages`, newer ones with `newerMessages`.
  */
 export async function messagesAroundUnread(
   db: Db,

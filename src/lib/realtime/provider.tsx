@@ -9,6 +9,8 @@ import {
   MessageDeleted,
   MessageUpdated,
   parseMentionCreated,
+  parseReadStateUpdated,
+  type ReadStateUpdated,
   userTopic,
 } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
@@ -30,6 +32,13 @@ export function useSupabase() {
 }
 
 export type TopicStatus = "idle" | "joining" | "joined" | "error";
+
+/**
+ * Topics being left, by name. supabase-js hands out one channel object per topic name, so a new
+ * subscription waits until the previous one on the same topic is gone: navigating from a channel
+ * hands its topic from the channel screen to the sidebar's unread listener (AC-26).
+ */
+const leaving = new Map<string, Promise<unknown>>();
 
 /**
  * Subscribes to one private topic while mounted and `enabled`, calling `onEvent` with each
@@ -57,6 +66,8 @@ function usePrivateTopic(
     let topic: ReturnType<typeof supabase.channel> | null = null;
     let cancelled = false;
     (async () => {
+      await leaving.get(topicName);
+      if (cancelled) return;
       // Private topics are authorised by the RLS policy on realtime.messages with the user's
       // JWT. Refreshed before every join: membership may have changed since the last one.
       await supabase.realtime.setAuth();
@@ -81,7 +92,15 @@ function usePrivateTopic(
     return () => {
       cancelled = true;
       setState(null);
-      if (topic) void supabase.removeChannel(topic);
+      if (topic) {
+        const removed: Promise<unknown> = supabase
+          .removeChannel(topic)
+          .catch(() => {})
+          .finally(() => {
+            if (leaving.get(topicName) === removed) leaving.delete(topicName);
+          });
+        leaving.set(topicName, removed);
+      }
     };
   }, [supabase, topicName, events, enabled]);
 
@@ -123,21 +142,48 @@ export function useChannelTopic(channelId: string, handlers: ChannelHandlers, en
 }
 
 /**
- * `user:{id}`: `membership.changed` (AC-14 (5), AC-12) and `mention.created` (AC-23) events for the
- * signed-in user.
+ * `message.created` only, on a channel the sidebar lists but the page doesn't show: its unread
+ * count rises (AC-26, ADR-0008). `onJoined` runs on every (re)join.
+ */
+export function useChannelCreated(
+  channelId: string,
+  onCreated: (event: MessageCreated) => void,
+  onJoined?: () => void,
+) {
+  return usePrivateTopic(
+    channelTopic(channelId),
+    "message.created",
+    (_event, payload) => {
+      const parsed = MessageCreated.safeParse(payload);
+      if (parsed.success) onCreated(parsed.data);
+    },
+    true,
+    onJoined,
+  );
+}
+
+/**
+ * `user:{id}`: `membership.changed` (AC-14 (5), AC-12), `mention.created` (AC-23) and
+ * `read_state.updated` (AC-27) events for the signed-in user.
  */
 export function useUserTopic(
   userId: string,
   onMembershipChanged: (event: MembershipChanged) => void,
   onMentionCreated?: (event: MentionCreated) => void,
+  onReadStateUpdated?: (event: ReadStateUpdated) => void,
 ) {
   return usePrivateTopic(
     userTopic(userId),
-    "membership.changed,mention.created",
+    "membership.changed,mention.created,read_state.updated",
     (event, payload) => {
       if (event === "mention.created") {
         const parsed = parseMentionCreated(payload);
         if (parsed) onMentionCreated?.(parsed);
+        return;
+      }
+      if (event === "read_state.updated") {
+        const parsed = parseReadStateUpdated(payload);
+        if (parsed) onReadStateUpdated?.(parsed);
         return;
       }
       const parsed = MembershipChanged.safeParse(payload);

@@ -29,11 +29,12 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   if (!role.data) redirect("/");
 
   const channels = (sidebar.data ?? [])
-    .map(({ id, name, visibility, mention_count }) => ({
+    .map(({ id, name, visibility, mention_count, unread_count }) => ({
       id,
       name,
       visibility,
       mentionCount: mention_count,
+      unreadCount: unread_count,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const next = channels.find((c) => c.name === "general") ?? channels[0];

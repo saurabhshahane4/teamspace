@@ -5,9 +5,10 @@ import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-
 import { readChannelView } from "@/lib/channels/view";
 import type { ChannelView } from "@/lib/contracts/channels";
 import { MentionCountsProvider } from "@/lib/mentions/counts";
-import { latestMessages } from "@/lib/messages/read";
+import { AROUND_UNREAD, latestMessages, messagesAroundUnread } from "@/lib/messages/read";
 import { RealtimeProvider } from "@/lib/realtime/provider";
 import { createClient } from "@/lib/supabase/server";
+import { UnreadCountsProvider } from "@/lib/unreads/counts";
 
 // SCR-02 frame with SCR-04 · Channel view (ADR-0011: first render on the server). ChannelView
 // (channel_preview, ADR-0004 A12) decides the state first; messages are read under RLS and only
@@ -38,7 +39,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     if (!own) view = null;
   }
 
-  const [profile, role, sidebar, messages] = await Promise.all([
+  const [profile, role, sidebar] = await Promise.all([
     supabase.from("profile").select("display_name, avatar_color").eq("id", userId).maybeSingle(),
     supabase
       .from("workspace_member")
@@ -47,17 +48,33 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
-    view && readable
-      ? latestMessages(supabase, workspaceId, channelId, userId)
-      : Promise.resolve([]),
   ]);
-  const channels = (sidebar.data ?? []).map(({ id, name, visibility, mention_count }) => ({
-    id,
-    name,
-    visibility,
-    mentionCount: mention_count,
-  }));
+  const channels = (sidebar.data ?? []).map(
+    ({ id, name, visibility, mention_count, unread_count }) => ({
+      id,
+      name,
+      visibility,
+      mentionCount: mention_count,
+      unreadCount: unread_count,
+    }),
+  );
   const mentionCounts = Object.fromEntries(channels.map((c) => [c.id, c.mentionCount]));
+  const unreadCounts = Object.fromEntries(channels.map((c) => [c.id, c.unreadCount]));
+  // AC-27 (api.md §4, hld §4.6): a member with unreads opens at the first one, 25 either side of
+  // last_read_seq, and the "New messages" line uses this visit's starting value; otherwise the
+  // latest page.
+  const lastReadSeq =
+    view?.membership === "member" && (unreadCounts[channelId] ?? 0) > 0
+      ? (view.lastReadSeq ?? 0)
+      : null;
+  const messages =
+    view && readable
+      ? lastReadSeq !== null
+        ? await messagesAroundUnread(supabase, workspaceId, channelId, userId, lastReadSeq)
+        : await latestMessages(supabase, workspaceId, channelId, userId)
+      : [];
+  const hasNewer =
+    lastReadSeq !== null && messages.filter((m) => m.seq > lastReadSeq).length >= AROUND_UNREAD;
   const mentions = view && readable ? await unseenMentions(supabase, channelId) : [];
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const canInvite = role.data?.role === "admin";
@@ -66,25 +83,34 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
   return (
     <RealtimeProvider>
       <MentionCountsProvider workspaceId={workspaceId} initial={mentionCounts}>
-        <div className="flex h-dvh">
-          <ChannelSidebar {...nav} />
-          <main className="flex min-w-0 flex-1 flex-col">
-            <NarrowChannelMenu {...nav} />
-            <ChannelScreen
-              workspaceId={workspaceId}
-              channelId={channelId}
-              viewer={{
-                id: userId,
-                displayName: profile.data?.display_name ?? "",
-                avatarColor: profile.data?.avatar_color ?? 0,
-                role: role.data?.role ?? "member",
-              }}
-              initialView={view}
-              initialMessages={messages}
-              initialMentions={mentions}
-            />
-          </main>
-        </div>
+        <UnreadCountsProvider
+          workspaceId={workspaceId}
+          viewerId={userId}
+          openChannelId={view?.membership === "member" ? channelId : null}
+          initial={unreadCounts}
+        >
+          <div className="flex h-dvh">
+            <ChannelSidebar {...nav} />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <NarrowChannelMenu {...nav} />
+              <ChannelScreen
+                workspaceId={workspaceId}
+                channelId={channelId}
+                viewer={{
+                  id: userId,
+                  displayName: profile.data?.display_name ?? "",
+                  avatarColor: profile.data?.avatar_color ?? 0,
+                  role: role.data?.role ?? "member",
+                }}
+                initialView={view}
+                initialMessages={messages}
+                initialMentions={mentions}
+                initialLastReadSeq={lastReadSeq}
+                initialHasNewer={hasNewer}
+              />
+            </main>
+          </div>
+        </UnreadCountsProvider>
       </MentionCountsProvider>
     </RealtimeProvider>
   );
