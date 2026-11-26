@@ -186,7 +186,7 @@ test.describe("channels: create, browse, preview @smoke", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, "priya@acme.test");
     await page.goto(channelPath(GENERAL));
-    const header = page.getByRole("banner");
+    const header = page.locator("main header");
     await expect(header.getByRole("heading", { name: "#general" })).toBeVisible();
     await expect(header.getByRole("img", { name: "Public channel" })).toBeVisible();
     await expect(header.getByText("Company-wide announcements and chat")).toBeVisible();
