@@ -55,3 +55,15 @@ export const MentionCreated = z.strictObject({
   v: z.literal(1),
 });
 export type MentionCreated = z.infer<typeof MentionCreated>;
+
+/**
+ * A `mention.created` broadcast, or null. Broadcasts sent from the database carry delivery fields
+ * of Realtime's own (an `id`) next to ours, so only the contract's keys are checked and passed on;
+ * the event still only triggers a refetch under RLS (security rule 3). realtime.test.ts.
+ */
+export function parseMentionCreated(payload: unknown): MentionCreated | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { type, messageId, channelId, v } = payload as Record<string, unknown>;
+  const parsed = MentionCreated.safeParse({ type, messageId, channelId, v });
+  return parsed.success ? parsed.data : null;
+}

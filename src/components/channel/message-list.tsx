@@ -4,6 +4,7 @@ import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Row } from "@/lib/messages/apply";
 import type { TopicStatus } from "@/lib/realtime/provider";
+import { MessageBody, useMentionView } from "./mentions";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -177,11 +178,30 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
         </div>
       </li>
     );
+  return <LiveRow row={row} own={own} editing={editing} {...actions} />;
+}
+
+function LiveRow({ row, own, editing, ...actions }: MessageRowProps) {
   const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
+  // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
+  // row reports itself seen once it is on screen (AC-23).
+  const view = useMentionView();
+  const mentionsYou =
+    row.status === undefined &&
+    view !== null &&
+    row.mentions.includes(view.viewerId) &&
+    view.isHighlighted(row.id);
+  const element = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!mentionsYou || !view || !element.current) return;
+    return view.observe(element.current, row.id);
+  }, [mentionsYou, view, row.id]);
   return (
     <li
+      ref={element}
       data-message-id={row.id}
-      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""}`}
+      data-mentions-you={mentionsYou || undefined}
+      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
     >
       <Avatar name={row.author.displayName} color={row.author.avatarColor} />
       <div className="min-w-0 flex-1">
@@ -211,7 +231,8 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
         ) : (
           // Plain text only: message bodies are never rendered as HTML (security rule 7).
           <p className="body whitespace-pre-wrap break-words">
-            {row.body}
+            {mentionsYou && <span className="sr-only">Mentions you. </span>}
+            <MessageBody body={row.body} />
             {row.editedAt && <span className="small text-ink-muted"> (edited)</span>}
           </p>
         )}

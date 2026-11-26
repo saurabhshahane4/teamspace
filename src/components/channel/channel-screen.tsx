@@ -2,11 +2,12 @@
 
 import { Hash, Lock } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
+import { useMentionCounts } from "@/lib/mentions/counts";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
 import type { MembershipChanged } from "@/lib/contracts/realtime";
@@ -16,6 +17,7 @@ import { channelChanges, createCatchUp } from "@/lib/realtime/catch-up";
 import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
 import { Composer, DisabledComposer } from "./composer";
 import { MembersDialog } from "./members-dialog";
+import { MentionViewProvider } from "./mentions";
 import { MessageList, type Row } from "./message-list";
 import { ChannelNotFound } from "./not-found";
 import { ThreadPanel } from "./thread-panel";
@@ -31,6 +33,11 @@ interface ChannelScreenProps {
    * never holds a private channel's messages (AC-07).
    */
   initialMessages: Message[];
+  /**
+   * Messages of this channel with an unseen mention of the viewer, earliest first (AC-22, AC-23):
+   * highlighted for this visit (Q-S5-4); E-06 opens at the first one.
+   */
+  initialMentions: { id: string; parentId: string | null }[];
 }
 
 /**
@@ -39,7 +46,7 @@ interface ChannelScreenProps {
  * between them without a reload (AC-14 (5)); messages are always refetched under RLS.
  */
 export function ChannelScreen(props: ChannelScreenProps) {
-  const { workspaceId, channelId, viewer, initialView, initialMessages } = props;
+  const { workspaceId, channelId, viewer, initialView, initialMessages, initialMentions } = props;
   const supabase = useSupabase();
   const router = useRouter();
   const [view, setView] = useState<ChannelView | null>(initialView);
@@ -58,6 +65,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const threadId = threadParam && z.uuid().safeParse(threadParam).success ? threadParam : null;
   /** Bumped for every event touching the open thread, so the panel refetches it (AC-20). */
   const [threadVersion, setThreadVersion] = useState(0);
+  const counts = useMentionCounts();
+  /** AC-22: unseen at the start of the visit, plus mentions arriving live; kept all visit. */
+  const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(
+    () => new Set(initialMentions.map((mention) => mention.id)),
+  );
   const access = view ? accessOf(view) : null;
   const isMember = access?.kind === "member";
   /** SCR-04 "Public, not joined": a member or admin previews a public channel read-only. */
@@ -215,13 +227,55 @@ export function ChannelScreen(props: ChannelScreenProps) {
     }
   }
 
-  const userLive = useUserTopic(viewer.id, async (event: MembershipChanged) => {
-    if (event.channelId === channelId) {
-      const next = await refreshView();
-      if (next?.membership === "member") await loadMessages();
+  const userLive = useUserTopic(
+    viewer.id,
+    async (event: MembershipChanged) => {
+      if (event.channelId === channelId) {
+        const next = await refreshView();
+        if (next?.membership === "member") await loadMessages();
+      }
+      router.refresh(); // the sidebar's channel list (AC-12)
+    },
+    (event) => {
+      // AC-23: the badge rises; a mention in this channel is highlighted when it shows up.
+      void counts?.refresh();
+      if (event.channelId === channelId)
+        setHighlighted((current) => new Set(current).add(event.messageId));
+    },
+  );
+
+  /** AC-23: highlighted messages that came into view; the badge clears in every tab. */
+  const markSeen = useCallback(
+    async (messageIds: string[]) => {
+      try {
+        const response = await fetch("/api/mentions/seen", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ messageIds }),
+        });
+        if (!response.ok) return;
+        await counts?.refresh();
+        counts?.announce();
+      } catch {
+        // The badge stays; the mention is reported again on the next visit.
+      }
+    },
+    [counts],
+  );
+
+  // E-06: open at the earliest unseen mention; a reply opens its thread (plan 5.5).
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    const target = initialMentions[0];
+    if (!target) return;
+    if (target.parentId) {
+      if (!threadId) window.history.replaceState(null, "", `${pathname}?thread=${target.parentId}`);
+      return;
     }
-    router.refresh(); // the sidebar's channel list (AC-12)
-  });
+    document.querySelector(`[data-message-id="${target.id}"]`)?.scrollIntoView({ block: "center" });
+  }, [initialMentions, threadId, pathname]);
 
   async function join() {
     setJoining(true);
@@ -371,72 +425,75 @@ export function ChannelScreen(props: ChannelScreenProps) {
       {!view || !access ? (
         <ChannelNotFound />
       ) : (
-        <div className="relative flex min-h-0 flex-1">
-          <div className="flex min-w-0 flex-1 flex-col">
-            {isMember || isPreview ? (
-              <MessageList
-                channelName={view.name}
-                rows={rows}
-                live={live}
-                viewerId={viewer.id}
-                hasOlder={hasOlder}
-                loadingOlder={loadingOlder}
-                onLoadOlder={loadOlder}
-                onEdit={edit}
-                onDelete={remove}
-                onRetry={retry}
-                onOpenThread={openThread}
-              />
-            ) : (
-              <div className="flex-1" aria-hidden />
-            )}
-            <div className="border-t border-ink-muted p-400">
-              {access.kind === "member" ? (
-                <Composer
+        <MentionViewProvider viewerId={viewer.id} highlighted={highlighted} onSeen={markSeen}>
+          <div className="relative flex min-h-0 flex-1">
+            <div className="flex min-w-0 flex-1 flex-col">
+              {isMember || isPreview ? (
+                <MessageList
                   channelName={view.name}
-                  value={draft}
-                  onChange={(value) => {
-                    setDraft(value);
-                    setComposerError(null);
-                  }}
-                  onSend={send}
-                  error={composerError}
+                  rows={rows}
+                  live={live}
+                  viewerId={viewer.id}
+                  hasOlder={hasOlder}
+                  loadingOlder={loadingOlder}
+                  onLoadOlder={loadOlder}
+                  onEdit={edit}
+                  onDelete={remove}
+                  onRetry={retry}
+                  onOpenThread={openThread}
                 />
               ) : (
-                <DisabledComposer
-                  access={access}
-                  joining={joining}
-                  error={joinError}
-                  onJoin={join}
-                />
+                <div className="flex-1" aria-hidden />
               )}
-            </div>
-          </div>
-          {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
-          {threadId && (isMember || isPreview) && (
-            <ThreadPanel
-              key={threadId}
-              workspaceId={workspaceId}
-              channelId={channelId}
-              channelName={view.name}
-              parentId={threadId}
-              viewer={viewer}
-              version={threadVersion}
-              reconnecting={reconnecting}
-              onClose={closeThread}
-              disabledComposer={
-                access.kind === "member" ? null : (
+              <div className="border-t border-ink-muted p-400">
+                {access.kind === "member" ? (
+                  <Composer
+                    channelId={channelId}
+                    channelName={view.name}
+                    value={draft}
+                    onChange={(value) => {
+                      setDraft(value);
+                      setComposerError(null);
+                    }}
+                    onSend={send}
+                    error={composerError}
+                  />
+                ) : (
                   <DisabledComposer
                     access={access}
                     joining={joining}
                     error={joinError}
                     onJoin={join}
                   />
-                )
-              }
-            />
-          )}
-        </div>
+                )}
+              </div>
+            </div>
+            {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
+            {threadId && (isMember || isPreview) && (
+              <ThreadPanel
+                key={threadId}
+                workspaceId={workspaceId}
+                channelId={channelId}
+                channelName={view.name}
+                parentId={threadId}
+                viewer={viewer}
+                version={threadVersion}
+                reconnecting={reconnecting}
+                onClose={closeThread}
+                disabledComposer={
+                  access.kind === "member" ? null : (
+                    <DisabledComposer
+                      access={access}
+                      joining={joining}
+                      error={joinError}
+                      onJoin={join}
+                    />
+                  )
+                }
+              />
+            )}
+          </div>
+        </MentionViewProvider>
       )}
     </div>
   );

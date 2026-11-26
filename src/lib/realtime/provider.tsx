@@ -4,9 +4,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import {
   channelTopic,
   MembershipChanged,
+  type MentionCreated,
   MessageCreated,
   MessageDeleted,
   MessageUpdated,
+  parseMentionCreated,
   userTopic,
 } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
@@ -120,17 +122,26 @@ export function useChannelTopic(channelId: string, handlers: ChannelHandlers, en
   );
 }
 
-/** `user:{id}`: `membership.changed` events for the signed-in user (AC-14 (5), AC-12). */
+/**
+ * `user:{id}`: `membership.changed` (AC-14 (5), AC-12) and `mention.created` (AC-23) events for the
+ * signed-in user.
+ */
 export function useUserTopic(
   userId: string,
   onMembershipChanged: (event: MembershipChanged) => void,
+  onMentionCreated?: (event: MentionCreated) => void,
 ) {
   return usePrivateTopic(
     userTopic(userId),
-    "membership.changed",
-    (_event, payload) => {
-      const event = MembershipChanged.safeParse(payload);
-      if (event.success) onMembershipChanged(event.data);
+    "membership.changed,mention.created",
+    (event, payload) => {
+      if (event === "mention.created") {
+        const parsed = parseMentionCreated(payload);
+        if (parsed) onMentionCreated?.(parsed);
+        return;
+      }
+      const parsed = MembershipChanged.safeParse(payload);
+      if (parsed.success) onMembershipChanged(parsed.data);
     },
     true,
   );
