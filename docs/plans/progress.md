@@ -28,7 +28,13 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 3 | 4 · Create, browse, preview, header | `slice-3/pr-4-create-browse` | 3.3 | done | #21. SCR-07, SCR-13, public preview, channel header, AC-37 text |
 | 3 | 5 · Members and settings | `slice-3/pr-5-members-settings` | 3.4 | done | #22 (SCR-06, add people, settings, leave, empty state; done-acs) + #24. #22 was merged by the owner before its e2e finished; that job failed 1 of 59 (AC-10 empty-state locator also matched the narrow menu's copy). #24 fixed the locator: 59/59. Red check #23 at `fcc626c`: all 8 new e2e tests failed for the expected reasons |
 | 3 | Remove member (J-07 X6) | — | — | blocked | No AC; Q-S3-3 in `docs/plans/slice-3.md` |
-| 4 | 1 · Slice 4 plan | `slice-4/pr-1-plan` | slice 3 | todo | Docs only |
+| 4 | 1 · Slice 4 plan | `slice-4/pr-1-plan` | slice 3 | in-review | Docs only. `docs/plans/slice-4.md`; open questions Q-S4-1 to Q-S4-7 there |
+| 4 | 2 · Database | `slice-4/pr-2-database` | 4.1 | todo | `invitation`, `invitation_channel`, `create_workspace`, `open_workspace`, `create_invitation`, `resend_invitation`, `accept_invitation`, `lookup_invitation`; guest RLS matrix pgTAP |
+| 4 | 3 · API: workspaces and auth | `slice-4/pr-3-workspaces-auth` | 4.2 | todo | AC-03, AC-04, AC-39, AC-40, AC-02 integration; `workspace_not_found` (Q-S4-4) |
+| 4 | 4 · API: invitations and email | `slice-4/pr-4-invitations-api` | 4.3 | todo | Email module to the mail catcher; AC-28, AC-29, AC-30, AC-38, AC-09 integration |
+| 4 | 5 · UI: sign-in, reset, create workspace | `slice-4/pr-5-auth-ui` | 4.4 | todo | SCR-01 reset, `/reset-password` (Q-S4-3), SCR-03; AC-02, AC-03, AC-04, AC-39, AC-40 e2e + axe |
+| 4 | 6 · UI: invite, accept, guests | `slice-4/pr-6-invite-ui` | 4.5 | todo | SCR-12, SCR-14; AC-09, AC-28, AC-29, AC-30, AC-38 e2e + axe; done-acs |
+| 4 | Staging email and invitation check | — | 4.6 | needs-human | Email provider account, staging SMTP, `EMAIL_*` secrets; needs the Slice 0 staging work |
 | 5 | 1 · Slice 5 plan | `slice-5/pr-1-plan` | slice 4 | todo | Docs only |
 | 6 | 1 · Slice 6 plan | `slice-6/pr-1-plan` | slice 5 | todo | Docs only |
 | 7 | 1 · Slice 7 plan | `slice-7/pr-1-plan` | slice 6 | todo | Needs SCR-06 Requests design in `docs/screens.md` / `docs/handoff.md`, else blocked |
