@@ -112,19 +112,21 @@ test.describe("mentions @smoke", () => {
   });
 
   test("AC-22 · Priya sees the message that mentions her highlighted", async ({ browser }) => {
+    // Its own channel: Priya's tabs in other tests sit on #general and would see it first.
     const vikram = await userPage(browser, "vikram@acme.test");
+    const { id } = await channelWithPriya(vikram);
     const text = `AC-22 highlight ${stamp()}`;
-    await postMessage(vikram, GENERAL, `${text} <@${PRIYA}> please look`);
+    await postMessage(vikram, id, `${text} <@${PRIYA}> please look`);
 
     const priya = await userPage(browser, "priya@acme.test");
-    await priya.goto(channelPath(GENERAL));
+    await priya.goto(channelPath(id));
     await waitForLive(priya);
     const mine = row(priya, text);
     await expect(mine).toHaveAttribute("data-mentions-you", "true");
     await expect(mine.locator('[data-mention="me"]')).toHaveText("@Priya");
 
     // The author's own copy isn't highlighted.
-    await vikram.goto(channelPath(GENERAL));
+    await vikram.goto(channelPath(id));
     await waitForLive(vikram);
     await expect(row(vikram, text).locator('[data-mention="other"]')).toHaveText("@Priya");
     await expect(row(vikram, text)).not.toHaveAttribute("data-mentions-you", "true");
@@ -196,10 +198,11 @@ test.describe("mentions accessibility @smoke", () => {
       await expectNoSeriousA11yViolations(vikram);
 
       const text = `axe mention ${stamp()}`;
-      await postMessage(vikram, GENERAL, `${text} <@${PRIYA}>`);
+      const { id } = await channelWithPriya(vikram);
+      await postMessage(vikram, id, `${text} <@${PRIYA}>`);
       const priya = await userPage(browser, "priya@acme.test");
       await priya.setViewportSize({ width, height: 800 });
-      await priya.goto(channelPath(GENERAL));
+      await priya.goto(channelPath(id));
       await waitForLive(priya);
       await expect(row(priya, text)).toHaveAttribute("data-mentions-you", "true");
       await expectNoSeriousA11yViolations(priya);
