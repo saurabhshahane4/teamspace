@@ -62,3 +62,10 @@ export function addWorkspace(user: TestUser, name: string) {
     insert into public.workspace_member (workspace_id, user_id, role) values ('${id}', '${user.id}', 'member');`);
   return id;
 }
+
+/** The single value a query returns, as text (`psql -tA`). */
+export function sqlValue(statement: string): string {
+  return execFileSync("psql", [databaseUrl(), "-v", "ON_ERROR_STOP=1", "-tA", "-c", statement])
+    .toString()
+    .trim();
+}
