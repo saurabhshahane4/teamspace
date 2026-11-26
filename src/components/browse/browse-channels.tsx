@@ -165,7 +165,7 @@ export function BrowseChannels({ workspaceId, viewerId }: BrowseChannelsProps) {
                 </p>
               </div>
               {channel.joined ? (
-                <span className="small shrink-0 rounded-pill bg-badge-bg px-200 py-050 text-ink">
+                <span className="small shrink-0 rounded-pill border border-ink-muted px-200 py-050 text-ink-muted">
                   Joined
                 </span>
               ) : (
