@@ -105,7 +105,7 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 | `POST /api/channels/:id/leave` | channel member | — → 204 | 403 | AC-10 |
 | `POST /api/channels/:id/members` | channel member (private), admin | `{ userId }` → 201 | 403, 404, 409 `already_member` | AC-08 |
 | `DELETE /api/channels/:id/members/:userId` | admin | — → 204 | 403, 404 | J-07 X6 |
-| `POST /api/channels/:id/read` | channel member | `{ seq }` → 204 | 403 | AC-27 |
+| `POST /api/channels/:id/read` | channel member | `{ seq }` → 204 | 400, 403 `not_a_member` (audited as `channel.read_denied`), 404 | AC-27 |
 
 `ChannelView`:
 ```ts
