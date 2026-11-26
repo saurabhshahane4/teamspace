@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message, WorkspaceRole } from "@/lib/contracts/messages";
 import type { Database } from "@/lib/supabase/database.types";
+import { mentionIds } from "./parts";
 
 type Db = SupabaseClient<Database>;
 
@@ -37,7 +38,8 @@ async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: R
     deleted: row.deleted_at !== null,
     replyCount: row.reply_count,
     lastReplyAt: row.last_reply_at,
-    mentions: [], // Slice 5 (AC-21, AC-22)
+    // The ids in the body's tokens (docs/plans/slice-5.md Q-S5-6); a deleted message has none.
+    mentions: row.deleted_at ? [] : mentionIds(row.body),
     ...(row.author_id === viewerId ? { clientMsgId: row.client_msg_id } : {}),
   }));
 }
@@ -132,4 +134,26 @@ export async function changesSince(
     if (rows.length < CATCH_UP_PAGE) return all;
     after = rows.at(-1)!.change_seq;
   }
+}
+
+/**
+ * The replies of a thread, oldest first (SCR-05; api.md §4 "Thread replies"). RLS on `message`
+ * decides: someone who can't read the channel gets no rows (AC-21). Deleted replies are left out,
+ * like deleted top-level messages without replies. Keyset on seq (ADR-0007) after `afterSeq`.
+ */
+export async function threadReplies(
+  db: Db,
+  workspaceId: string,
+  parentId: string,
+  viewerId: string,
+  afterSeq = 0,
+): Promise<Message[]> {
+  const { data, error } = await select(db)
+    .eq("parent_id", parentId)
+    .is("deleted_at", null)
+    .gt("seq", afterSeq)
+    .order("seq", { ascending: true })
+    .limit(PAGE_SIZE);
+  if (error) throw error;
+  return toMessages(db, workspaceId, viewerId, data ?? []);
 }
