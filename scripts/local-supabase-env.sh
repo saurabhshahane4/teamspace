@@ -21,6 +21,12 @@ fi
 echo "NEXT_PUBLIC_SUPABASE_URL=$url"
 echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$key"
 
+# The mail catcher's web API (tests read invitation and reset emails from it). Newer CLIs name it
+# MAILPIT_URL; older ones INBUCKET_URL.
+mail="$(value MAILPIT_URL)"
+[ -n "$mail" ] || mail="$(value INBUCKET_URL)"
+[ -z "$mail" ] || echo "MAIL_CATCHER_URL=$mail"
+
 if [ "${1:-}" = "--server" ]; then
   server_key="$(value SERVICE_ROLE_KEY)"
   [ -n "$server_key" ] || server_key="$(value SECRET_KEY)"
