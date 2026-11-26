@@ -11,7 +11,8 @@ export type Action =
   | "channel.read" // GET /api/channels/:id (preview): AC-07, AC-37
   | "channel.join" // AC-06, AC-14 (6)
   | "channel.add_member" // AC-08, AC-14 (5)
-  | "channel.leave"; // AC-10, AC-15
+  | "channel.leave" // AC-10, AC-15
+  | "channel.update_topic"; // AC-11
 
 export type Decision =
   | { allowed: true; workspaceId: string }
@@ -56,7 +57,20 @@ export function decide(action: Action, facts: ChannelFacts): Decision {
       return visibility === "private" ? allow : deny("forbidden_role");
     case "channel.leave":
       return facts.isChannelMember ? allow : deny("not_a_member");
+    case "channel.update_topic":
+      if (!facts.isChannelMember) return deny("not_a_member");
+      // SCR-06: a guest's settings are read-only (docs/plans/slice-3.md Q-S3-2).
+      return facts.role === "guest" ? deny("forbidden_role") : allow;
   }
+}
+
+/**
+ * AC-05 · PRD §2.2 "Create a channel": members and admins of the workspace; guests can't (Q1).
+ * An outsider gets no workspace id, so nothing is audited against a workspace they aren't in.
+ */
+export function decideCreateChannel(workspaceId: string, role: WorkspaceRole | null): Decision {
+  if (role === "member" || role === "admin") return { allowed: true, workspaceId };
+  return { allowed: false, code: "forbidden_role", workspaceId: role ? workspaceId : null };
 }
 
 /**
@@ -180,4 +194,20 @@ export async function authorizeMessage(
     canReadChannel: canReadChannel(facts),
     workspaceId: facts.channel?.workspaceId ?? null,
   });
+}
+
+/** `authorize()` for creating a channel in a workspace (AC-05). */
+export async function authorizeCreateChannel(
+  db: Db,
+  actorId: string,
+  resource: { workspaceId: string },
+): Promise<Decision> {
+  const { data, error } = await db
+    .from("workspace_member")
+    .select("role")
+    .eq("workspace_id", resource.workspaceId)
+    .eq("user_id", actorId)
+    .maybeSingle();
+  if (error) throw error;
+  return decideCreateChannel(resource.workspaceId, data?.role ?? null);
 }
