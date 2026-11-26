@@ -12,7 +12,8 @@ export type Action =
   | "channel.join" // AC-06, AC-14 (6)
   | "channel.add_member" // AC-08, AC-14 (5)
   | "channel.leave" // AC-10, AC-15
-  | "channel.update_topic"; // AC-11
+  | "channel.update_topic" // AC-11
+  | "channel.mark_read"; // POST /api/channels/:id/read: AC-27 (mirrors mark_read)
 
 export type Decision =
   | { allowed: true; workspaceId: string }
@@ -56,6 +57,7 @@ export function decide(action: Action, facts: ChannelFacts): Decision {
       // the spec says otherwise (docs/plans/progress.md, Slice 1 PR 2 note).
       return visibility === "private" ? allow : deny("forbidden_role");
     case "channel.leave":
+    case "channel.mark_read":
       return facts.isChannelMember ? allow : deny("not_a_member");
     case "channel.update_topic":
       if (!facts.isChannelMember) return deny("not_a_member");

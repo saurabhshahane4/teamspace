@@ -286,3 +286,30 @@ describe("decideMention · mention.seen", () => {
     });
   });
 });
+
+// Slice 6 · POST /api/channels/:id/read (AC-27). Mirrors mark_read: channel members only.
+describe("decide · channel.mark_read", () => {
+  it("authorize() · channel.mark_read allows channel members only", () => {
+    for (const visibility of ["public", "private"] as const) {
+      const channel = { workspaceId: "ws", visibility };
+      for (const role of ["member", "admin", "guest"] as const)
+        expect(decide("channel.mark_read", { channel, isChannelMember: true, role })).toEqual({
+          allowed: true,
+          workspaceId: "ws",
+        });
+      for (const role of ["member", "admin"] as const)
+        expect(decide("channel.mark_read", { channel, isChannelMember: false, role })).toEqual({
+          allowed: false,
+          code: "not_a_member",
+          workspaceId: "ws",
+        });
+      for (const role of ["guest", null] as const)
+        expect(
+          decide("channel.mark_read", { channel, isChannelMember: false, role }),
+        ).toMatchObject({ allowed: false, code: "channel_not_found" });
+    }
+    expect(
+      decide("channel.mark_read", { channel: null, isChannelMember: false, role: "admin" }),
+    ).toMatchObject({ allowed: false, code: "channel_not_found" });
+  });
+});

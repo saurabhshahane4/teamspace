@@ -59,3 +59,7 @@ export type CreateChannelBody = z.infer<typeof CreateChannelBody>;
 /** PATCH /api/channels/:id (AC-11). */
 export const UpdateChannelBody = z.strictObject({ topic: ChannelTopic });
 export type UpdateChannelBody = z.infer<typeof UpdateChannelBody>;
+
+/** `POST /api/channels/:id/read` (AC-27): the newest seq the caller has seen. */
+export const MarkReadBody = z.strictObject({ seq: z.number().int().min(0) });
+export type MarkReadBody = z.infer<typeof MarkReadBody>;

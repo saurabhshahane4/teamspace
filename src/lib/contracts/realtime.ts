@@ -67,3 +67,54 @@ export function parseMentionCreated(payload: unknown): MentionCreated | null {
   const parsed = MentionCreated.safeParse({ type, messageId, channelId, v });
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * Sent to user:{id} when that user's `last_read_seq` moves (AC-27, data-model §7.2), so every tab
+ * and device clears the channel's count. Ids and numbers only.
+ */
+export const ReadStateUpdated = z.strictObject({
+  type: z.literal("read_state.updated"),
+  channelId: z.uuid(),
+  lastReadSeq: z.number().int().min(0),
+  v: z.literal(1),
+});
+export type ReadStateUpdated = z.infer<typeof ReadStateUpdated>;
+
+/** A `read_state.updated` broadcast, or null. Contract keys only, as `parseMentionCreated`. */
+export function parseReadStateUpdated(payload: unknown): ReadStateUpdated | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { type, channelId, lastReadSeq, v } = payload as Record<string, unknown>;
+  const parsed = ReadStateUpdated.safeParse({ type, channelId, lastReadSeq, v });
+  return parsed.success ? parsed.data : null;
+}
+
+/** The `typing` broadcast event on channel:{id}, sent by clients (AC-25, ADR-0003). */
+export const TYPING_EVENT = "typing";
+export const Typing = z.strictObject({ userId: z.uuid() });
+export type Typing = z.infer<typeof Typing>;
+
+/** A `typing` payload, or null. Only the user id is passed on. */
+export function parseTyping(payload: unknown): Typing | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { userId } = payload as Record<string, unknown>;
+  const parsed = Typing.safeParse({ userId });
+  return parsed.success ? parsed.data : null;
+}
+
+/** Realtime Presence on workspace:{id} (AC-24, ADR-0008). */
+export const workspaceTopic = (workspaceId: string) => `workspace:${workspaceId}`;
+
+export const PresenceStatus = z.enum(["online", "away"]);
+export type PresenceStatus = z.infer<typeof PresenceStatus>;
+
+/** What each signed-in client tracks on workspace:{id}. */
+export const PresenceState = z.strictObject({ userId: z.uuid(), status: PresenceStatus });
+export type PresenceState = z.infer<typeof PresenceState>;
+
+/** A presence entry, or null. Realtime adds `presence_ref`; only the contract's keys are kept. */
+export function parsePresenceState(payload: unknown): PresenceState | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { userId, status } = payload as Record<string, unknown>;
+  const parsed = PresenceState.safeParse({ userId, status });
+  return parsed.success ? parsed.data : null;
+}
