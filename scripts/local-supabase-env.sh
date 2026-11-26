@@ -26,6 +26,9 @@ echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$key"
 mail="$(value MAILPIT_URL)"
 [ -n "$mail" ] || mail="$(value INBUCKET_URL)"
 [ -z "$mail" ] || echo "MAIL_CATCHER_URL=$mail"
+# The app's own emails (invitations) go to the mail catcher's SMTP port (local_smtp.smtp_port).
+echo "EMAIL_PROVIDER=smtp"
+echo "EMAIL_SMTP_URL=smtp://127.0.0.1:54325"
 
 if [ "${1:-}" = "--server" ]; then
   server_key="$(value SERVICE_ROLE_KEY)"
