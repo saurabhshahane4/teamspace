@@ -4,10 +4,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import {
   channelTopic,
   MembershipChanged,
-  MentionCreated,
+  type MentionCreated,
   MessageCreated,
   MessageDeleted,
   MessageUpdated,
+  parseMentionCreated,
   userTopic,
 } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
@@ -121,13 +122,6 @@ export function useChannelTopic(channelId: string, handlers: ChannelHandlers, en
   );
 }
 
-/** The `mention.created` contract's own keys of a payload (see useUserTopic). */
-function contractKeys(payload: unknown) {
-  if (typeof payload !== "object" || payload === null) return payload;
-  const { type, messageId, channelId, v } = payload as Record<string, unknown>;
-  return { type, messageId, channelId, v };
-}
-
 /**
  * `user:{id}`: `membership.changed` (AC-14 (5), AC-12) and `mention.created` (AC-23) events for the
  * signed-in user.
@@ -142,11 +136,8 @@ export function useUserTopic(
     "membership.changed,mention.created",
     (event, payload) => {
       if (event === "mention.created") {
-        // Broadcasts sent from the database may carry delivery fields of Realtime's own (such as
-        // an id) next to ours, so only the contract's keys are checked; the event still only
-        // triggers a refetch under RLS (security rule 3).
-        const parsed = MentionCreated.safeParse(contractKeys(payload));
-        if (parsed.success) onMentionCreated?.(parsed.data);
+        const parsed = parseMentionCreated(payload);
+        if (parsed) onMentionCreated?.(parsed);
         return;
       }
       const parsed = MembershipChanged.safeParse(payload);
