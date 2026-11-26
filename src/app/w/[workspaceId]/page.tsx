@@ -36,7 +36,14 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
 
   const canBrowse = role.data.role === "member" || role.data.role === "admin";
   const canInvite = role.data.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: null, browseActive: false, canBrowse };
+  const nav = {
+    workspaceId,
+    channels,
+    activeChannelId: null,
+    browseActive: false,
+    canBrowse,
+    canInvite,
+  };
 
   return (
     <div className="flex h-dvh">

@@ -56,7 +56,8 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     visibility,
   }));
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse };
+  const canInvite = role.data?.role === "admin";
+  const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse, canInvite };
 
   return (
     <div className="flex h-dvh">
