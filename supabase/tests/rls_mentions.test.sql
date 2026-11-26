@@ -14,13 +14,13 @@ select 'a0000000-0000-4000-8000-000000000002'::uuid as priya,
        'b0000000-0000-4000-8000-000000000001'::uuid as acme,
        'c0000000-0000-4000-8000-000000000001'::uuid as general,
        'c0000000-0000-4000-8000-000000000003'::uuid as project_x;
-grant select on t to authenticated;
+grant select on t to authenticated, service_role;
 
 -- Vikram mentions Priya in #general, Priya mentions Meera in #project-x (a reply in a thread)
 create temp table m on commit drop as
 select ((public.post_message((select vikram from t), (select general from t), null,
           format('Ready, <@%s>?', (select priya from t)), gen_random_uuid())) -> 'message' ->> 'id')::uuid as id;
-grant select on m to authenticated;
+grant select on m to authenticated, service_role;
 create temp table px on commit drop as
 select ((public.post_message((select priya from t), (select project_x from t), null, 'Spec draft', gen_random_uuid()))
          -> 'message' ->> 'id')::uuid as parent;

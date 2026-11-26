@@ -2,7 +2,7 @@
 -- (docs/data-model.md §4.7, §5; ADR-0007 A7; AC-22, AC-23). Called as service_role.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(18);
 
 select has_table('public', 'message_mention', 'message_mention exists');
 select has_function('public', 'mark_mentions_seen', array['uuid', 'uuid[]'], 'mark_mentions_seen exists');
