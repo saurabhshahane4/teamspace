@@ -13,8 +13,8 @@ function normalise(rows: Row[]): Row[] {
 
 /**
  * Applies a message read under RLS (created, edited or deleted) by id and changeSeq: an event
- * that isn't newer than the row never overwrites it (AC-16), a deleted message is removed (no
- * replies before Slice 5, ADR-0007), and a message older than the loaded window isn't inserted.
+ * that isn't newer than the row never overwrites it (AC-16), a deleted message is removed unless
+ * it has replies (AC-36, ADR-0007), and a message older than the loaded window isn't inserted.
  * Replaces the optimistic row with the same clientMsgId (AC-31).
  */
 export function applyChange(rows: Row[], message: Message): Row[] {
@@ -24,7 +24,9 @@ export function applyChange(rows: Row[], message: Message): Row[] {
   );
   if (at !== -1 && rows[at].id === message.id && rows[at].changeSeq >= message.changeSeq)
     return rows;
-  if (message.deleted) return at === -1 ? rows : rows.toSpliced(at, 1);
+  // AC-36: a deleted message with replies stays as "This message was deleted."; without replies
+  // it goes (Q-S5-5).
+  if (message.deleted && message.replyCount === 0) return at === -1 ? rows : rows.toSpliced(at, 1);
   if (at === -1) {
     const oldest = rows.find((row) => row.status === undefined);
     if (oldest && message.seq < oldest.seq) return rows;
