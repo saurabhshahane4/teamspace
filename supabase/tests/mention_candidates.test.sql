@@ -18,8 +18,8 @@ insert into public.profile (id, display_name, avatar_color)
 select id, 'Zed ' || split_part(email, '@', 1), 1 from auth.users where email like 'zed%-s5@example.test';
 insert into public.workspace_member (workspace_id, user_id, role)
 select 'b0000000-0000-4000-8000-000000000001', id, 'member' from auth.users where email like 'zed%-s5@example.test';
-insert into public.channel_member (channel_id, user_id)
-select 'c0000000-0000-4000-8000-000000000001', id from auth.users where email like 'zed%-s5@example.test';
+insert into public.channel_member (channel_id, user_id, workspace_id)
+select 'c0000000-0000-4000-8000-000000000001', id, 'b0000000-0000-4000-8000-000000000001' from auth.users where email like 'zed%-s5@example.test';
 
 -- Vikram in #general
 select pg_temp.act_as('a0000000-0000-4000-8000-000000000004');
