@@ -2,7 +2,7 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(82);
+select plan(85);
 
 select tables_are(
   'public',
@@ -156,6 +156,14 @@ select is(
   1,
   'helpers live in the private schema'
 );
+
+-- Slice 6 (AC-27): mark_read is service_role only
+select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'anon', array[]::text[],
+  'anon cannot execute mark_read');
+select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'authenticated', array[]::text[],
+  'authenticated cannot execute mark_read');
+select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'service_role', array['EXECUTE'],
+  'service_role can execute mark_read');
 
 select * from finish();
 rollback;
