@@ -1,4 +1,4 @@
-import { Compass } from "lucide-react";
+import { Compass, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -9,7 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 // SCR-02 · Workspace home. Opens #general if the caller is in it, else their first channel by
 // name; after leaving their last channel (AC-10) it shows the "Empty" state: "You're not in any
 // channels yet" with "Browse channels" and "Create a channel" for members and admins. Guests get
-// the text only (no Browse or Create, AC-05, AC-06). "Invite people" for admins is Slice 4.
+// the text only (no Browse or Create, AC-05, AC-06). Admins also get "Invite people" (J-02 step 4,
+// AC-39), which opens SCR-12 at /w/:id/invite (built in Slice 4 PR 6).
 export default async function WorkspaceHomePage({ params }: PageProps<"/w/[workspaceId]">) {
   const { workspaceId } = await params;
   const supabase = await createClient();
@@ -34,6 +35,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   if (next) redirect(`/w/${workspaceId}/c/${next.id}`);
 
   const canBrowse = role.data.role === "member" || role.data.role === "admin";
+  const canInvite = role.data.role === "admin";
   const nav = { workspaceId, channels, activeChannelId: null, browseActive: false, canBrowse };
 
   return (
@@ -56,6 +58,15 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
                 Browse channels
               </Link>
               <CreateChannelButton workspaceId={workspaceId} variant="button" />
+              {canInvite && (
+                <Link
+                  href={`/w/${workspaceId}/invite`}
+                  className="flex h-control items-center gap-100 rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+                >
+                  <UserPlus aria-hidden size={16} />
+                  Invite people
+                </Link>
+              )}
             </div>
           )}
         </div>
