@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { MessageCreated, ReadStateUpdated } from "@/lib/contracts/realtime";
-import { applyUnreadEvent, firstUnreadIndex, formatUnread, type UnreadState } from "./index";
+import {
+  applyUnreadEvent,
+  firstUnreadIndex,
+  formatUnread,
+  type UnreadEvent,
+  type UnreadState,
+} from "./index";
 
 // Slice 6 PR 3 · 3.4 (docs/plans/slice-6.md). ADR-0008: counts load from sidebar_state, then
 // move from message.created and read_state.updated.
@@ -10,7 +16,9 @@ const VIKRAM = "a0000000-0000-4000-8000-000000000004";
 const OPS = "c0000000-0000-4000-8000-0000000000a1";
 const DESIGN = "c0000000-0000-4000-8000-0000000000a2";
 
-const created = (over: Partial<MessageCreated> = {}): MessageCreated => ({
+type Created = Extract<UnreadEvent, MessageCreated>;
+// The channel id comes from the channel:{id} topic, not the payload (api.md §6).
+const created = (over: Partial<Created> = {}): Created => ({
   type: "message.created",
   messageId: "d0000000-0000-4000-8000-000000000001",
   channelId: OPS,

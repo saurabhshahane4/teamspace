@@ -158,3 +158,41 @@ export async function threadReplies(
   if (error) throw error;
   return toMessages(db, workspaceId, viewerId, data ?? []);
 }
+
+/** Messages on either side of the first unread when a channel opens (api.md §4, ADR-0007). */
+export const AROUND_UNREAD = 25;
+
+/**
+ * Opening at the first unread (AC-27; api.md §4): up to 25 top-level messages with
+ * `seq <= lastReadSeq` and up to 25 with `seq > lastReadSeq`, oldest first, read as the caller
+ * (RLS decides). Deleted messages show only as placeholders for their replies, as in the other
+ * channel reads. Older pages load with `olderMessages`.
+ */
+export async function messagesAroundUnread(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+  lastReadSeq: number,
+): Promise<Message[]> {
+  const [before, after] = await Promise.all([
+    select(db)
+      .eq("channel_id", channelId)
+      .is("parent_id", null)
+      .or("deleted_at.is.null,reply_count.gt.0")
+      .lte("seq", lastReadSeq)
+      .order("seq", { ascending: false })
+      .limit(AROUND_UNREAD),
+    select(db)
+      .eq("channel_id", channelId)
+      .is("parent_id", null)
+      .or("deleted_at.is.null,reply_count.gt.0")
+      .gt("seq", lastReadSeq)
+      .order("seq", { ascending: true })
+      .limit(AROUND_UNREAD),
+  ]);
+  if (before.error) throw before.error;
+  if (after.error) throw after.error;
+  const rows = [...(before.data ?? []).reverse(), ...(after.data ?? [])];
+  return toMessages(db, workspaceId, viewerId, rows);
+}
