@@ -1,7 +1,6 @@
 "use client";
 
-import { Lock } from "lucide-react";
-import Link from "next/link";
+import { Hash, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -16,6 +15,7 @@ import { channelChanges, createCatchUp } from "@/lib/realtime/catch-up";
 import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
 import { Composer, DisabledComposer } from "./composer";
 import { MessageList, type Row } from "./message-list";
+import { ChannelNotFound } from "./not-found";
 
 interface ChannelScreenProps {
   workspaceId: string;
@@ -23,7 +23,10 @@ interface ChannelScreenProps {
   viewer: Message["author"];
   /** null: the SCR-04 "Not found" state (AC-37). */
   initialView: ChannelView | null;
-  /** Only for members; empty otherwise, so a non-member's DOM never holds messages (AC-07). */
+  /**
+   * Only for members and the public preview (AC-06); empty otherwise, so a non-member's DOM
+   * never holds a private channel's messages (AC-07).
+   */
   initialMessages: Message[];
 }
 
@@ -46,6 +49,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joinError, setJoinError] = useState<string | null>(null);
   const access = view ? accessOf(view) : null;
   const isMember = access?.kind === "member";
+  /** SCR-04 "Public, not joined": a member or admin previews a public channel read-only. */
+  const isPreview = !isMember && view?.visibility === "public" && access?.kind === "can-join";
 
   // NFR-Reconnect (hld §4.5): the highest changeSeq seen; a gap or a rejoin reads what was missed.
   const [catchUp] = useState(() =>
@@ -280,13 +285,32 @@ export function ChannelScreen(props: ChannelScreenProps) {
       </div>
       <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
         {view ? (
-          <div className="flex min-w-0 items-center gap-100">
-            {view.visibility === "private" && (
-              <span role="img" aria-label="Private channel" className="text-ink-muted">
-                <Lock aria-hidden size={16} />
+          <div className="flex min-w-0 items-center gap-300">
+            <div className="flex min-w-0 items-center gap-100">
+              <span
+                role="img"
+                aria-label={view.visibility === "private" ? "Private channel" : "Public channel"}
+                className="text-ink-muted"
+              >
+                {view.visibility === "private" ? (
+                  <Lock aria-hidden size={16} />
+                ) : (
+                  <Hash aria-hidden size={16} />
+                )}
+              </span>
+              <h1 className="title truncate">#{view.name}</h1>
+            </div>
+            {/* AC-11: topic and member count; a private channel's non-member gets neither. */}
+            {view.topic && (
+              <p className="small hidden min-w-0 truncate text-ink-muted tablet:block">
+                {view.topic}
+              </p>
+            )}
+            {view.memberCount !== undefined && (
+              <span className="small shrink-0 text-ink-muted">
+                {view.memberCount} {view.memberCount === 1 ? "member" : "members"}
               </span>
             )}
-            <h1 className="title truncate">#{view.name}</h1>
           </div>
         ) : (
           <span />
@@ -295,18 +319,10 @@ export function ChannelScreen(props: ChannelScreenProps) {
       </header>
 
       {!view || !access ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-300 p-600 text-center">
-          <h1 className="title">This channel doesn&apos;t exist or you can&apos;t see it</h1>
-          <Link
-            href="/"
-            className="body-strong text-link underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-          >
-            Go to workspace home
-          </Link>
-        </div>
+        <ChannelNotFound />
       ) : (
         <>
-          {isMember ? (
+          {isMember || isPreview ? (
             <MessageList
               channelName={view.name}
               rows={rows}
