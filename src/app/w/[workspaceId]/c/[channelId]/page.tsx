@@ -4,6 +4,7 @@ import { ChannelScreen } from "@/components/channel/channel-screen";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
 import { readChannelView } from "@/lib/channels/view";
 import type { ChannelView } from "@/lib/contracts/channels";
+import { MentionCountsProvider } from "@/lib/mentions/counts";
 import { latestMessages } from "@/lib/messages/read";
 import { RealtimeProvider } from "@/lib/realtime/provider";
 import { createClient } from "@/lib/supabase/server";
@@ -50,35 +51,66 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       ? latestMessages(supabase, workspaceId, channelId, userId)
       : Promise.resolve([]),
   ]);
-  const channels = (sidebar.data ?? []).map(({ id, name, visibility }) => ({
+  const channels = (sidebar.data ?? []).map(({ id, name, visibility, mention_count }) => ({
     id,
     name,
     visibility,
+    mentionCount: mention_count,
   }));
+  const mentionCounts = Object.fromEntries(channels.map((c) => [c.id, c.mentionCount]));
+  const mentions = view && readable ? await unseenMentions(supabase, channelId) : [];
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const canInvite = role.data?.role === "admin";
   const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse, canInvite };
 
   return (
-    <div className="flex h-dvh">
-      <ChannelSidebar {...nav} />
-      <main className="flex min-w-0 flex-1 flex-col">
-        <NarrowChannelMenu {...nav} />
-        <RealtimeProvider>
-          <ChannelScreen
-            workspaceId={workspaceId}
-            channelId={channelId}
-            viewer={{
-              id: userId,
-              displayName: profile.data?.display_name ?? "",
-              avatarColor: profile.data?.avatar_color ?? 0,
-              role: role.data?.role ?? "member",
-            }}
-            initialView={view}
-            initialMessages={messages}
-          />
-        </RealtimeProvider>
-      </main>
-    </div>
+    <RealtimeProvider>
+      <MentionCountsProvider workspaceId={workspaceId} initial={mentionCounts}>
+        <div className="flex h-dvh">
+          <ChannelSidebar {...nav} />
+          <main className="flex min-w-0 flex-1 flex-col">
+            <NarrowChannelMenu {...nav} />
+            <ChannelScreen
+              workspaceId={workspaceId}
+              channelId={channelId}
+              viewer={{
+                id: userId,
+                displayName: profile.data?.display_name ?? "",
+                avatarColor: profile.data?.avatar_color ?? 0,
+                role: role.data?.role ?? "member",
+              }}
+              initialView={view}
+              initialMessages={messages}
+              initialMentions={mentions}
+            />
+          </main>
+        </div>
+      </MentionCountsProvider>
+    </RealtimeProvider>
   );
+}
+
+/**
+ * The viewer's unseen mentions in this channel, earliest message first (AC-22, AC-23, E-06). Both
+ * reads run as the viewer: `message_mention` shows only their own rows (RLS), and deleted
+ * messages are left out.
+ */
+async function unseenMentions(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  channelId: string,
+) {
+  const { data: rows } = await supabase
+    .from("message_mention")
+    .select("message_id")
+    .eq("channel_id", channelId)
+    .is("seen_at", null);
+  const ids = (rows ?? []).map((row) => row.message_id);
+  if (ids.length === 0) return [];
+  const { data: messages } = await supabase
+    .from("message")
+    .select("id, parent_id, seq")
+    .in("id", ids)
+    .is("deleted_at", null)
+    .order("seq", { ascending: true });
+  return (messages ?? []).map((m) => ({ id: m.id, parentId: m.parent_id }));
 }

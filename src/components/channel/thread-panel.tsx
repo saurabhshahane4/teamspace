@@ -86,6 +86,15 @@ export function ThreadPanel(props: ThreadPanelProps) {
 
   useEffect(() => heading.current?.focus(), []);
 
+  // E-06: opened at a mention in this thread, the mentioned reply is brought into view.
+  const panel = useRef<HTMLElement>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (load !== "ready" || scrolled.current) return;
+    scrolled.current = true;
+    panel.current?.querySelector('[data-mentions-you="true"]')?.scrollIntoView({ block: "center" });
+  }, [load]);
+
   function send(body: string) {
     const clientMsgId = crypto.randomUUID();
     const optimistic: Row = {
@@ -203,6 +212,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
 
   return (
     <aside
+      ref={panel}
       aria-label="Thread"
       className="fixed inset-0 z-20 flex flex-col bg-surface tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-ink-muted tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
     >
@@ -293,6 +303,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
       <div className="border-t border-ink-muted p-300">
         {props.disabledComposer ?? (
           <Composer
+            channelId={channelId}
             id="thread-composer"
             label="Reply"
             placeholder="Reply…"

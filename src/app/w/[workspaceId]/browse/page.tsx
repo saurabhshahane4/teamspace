@@ -25,7 +25,8 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
     supabase.rpc("sidebar_state", { ws: workspaceId }),
   ]);
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
-  const channels = (sidebar.data ?? []).map(({ id, name, visibility }) => ({
+  const channels = (sidebar.data ?? []).map(({ id, name, visibility, mention_count }) => ({
+    mentionCount: mention_count,
     id,
     name,
     visibility,
