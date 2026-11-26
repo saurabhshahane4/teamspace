@@ -56,7 +56,7 @@ pgTAP tests (written first):
 |---|---|
 | `create_channel.test.sql` | `AC-05 · Priya creates a public channel and is its only member`; `AC-05 · Priya creates a private channel; Vikram can't read it`; `AC-05 · Meera (guest) gets forbidden_role`; `AC-05 · creating writes one channel.created audit row`; `AC-05 · the creator gets membership.changed added`; `AC-35 · "General" is taken because "general" exists`; `AC-35 · "my channel", an empty name and an 81-character name return validation_failed`; `AC-35 · the 201st live channel returns limit_reached` |
 | `update_channel_topic.test.sql` | `AC-11 · Vikram sets the #finance topic`; `AC-11 · Priya (not in #finance) gets not_a_member`; `AC-37 · Meera gets channel_not_found for #general`; `AC-11 · a 251-character topic returns validation_failed` |
-| `rls_matrix.test.sql` (extend) | `AC-06 · Priya reads public channel rows she isn't in, with their member rows`; `AC-07 · Priya's browse query returns no private channel she isn't in`; `AC-06 · Meera reads no public channel she isn't in` |
+| `rls_browse.test.sql` | `AC-06 · Priya reads public channel rows she isn't in, with their member rows`; `AC-07 · Priya's browse query returns no private channel she isn't in`; `AC-06 · Meera reads no public channel she isn't in` |
 | `grants.test.sql` (extend) | `create_channel`, `update_channel_topic` not executable by `anon` or `authenticated` |
 
 **Done when:** `supabase db reset && pnpm db:check-rls && supabase test db` pass in CI's `database` job.
