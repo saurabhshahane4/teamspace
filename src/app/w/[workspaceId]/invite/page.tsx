@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
-import { SignOutButton } from "@/components/auth/sign-out-button";
 import { InviteDialog, type PendingInvitation } from "@/components/invite/invite-dialog";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
 import { createClient } from "@/lib/supabase/server";
+import { ProfileMenu } from "@/components/workspace/profile-menu";
 
 // SCR-12 · Invite people (AC-28, AC-29, AC-30), a modal over the SCR-02 frame, admins only
 // (PRD §2.2, J-14 X5): anyone else goes back to the workspace. The channel picker offers the
@@ -79,7 +79,7 @@ export default async function InvitePage({ params }: PageProps<"/w/[workspaceId]
       <main className="flex min-w-0 flex-1 flex-col">
         <NarrowChannelMenu {...nav} />
         <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <SignOutButton />
+          <ProfileMenu />
         </header>
         <InviteDialog workspaceId={workspaceId} channels={readable} pending={pending} />
       </main>

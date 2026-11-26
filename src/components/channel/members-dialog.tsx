@@ -310,7 +310,7 @@ function MemberList({ members, onRetry }: { members: Members; onRetry: () => voi
     <ul aria-label="Members" className="flex flex-col gap-200">
       {members.people.map((person) => (
         <li key={person.id} className="flex items-center gap-200">
-          <Avatar name={person.displayName} color={person.avatarColor} />
+          <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
           <span className="body truncate">{person.displayName}</span>
           {person.role === "guest" && (
             <span className="small rounded-sm border border-ink-muted px-100 text-ink-muted">

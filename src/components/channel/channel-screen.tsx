@@ -4,7 +4,6 @@ import { Hash, Lock } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { SignOutButton } from "@/components/auth/sign-out-button";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
 import { useMentionCounts } from "@/lib/mentions/counts";
@@ -21,7 +20,13 @@ import {
   PAGE_SIZE,
 } from "@/lib/messages/read";
 import { channelChanges, createCatchUp } from "@/lib/realtime/catch-up";
-import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
+import { createTypingList, createTypingSender } from "@/lib/presence/typing";
+import {
+  type TopicSend,
+  useChannelTopic,
+  useSupabase,
+  useUserTopic,
+} from "@/lib/realtime/provider";
 import { firstUnreadIndex } from "@/lib/unreads";
 import { useUnreadCounts } from "@/lib/unreads/counts";
 import { Composer, DisabledComposer } from "./composer";
@@ -30,6 +35,8 @@ import { MentionViewProvider } from "./mentions";
 import { MessageList, type Row } from "./message-list";
 import { ChannelNotFound } from "./not-found";
 import { ThreadPanel } from "./thread-panel";
+import { TypingIndicator } from "./typing-indicator";
+import { ProfileMenu } from "@/components/workspace/profile-menu";
 
 interface ChannelScreenProps {
   workspaceId: string;
@@ -241,6 +248,16 @@ export function ChannelScreen(props: ChannelScreenProps) {
     [supabase, workspaceId, viewer.id, upsert, threadId, loadToNewest],
   );
 
+  // AC-25: who else is typing here (dropped after 5 s, or when their message arrives), and a
+  // throttled `typing` event while this person's composer has text (ADR-0003, api.md §5).
+  const [typists, setTypists] = useState<readonly string[]>([]);
+  const [typing] = useState(() => createTypingList(setTypists));
+  useEffect(() => () => typing.stop(), [typing]);
+  const sendOnTopic = useRef<TopicSend | null>(null);
+  const [onTyping] = useState(() =>
+    createTypingSender(() => sendOnTopic.current?.("typing", { userId: viewer.id })),
+  );
+
   function openThread(id: string) {
     // Native history keeps Next's search params in sync without a server round trip.
     window.history.pushState(null, "", `${pathname}?thread=${id}`);
@@ -254,6 +271,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
     channelId,
     {
       onCreated: (event) => {
+        typing.messageFrom(event.authorId);
         // AC-26: the sidebar counts it unless this channel is being read.
         unreads?.onEvent({ ...event, channelId });
         void catchUp.onEvent(event.changeSeq, () => refetch(event));
@@ -279,8 +297,12 @@ export function ChannelScreen(props: ChannelScreenProps) {
             for (const row of queued.current.splice(0)) await deliver(row);
           });
       },
+      onTyping: (userId) => {
+        if (userId !== viewer.id) typing.typing(userId);
+      },
     },
     isMember,
+    sendOnTopic,
   );
   /** "Reconnecting…" from leaving SUBSCRIBED until the catch-up after the rejoin (SCR-02). */
   const reconnecting = isMember && joinedOnce && (live !== "joined" || catchingUp);
@@ -555,7 +577,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
         ) : (
           <span />
         )}
-        <SignOutButton />
+        <ProfileMenu />
       </header>
       {view && view.memberCount !== undefined && (
         <MembersDialog
@@ -596,6 +618,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
               ) : (
                 <div className="flex-1" aria-hidden />
               )}
+              {isMember && <TypingIndicator userIds={typists} />}
               <div className="border-t border-ink-muted p-400">
                 {access.kind === "member" ? (
                   <Composer
@@ -605,6 +628,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                     onChange={(value) => {
                       setDraft(value);
                       setComposerError(null);
+                      onTyping(value);
                     }}
                     onSend={send}
                     error={composerError}
@@ -631,6 +655,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                 version={threadVersion}
                 reconnecting={reconnecting}
                 onClose={closeThread}
+                onTyping={onTyping}
                 disabledComposer={
                   access.kind === "member" ? null : (
                     <DisabledComposer

@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import {
   channelTopic,
   MembershipChanged,
@@ -10,6 +18,7 @@ import {
   MessageUpdated,
   parseMentionCreated,
   parseReadStateUpdated,
+  parseTyping,
   type ReadStateUpdated,
   userTopic,
 } from "@/lib/contracts/realtime";
@@ -33,6 +42,9 @@ export function useSupabase() {
 
 export type TopicStatus = "idle" | "joining" | "joined" | "error";
 
+/** Sends a client broadcast on a joined topic; RLS on realtime.messages decides (data-model §7.1). */
+export type TopicSend = (event: string, payload: Record<string, unknown>) => void;
+
 /**
  * Topics being left, by name. supabase-js hands out one channel object per topic name, so a new
  * subscription waits until the previous one on the same topic is gone: navigating from a channel
@@ -50,6 +62,7 @@ function usePrivateTopic(
   onEvent: (event: string, payload: unknown) => void,
   enabled: boolean,
   onJoined?: () => void,
+  sendRef?: MutableRefObject<TopicSend | null>,
 ) {
   const supabase = useSupabase();
   const handler = useRef(onEvent);
@@ -85,6 +98,14 @@ function usePrivateTopic(
               : "joining";
         if (cancelled) return;
         setState({ topic: topicName, status });
+        if (sendRef) {
+          const joinedTopic = topic;
+          sendRef.current =
+            status === "joined" && joinedTopic
+              ? (event, payload) =>
+                  void joinedTopic.send({ type: "broadcast", event, payload }).catch(() => {})
+              : null;
+        }
         // Every SUBSCRIBED, first join and rejoin after a drop: the caller catches up.
         if (status === "joined") joined.current?.();
       });
@@ -92,6 +113,7 @@ function usePrivateTopic(
     return () => {
       cancelled = true;
       setState(null);
+      if (sendRef) sendRef.current = null;
       if (topic) {
         const removed: Promise<unknown> = supabase
           .removeChannel(topic)
@@ -102,7 +124,7 @@ function usePrivateTopic(
         leaving.set(topicName, removed);
       }
     };
-  }, [supabase, topicName, events, enabled]);
+  }, [supabase, topicName, events, enabled, sendRef]);
 
   if (!enabled) return "idle";
   return state?.topic === topicName ? state.status : "joining";
@@ -114,18 +136,29 @@ export interface ChannelHandlers {
   onDeleted: (event: MessageDeleted) => void;
   /** Each time the topic is (re)joined: catch up on what may have been missed (NFR-Reconnect). */
   onJoined?: () => void;
+  /** AC-25: another member's `typing` event (`{ userId }` only). */
+  onTyping?: (userId: string) => void;
 }
 
 /**
- * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`
- * and `message.deleted` (api.md §6).
+ * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
+ * `message.deleted` and the client-sent `typing` (api.md §6). With `sendRef`, the joined topic's
+ * send is put there, so the composer can broadcast `typing` (AC-25).
  */
-export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
+export function useChannelTopic(
+  channelId: string,
+  handlers: ChannelHandlers,
+  enabled = true,
+  sendRef?: MutableRefObject<TopicSend | null>,
+) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted",
+    "message.created,message.updated,message.deleted,typing",
     (event, payload) => {
-      if (event === "message.created") {
+      if (event === "typing") {
+        const parsed = parseTyping(payload);
+        if (parsed) handlers.onTyping?.(parsed.userId);
+      } else if (event === "message.created") {
         const parsed = MessageCreated.safeParse(payload);
         if (parsed.success) handlers.onCreated(parsed.data);
       } else if (event === "message.updated") {
@@ -138,6 +171,7 @@ export function useChannelTopic(channelId: string, handlers: ChannelHandlers, en
     },
     enabled,
     handlers.onJoined,
+    sendRef,
   );
 }
 
