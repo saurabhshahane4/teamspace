@@ -14,6 +14,7 @@ import { latestMessages, messageById, olderMessages, PAGE_SIZE } from "@/lib/mes
 import { channelChanges, createCatchUp } from "@/lib/realtime/catch-up";
 import { useChannelTopic, useSupabase, useUserTopic } from "@/lib/realtime/provider";
 import { Composer, DisabledComposer } from "./composer";
+import { MembersDialog } from "./members-dialog";
 import { MessageList, type Row } from "./message-list";
 import { ChannelNotFound } from "./not-found";
 
@@ -47,6 +48,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [composerError, setComposerError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [membersOpen, setMembersOpen] = useState(false);
   const access = view ? accessOf(view) : null;
   const isMember = access?.kind === "member";
   /** SCR-04 "Public, not joined": a member or admin previews a public channel read-only. */
@@ -306,10 +308,16 @@ export function ChannelScreen(props: ChannelScreenProps) {
                 {view.topic}
               </p>
             )}
+            {/* The member count opens SCR-06 (members and settings). */}
             {view.memberCount !== undefined && (
-              <span className="small shrink-0 text-ink-muted">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setMembersOpen(true)}
+                className="small shrink-0 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              >
                 {view.memberCount} {view.memberCount === 1 ? "member" : "members"}
-              </span>
+              </button>
             )}
           </div>
         ) : (
@@ -317,6 +325,16 @@ export function ChannelScreen(props: ChannelScreenProps) {
         )}
         <SignOutButton />
       </header>
+      {view && view.memberCount !== undefined && (
+        <MembersDialog
+          workspaceId={workspaceId}
+          view={view}
+          viewer={viewer}
+          open={membersOpen}
+          onClose={() => setMembersOpen(false)}
+          onViewChange={setView}
+        />
+      )}
 
       {!view || !access ? (
         <ChannelNotFound />

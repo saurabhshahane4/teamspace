@@ -1,0 +1,65 @@
+import { Compass } from "lucide-react";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { SignOutButton } from "@/components/auth/sign-out-button";
+import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
+import { CreateChannelButton } from "@/components/sidebar/create-channel-button";
+import { createClient } from "@/lib/supabase/server";
+
+// SCR-02 · Workspace home. Opens #general if the caller is in it, else their first channel by
+// name; after leaving their last channel (AC-10) it shows the "Empty" state: "You're not in any
+// channels yet" with "Browse channels" and "Create a channel" for members and admins. Guests get
+// the text only (no Browse or Create, AC-05, AC-06). "Invite people" for admins is Slice 4.
+export default async function WorkspaceHomePage({ params }: PageProps<"/w/[workspaceId]">) {
+  const { workspaceId } = await params;
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect("/sign-in");
+
+  const [role, sidebar] = await Promise.all([
+    supabase
+      .from("workspace_member")
+      .select("role")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", auth.user.id)
+      .maybeSingle(),
+    supabase.rpc("sidebar_state", { ws: workspaceId }),
+  ]);
+  if (!role.data) redirect("/");
+
+  const channels = (sidebar.data ?? [])
+    .map(({ id, name, visibility }) => ({ id, name, visibility }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const next = channels.find((c) => c.name === "general") ?? channels[0];
+  if (next) redirect(`/w/${workspaceId}/c/${next.id}`);
+
+  const canBrowse = role.data.role === "member" || role.data.role === "admin";
+  const nav = { workspaceId, channels, activeChannelId: null, browseActive: false, canBrowse };
+
+  return (
+    <div className="flex h-dvh">
+      <ChannelSidebar {...nav} />
+      <main className="flex min-w-0 flex-1 flex-col">
+        <NarrowChannelMenu {...nav} />
+        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
+          <SignOutButton />
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center gap-400 p-600 text-center">
+          <h1 className="title">You&apos;re not in any channels yet</h1>
+          {canBrowse && (
+            <div className="flex flex-wrap justify-center gap-200">
+              <Link
+                href={`/w/${workspaceId}/browse`}
+                className="flex h-control items-center gap-100 rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              >
+                <Compass aria-hidden size={16} />
+                Browse channels
+              </Link>
+              <CreateChannelButton workspaceId={workspaceId} variant="button" />
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

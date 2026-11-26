@@ -126,7 +126,7 @@ const AVATAR_BG = [
 ] as const;
 
 /** `avatar-1`–`avatar-6` by the profile's avatarColor (handoff §2 Avatar). */
-function Avatar({ name, color }: { name: string; color: number }) {
+export function Avatar({ name, color }: { name: string; color: number }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
