@@ -6,7 +6,8 @@ import { ACME, createUser, sql, sqlValue, unique, type TestUser } from "./suppor
 
 // Slice 4 · SCR-12 Invite people and SCR-14 Accept invitation (docs/plans/slice-4.md §3 PR 6).
 // Every invitee has a random address (plan §5 risk); seed users are never invited, so the
-// "Vikram" of AC-38 is a fresh Acme member and the seed's last workspaces never change.
+// "Vikram" of AC-38 is a fresh Acme member and the seed's last workspaces never change. Users
+// made here never carry a seed user's name: other specs search people by those names.
 
 const ARJUN = "arjun@acme.test";
 const GENERAL = "c0000000-0000-4000-8000-000000000001";
@@ -183,7 +184,8 @@ test.describe("invitations @smoke", () => {
     page,
     browser,
   }) => {
-    const vikram = createUser("Vikram", ACME);
+    // Named apart from the seed's Vikram so members.spec.ts's "Vikram" searches find only him.
+    const vikram = createUser("Returner", ACME);
     const owner = createUser("Owner");
     const globex = workspaceOwnedBy(owner, unique("Globex "));
 
