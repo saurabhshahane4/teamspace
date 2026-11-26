@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type Action, canReadChannel, decide, decideMessage } from "./authorize";
+import {
+  type Action,
+  canReadChannel,
+  decide,
+  decideCreateChannel,
+  decideMessage,
+} from "./authorize";
 
 // ADR-0004 layer 2 · the PRD §2.2 matrix for the channel actions.
 describe("decide · channel.post", () => {
@@ -76,6 +82,14 @@ const MATRIX: [string, Visibility, Role, boolean, string][] = [
   ["channel.leave", "public", "admin", true, "allow"],
   ["channel.leave", "private", "member", false, "not_a_member"],
   ["channel.leave", "private", "guest", false, "channel_not_found"],
+  // Set the topic: AC-11 (guests refused until Q-S3-2 is answered)
+  ["channel.update_topic", "public", "member", true, "allow"],
+  ["channel.update_topic", "private", "admin", true, "allow"],
+  ["channel.update_topic", "private", "member", false, "not_a_member"],
+  ["channel.update_topic", "private", "admin", false, "not_a_member"],
+  ["channel.update_topic", "private", "guest", true, "forbidden_role"],
+  ["channel.update_topic", "public", "guest", false, "channel_not_found"],
+  ["channel.update_topic", "private", null, false, "channel_not_found"],
 ];
 
 describe("decide · PRD §2.2 channel matrix", () => {
@@ -174,5 +188,29 @@ describe("canReadChannel", () => {
 
   it("is false for a missing or deleted channel", () => {
     expect(canReadChannel({ channel: null, isChannelMember: false, role: null })).toBe(false);
+  });
+});
+
+// AC-05 · PRD §2.2 "Create a channel": members and admins; guests can't (Q1); outsiders can't.
+describe("decideCreateChannel", () => {
+  it("AC-05 · allows members and admins", () => {
+    for (const role of ["member", "admin"] as const)
+      expect(decideCreateChannel("ws", role)).toEqual({ allowed: true, workspaceId: "ws" });
+  });
+
+  it("AC-05 · denies a guest with forbidden_role, audited against the workspace", () => {
+    expect(decideCreateChannel("ws", "guest")).toEqual({
+      allowed: false,
+      code: "forbidden_role",
+      workspaceId: "ws",
+    });
+  });
+
+  it("AC-05 · denies an outsider with forbidden_role and no workspace to audit against", () => {
+    expect(decideCreateChannel("ws", null)).toEqual({
+      allowed: false,
+      code: "forbidden_role",
+      workspaceId: null,
+    });
   });
 });
