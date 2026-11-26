@@ -97,3 +97,29 @@ describe("prependOlder", () => {
     expect(ids(prependOlder(loaded, older))).toEqual(["a", "b", "c", "d"]);
   });
 });
+
+// docs/plans/slice-5.md PR 4 task 4.5 · a deleted message with replies stays as a placeholder.
+describe("applyChange · deleted parents (AC-36)", () => {
+  const rows = [message("a", 1), message("b", 2, 2, { replyCount: 1 }), message("c", 3)];
+
+  it("AC-36 · a deleted message with replies stays in place as a placeholder", () => {
+    const deleted = message("b", 2, 9, { deleted: true, body: "", replyCount: 1 });
+
+    const next = applyChange(rows, deleted);
+
+    expect(ids(next)).toEqual(["a", "b", "c"]);
+    expect(next[1]).toMatchObject({ deleted: true, replyCount: 1 });
+  });
+
+  it("AC-36 · a deleted message without replies is removed", () => {
+    const next = applyChange(rows, message("c", 3, 9, { deleted: true, body: "" }));
+
+    expect(ids(next)).toEqual(["a", "b"]);
+  });
+
+  it("AC-36 · a deleted parent whose replies are all gone is removed (Q-S5-5)", () => {
+    const next = applyChange(rows, message("b", 2, 10, { deleted: true, body: "", replyCount: 0 }));
+
+    expect(ids(next)).toEqual(["a", "c"]);
+  });
+});
