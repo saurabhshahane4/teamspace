@@ -23,8 +23,8 @@ Slices 1–7 get their remaining rows when the slice's plan PR (`docs/plans/slic
 | 2 | 6 · Reconnect and catch-up | `slice-2/pr-6-reconnect` | 2.5 | done | #17. `catch-up.ts` (gap or rejoin → read by `change_seq` under RLS), "Reconnecting…" banner, offline sends queued and flushed with the same `clientMsgId`; done-acs gains AC-17, AC-18, AC-19, AC-31, AC-41. E2E drops the Realtime socket via `page.routeWebSocket` (plan §5 risk) |
 | 2 | Staging NFR-01 / NFR-04 measurement | — | 2.6 | needs-human | Needs the Slice 0 staging work |
 | 3 | 1 · Slice 3 plan | `slice-3/pr-1-plan` | 2.6 | done | #18. Docs only. `docs/plans/slice-3.md`; open questions Q-S3-1 to Q-S3-4 there |
-| 3 | 2 · Database | `slice-3/pr-2-database` | 3.1 | in-review | `create_channel`, `update_channel_topic`; pgTAP incl. browse RLS cells (`rls_browse.test.sql`) |
-| 3 | 3 · API | `slice-3/pr-3-api` | 3.2 | todo | `POST /api/workspaces/:wsId/channels`, `PATCH /api/channels/:id`; AC-05, AC-35, AC-11, AC-08, AC-10, AC-06 integration |
+| 3 | 2 · Database | `slice-3/pr-2-database` | 3.1 | done | #19. `create_channel`, `update_channel_topic`; pgTAP incl. browse RLS cells (`rls_browse.test.sql`). Names lowered before the check (Q-S3-1); guests can't set the topic (Q-S3-2) |
+| 3 | 3 · API | `slice-3/pr-3-api` | 3.2 | in-review | `POST /api/workspaces/:wsId/channels`, `PATCH /api/channels/:id`; AC-05, AC-35, AC-11, AC-08, AC-10, AC-06 integration |
 | 3 | 4 · Create, browse, preview, header | `slice-3/pr-4-create-browse` | 3.3 | todo | SCR-07, SCR-13, public preview, channel header, AC-37 text |
 | 3 | 5 · Members and settings | `slice-3/pr-5-members-settings` | 3.4 | todo | SCR-06, leave, empty state; done-acs |
 | 3 | Remove member (J-07 X6) | — | — | blocked | No AC; Q-S3-3 in `docs/plans/slice-3.md` |
