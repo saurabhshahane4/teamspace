@@ -23,7 +23,7 @@ interface BrowseChannelsProps {
 
 /**
  * SCR-13 · Browse channels (AC-06). A direct read under RLS (api.md §4): `channel` with its
- * member count, and the caller's own memberships for "Joined". RLS lets a member or admin read
+ * member rows, for the member count and "Joined". RLS lets a member or admin read
  * public channels and the private ones they belong to; only public rows are asked for, so a
  * private channel is never listed (AC-07).
  */
@@ -38,34 +38,28 @@ export function BrowseChannels({ workspaceId, viewerId }: BrowseChannelsProps) {
 
   const load = useCallback(async () => {
     setState({ kind: "loading" });
-    const [channels, mine] = await Promise.all([
-      supabase
-        .from("channel")
-        .select("id, name, topic, channel_member(count)")
-        .eq("workspace_id", workspaceId)
-        .eq("visibility", "public")
-        .is("deleted_at", null)
-        .order("name"),
-      supabase
-        .from("channel_member")
-        .select("channel_id")
-        .eq("workspace_id", workspaceId)
-        .eq("user_id", viewerId),
-    ]);
-    if (channels.error || mine.error) {
+    // Member rows of a readable channel are readable too (data-model §6), so the count and
+    // "Joined" come from the same read. Two foreign keys link channel_member to channel, so the
+    // embed names one (PostgREST refuses an ambiguous embed).
+    const { data, error } = await supabase
+      .from("channel")
+      .select("id, name, topic, channel_member!channel_member_channel_id_fkey(user_id)")
+      .eq("workspace_id", workspaceId)
+      .eq("visibility", "public")
+      .is("deleted_at", null)
+      .order("name");
+    if (error) {
       setState({ kind: "error" });
       return;
     }
-    const joined = new Set((mine.data ?? []).map((row) => row.channel_id));
     setState({
       kind: "ready",
-      channels: (channels.data ?? []).map((row) => ({
+      channels: (data ?? []).map((row) => ({
         id: row.id,
         name: row.name,
         topic: row.topic,
-        // PostgREST's embedded aggregate: `[{ count }]` (typed loosely by the generator).
-        memberCount: (row.channel_member as unknown as { count: number }[])[0]?.count ?? 0,
-        joined: joined.has(row.id),
+        memberCount: row.channel_member.length,
+        joined: row.channel_member.some((member) => member.user_id === viewerId),
       })),
     });
   }, [supabase, workspaceId, viewerId]);
