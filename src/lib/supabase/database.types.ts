@@ -167,6 +167,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"message_mention": {
+                  Row: {
+                    "channel_id": string,"message_id": string,"seen_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"message_id": string,"seen_at"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"message_id"?: string,"seen_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_mention_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_mention_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_mention_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"message_revision": {
                   Row: {
                     "body": string,"created_at": string,"editor_id": string,"id": string,"message_id": string
@@ -297,6 +329,14 @@ isOneToOne: false
                            },
 "lookup_invitation":
 { Args: { "p_token_hash": string }; Returns: Json
+                           },
+"mark_mentions_seen":
+{ Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
+                           },
+"mention_candidates":
+{ Args: { "channel": string,"prefix": string }; Returns: {
+              "avatar_color": number,"display_name": string,"id": string
+            }[]
                            },
 "open_workspace":
 { Args: { "p_actor": string,"p_workspace": string }; Returns: Json
