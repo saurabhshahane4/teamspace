@@ -13,12 +13,13 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0005](0005-audit-log.md) | Append-only audit log | A11 | Accepted |
 | [0006](0006-authentication-and-sessions.md) | Authentication and sessions (Supabase Auth) | A15 | Accepted |
 | [0007](0007-message-model.md) | Message model, pagination, edits and idempotency | A6, A7, A8, A9 | Accepted |
-| [0008](0008-presence-and-read-state.md) | Presence and read state | A3, A5 | Accepted |
+| [0008](0008-presence-and-read-state.md) | Presence and read state | A3, A5 | Accepted (the "none" rule superseded by 0014) |
 | [0009](0009-invitations-and-email.md) | Invitations and email | A16 | Accepted |
 | [0010](0010-join-requests.md) | Join requests for private channels | A14 | Accepted |
 | [0011](0011-frontend-tokens-fonts-components.md) | Front end: tokens, fonts, server and client components | A17, A18, A19 | Accepted |
 | [0012](0012-responsive-and-accessibility-checks.md) | Breakpoints and accessibility checks | A20 | Accepted |
 | [0013](0013-hosting-and-environments.md) | Hosting and environments | — | Accepted |
+| [0014](0014-presence-status-details.md) | Presence status details | A3 (part) | Accepted |
 
 ## Template
 

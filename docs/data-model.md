@@ -221,7 +221,7 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `post_message(actor, channel, parent, body, client_msg_id)` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41 |
 | `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted | — | AC-18 |
 | `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count` | Author | — | AC-18, AC-36 |
-| `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, seq)` | Member | — | AC-27 |
+| `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, least(seq, channel.last_seq))`: only forward, never past the channel's counter (Q-S6-3) | Member; `seq >= 0` | — (denials audited by the route handler as `channel.read_denied`, Q-S6-4) | AC-27 |
 | `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
 | `request_join(actor, channel)` | Creates pending request | Workspace role member or admin (not guest); private channel; not a member; no pending request; last decline ≥ 7 days ago | `join_request.created` | AC-32, AC-33 |
 | `decide_join_request(actor, request, approve)` | Approves (adds member) or declines | Actor is a channel member; request still pending and not expired | `join_request.approved` / `declined` | AC-33, AC-34, AC-14 (5) |

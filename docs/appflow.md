@@ -314,7 +314,7 @@ flowchart LR
 | ID | At step | What happens | Screen · state | AC |
 |---|---|---|---|---|
 | X1 | 1 | Inactive for 10 minutes → shown as away | SCR-04, SCR-06 | AC-24 |
-| X2 | 2 | Several people typing → "Several people are typing…" | SCR-04 | NEW |
+| X2 | 2 | Several people typing → "Several people are typing…" | SCR-04 | AC-25 |
 | X3 | 1 | Connection lost → presence greyed; "Reconnecting…" banner | SCR-02 · offline | NFR-Reconnect |
 
 ### J-13 · Catch up on what I missed

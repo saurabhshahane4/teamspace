@@ -117,7 +117,7 @@ Tests (written first):
 |---|---|
 | 5.1 | `PresenceProvider` in the workspace layout: joins `workspace:{id}` (private), tracks `{ userId, status }` from the idle timer, exposes `statusOf(userId)`; no entry → away (ADR-0008). Greyed (`none` look) while the frame shows "Reconnecting…" (J-12 X3) |
 | 5.2 | Avatar presence: `online` / `away` (hollow ring, so not by colour alone; handoff) on message rows, thread replies and the SCR-06 member list, with an accessible name ("online" / "away") |
-| 5.3 | SCR-10: the user avatar with presence in the SCR-02 header opens a popover/modal with avatar, display name, status (segmented control: online / away) and "Sign out" (the existing sign-out). A chosen "away" holds until they choose "online" (Q-S6-2); the idle timer still sets away after 10 minutes. Narrow: full-screen sheet |
+| 5.3 | SCR-10: the user avatar with presence in the SCR-02 header opens a popover/modal with avatar, display name, status (segmented control: online / away) and "Sign out" (the existing sign-out). A chosen "away" holds until they choose "online" (ADR-0014); the idle timer still sets away after 10 minutes. Narrow: full-screen sheet |
 | 5.4 | TypingIndicator under the SCR-04 message list (20 px when empty): composer input with text → throttled `typing` broadcast; receivers show "Name is typing…" / "Several people are typing…", names from `profile` under RLS; the line is `aria-live="polite"` |
 | 5.5 | `docs/plans/done-acs.json` gains AC-24, AC-25, AC-26, AC-27 |
 
@@ -159,18 +159,20 @@ Tests (written first):
 | The typing payload's `userId` isn't checked against the sender (Realtime policies see the topic and event, not the payload) | A member could show someone else as typing | Accepted as not security-sensitive (ADR-0008 says the same of presence); only channel members can send. Logged for the owner |
 | Presence on `workspace:{id}` tells a guest which user ids are online across the workspace | Guests learn of people they share no channel with | Names resolve from `profile` under RLS; the guest UI only shows presence for people it already renders. Logged as Q-S6-5 |
 
-## 6. Open questions for the owner
+## 6. Questions for the owner (answered 2026-11-26)
 
-| # | Question | Effect on this slice |
-|---|---|---|
-| Q-S6-1 | `last_read_seq` defaults to 0 (data-model §4.5), so someone who joins or is added to a channel sees its whole history as unread (often "99+"). Should joining start at the channel's `last_seq`? | Follows the spec as written: no change to `join_channel` / `add_channel_member`; everything before joining counts as unread |
-| Q-S6-2 | J-12 step 3 lets people set their own status in SCR-10, but ADR-0008 only describes away from inactivity. Does a chosen "away" stick when they type or move the mouse, and does it survive a reload? | A chosen "away" holds for the tab session until they choose "online" (not stored: there's no column and SCR-10's saving states have no AC); the idle timer still applies |
-| Q-S6-3 | `mark_read` is `greatest(current, seq)` with no upper bound. Clamp to the channel's `last_seq`? | Clamped, so a bad client can't hide future messages from its own count |
-| Q-S6-4 | Is a non-member's `POST /read` a denial to audit (CLAUDE.md: "on deny `writeAudit()`"), and with which action? ADR-0005 has `channel.read_denied`, which fits | Audited as `channel.read_denied`, like other channel denials |
-| Q-S6-5 | Guests join `workspace:{id}` presence (data-model §7.1), which exposes the ids of everyone online in the workspace. Should guests' presence be scoped to their channels? | Follows §7.1; guests' UI shows presence only for people it already shows |
-| Q-S6-6 | ADR-0008 says people who have never signed in show "none", but Presence can't tell "never signed in" from "signed out", and nothing stores sign-in history for clients. | Everyone without a presence entry shows away; the `none` look is used only while reconnecting |
-| Q-S6-7 | AC-27 says opening a channel marks it read; hld §4.6 says the client marks read once the newest message is in view. With more than 25 unreads the newest isn't in view on open. | Follows hld §4.6: marked read when the newest message is in view; until then the count stays |
-| Q-S6-8 | "Several people are typing…" is mapped to AC-25 in screens.md SCR-04 but marked NEW (no AC) in appflow J-12 X2. | Built, as screens.md puts it under AC-25's Typing state |
+The owner chose the recommended answer for every question. Where that sharpened the spec, the spec changed in the same pull request; the "Decision" column says where.
+
+| # | Question | Effect on this slice | Decision |
+|---|---|---|---|
+| Q-S6-1 | `last_read_seq` defaults to 0 (data-model §4.5), so someone who joins or is added to a channel sees its whole history as unread (often "99+"). Should joining start at the channel's `last_seq`? | Follows the spec as written: no change to `join_channel` / `add_channel_member`; everything before joining counts as unread | Accepted as recommended: spec as written, no spec change |
+| Q-S6-2 | J-12 step 3 lets people set their own status in SCR-10, but ADR-0008 only describes away from inactivity. Does a chosen "away" stick when they type or move the mouse, and does it survive a reload? | A chosen "away" holds for the tab session until they choose "online" (not stored: there's no column and SCR-10's saving states have no AC); the idle timer still applies | Accepted as recommended: ADR-0014 |
+| Q-S6-3 | `mark_read` is `greatest(current, seq)` with no upper bound. Clamp to the channel's `last_seq`? | Clamped, so a bad client can't hide future messages from its own count | Accepted as recommended: data-model §5 `mark_read` row |
+| Q-S6-4 | Is a non-member's `POST /read` a denial to audit (CLAUDE.md: "on deny `writeAudit()`"), and with which action? ADR-0005 has `channel.read_denied`, which fits | Audited as `channel.read_denied`, like other channel denials | Accepted as recommended: api.md §3.3 and data-model §5 |
+| Q-S6-5 | Guests join `workspace:{id}` presence (data-model §7.1), which exposes the ids of everyone online in the workspace. Should guests' presence be scoped to their channels? | Follows §7.1; guests' UI shows presence only for people it already shows | Accepted as recommended: data-model §7.1 as written, no spec change |
+| Q-S6-6 | ADR-0008 says people who have never signed in show "none", but Presence can't tell "never signed in" from "signed out", and nothing stores sign-in history for clients. | Everyone without a presence entry shows away; the `none` look is used only while reconnecting | Accepted as recommended: ADR-0014 supersedes ADR-0008's "none" rule |
+| Q-S6-7 | AC-27 says opening a channel marks it read; hld §4.6 says the client marks read once the newest message is in view. With more than 25 unreads the newest isn't in view on open. | Follows hld §4.6: marked read when the newest message is in view; until then the count stays | Accepted as recommended: hld §4.6 as written, no spec change |
+| Q-S6-8 | "Several people are typing…" is mapped to AC-25 in screens.md SCR-04 but marked NEW (no AC) in appflow J-12 X2. | Built, as screens.md puts it under AC-25's Typing state | Accepted as recommended: appflow J-12 X2 now maps to AC-25 |
 
 ## 7. What Slice 7 inherits
 
