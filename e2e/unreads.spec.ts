@@ -218,7 +218,7 @@ test.describe("unreads @smoke", () => {
 
       await priya.goto(channelPath(GENERAL));
       await waitForLive(priya);
-      if (width < 768) await priya.getByText("Channels", { exact: true }).first().click();
+      if (width < 768) await priya.locator("summary", { hasText: "Channels" }).click();
       await expect(
         priya.locator('[data-unread="true"]', { hasText: name }).filter({ visible: true }),
       ).toHaveCount(1);
