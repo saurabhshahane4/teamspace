@@ -333,6 +333,9 @@ isOneToOne: false
 "mark_mentions_seen":
 { Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
                            },
+"mark_read":
+{ Args: { "p_actor": string,"p_channel": string,"p_seq": number }; Returns: Json
+                           },
 "mention_candidates":
 { Args: { "channel": string,"prefix": string }; Returns: {
               "avatar_color": number,"display_name": string,"id": string
