@@ -30,7 +30,8 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
     name,
     visibility,
   }));
-  const nav = { workspaceId, channels, activeChannelId: null, canBrowse };
+  const canInvite = role.data?.role === "admin";
+  const nav = { workspaceId, channels, activeChannelId: null, canBrowse, canInvite };
 
   return (
     <div className="flex h-dvh">

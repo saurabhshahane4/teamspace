@@ -17,8 +17,15 @@ const MESSAGES: Partial<Record<Status, string>> = {
 
 // SCR-01 states: default (button disabled until both fields are filled), submitting (spinner,
 // fields read-only), credentials error (never says which field, AC-02), network error.
-// "Forgot password?" switches SCR-01 to its Reset password state (AC-40).
-export function SignInForm({ onForgotPassword }: { onForgotPassword: () => void }) {
+// "Forgot password?" switches SCR-01 to its Reset password state (AC-40). With `next` (already
+// checked by safeNextPath), a successful sign-in goes there instead of the landing (AC-38).
+export function SignInForm({
+  next = null,
+  onForgotPassword,
+}: {
+  next?: string | null;
+  onForgotPassword: () => void;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,7 +50,7 @@ export function SignInForm({ onForgotPassword }: { onForgotPassword: () => void 
     }
     if (response.ok) {
       const { redirectTo } = (await response.json()) as SignInResult;
-      router.replace(redirectTo);
+      router.replace(next ?? redirectTo);
       router.refresh();
       return;
     }

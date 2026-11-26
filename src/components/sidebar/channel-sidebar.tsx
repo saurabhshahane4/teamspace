@@ -1,4 +1,4 @@
-import { Compass, Hash, Lock } from "lucide-react";
+import { Compass, Hash, Lock, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { CreateChannelButton } from "./create-channel-button";
@@ -18,13 +18,17 @@ interface ChannelSidebarProps {
   browseActive?: boolean;
   /** Members and admins create and browse channels; guests don't (AC-05, AC-06). */
   canBrowse: boolean;
+  /** Admins invite people (SCR-12, PRD §2.2, J-14 X5). */
+  canInvite?: boolean;
+  /** Marks "Invite people" as the current page. */
+  inviteActive?: boolean;
 }
 
 /**
  * SCR-02 sidebar, Slice 1 version (AC-12): every channel the caller belongs to, from
  * `sidebar_state` under RLS, so private channels they aren't in never appear (AC-07). "+" opens
  * SCR-07 and "Browse channels" SCR-13, for members and admins only (AC-05, AC-06). Unread and
- * mention counts arrive with Slices 5 and 6; Invite with Slice 4. The page re-reads the list on
+ * mention counts arrive with Slices 5 and 6. "Invite people" opens SCR-12, admins only (AC-28). The page re-reads the list on
  * `membership.changed` (router refresh).
  */
 export function ChannelList({
@@ -33,6 +37,8 @@ export function ChannelList({
   activeChannelId,
   browseActive = activeChannelId === null,
   canBrowse,
+  canInvite = false,
+  inviteActive = false,
 }: ChannelSidebarProps) {
   return (
     <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
@@ -70,6 +76,16 @@ export function ChannelList({
         >
           <Compass aria-hidden size={14} className="shrink-0" />
           Browse channels
+        </Link>
+      )}
+      {canInvite && (
+        <Link
+          href={`/w/${workspaceId}/invite`}
+          aria-current={inviteActive ? "page" : undefined}
+          className="flex h-row items-center gap-150 rounded-sm px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
+        >
+          <UserPlus aria-hidden size={14} className="shrink-0" />
+          Invite people
         </Link>
       )}
     </nav>
