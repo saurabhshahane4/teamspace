@@ -16,7 +16,7 @@ async function requestReset(page: Page, email: string) {
   await expect(send).toBeDisabled();
   await page.getByLabel("Email").fill(email);
   await send.click();
-  await expect(page.getByRole("status")).toHaveText(SENT);
+  await expect(page.locator("form").getByRole("status")).toHaveText(SENT);
 }
 
 test.describe("password reset @smoke", () => {
@@ -66,7 +66,9 @@ test.describe("password reset @smoke", () => {
     await page.getByLabel("Email").fill("priya@acme.test");
     await page.getByLabel("Password").fill("not-her-password");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect");
+    await expect(page.locator("form").getByRole("alert")).toHaveText(
+      "Email or password is incorrect",
+    );
   });
 
   test("AC-40 · /reset-password without the link's session goes to sign-in", async ({ page }) => {
@@ -84,7 +86,7 @@ test.describe("password reset @smoke", () => {
 
       await page.getByLabel("Email").fill(`${unique("axe")}@example.test`);
       await page.getByRole("button", { name: "Send reset link" }).click();
-      await expect(page.getByRole("status")).toHaveText(SENT);
+      await expect(page.locator("form").getByRole("status")).toHaveText(SENT);
       await expectNoSeriousA11yViolations(page);
 
       // The set-new-password step needs a session: sign in as a fresh user and open it.

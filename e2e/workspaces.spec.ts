@@ -80,7 +80,9 @@ test.describe("workspaces @smoke", () => {
     await page.getByLabel("Workspace name").fill(name);
     await page.getByRole("button", { name: "Create" }).click();
 
-    await expect(page.getByRole("alert")).toContainText("Couldn't create the workspace");
+    await expect(page.getByRole("main").locator("form").getByRole("alert")).toContainText(
+      "Couldn't create the workspace",
+    );
     await expect(page.getByLabel("Workspace name")).toHaveValue(name);
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/);
