@@ -10,7 +10,8 @@ import { createClient } from "@/lib/supabase/server";
 
 // SCR-02 frame with SCR-04 · Channel view (ADR-0011: first render on the server). ChannelView
 // (channel_preview, ADR-0004 A12) decides the state first; messages are read under RLS and only
-// for members, so a non-member's page never carries them (AC-07, AC-14 (1)).
+// for members and for the public preview (AC-06), so a non-member's page of a private channel
+// never carries them (AC-07, AC-14 (1)).
 export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId]/c/[channelId]">) {
   const { workspaceId, channelId } = await params;
   const supabase = await createClient();
@@ -23,7 +24,9 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     const result = await readChannelView(userId, channelId);
     if (result.ok) view = result.channel;
   }
-  if (view?.membership === "member") {
+  // Members, and members or admins previewing a public channel (guests get no view, AC-37).
+  const readable = view?.membership === "member" || view?.visibility === "public";
+  if (readable) {
     // The link's workspace must be the channel's own (read under RLS, as a member).
     const { data: own } = await supabase
       .from("channel")
@@ -43,7 +46,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
-    view?.membership === "member"
+    view && readable
       ? latestMessages(supabase, workspaceId, channelId, userId)
       : Promise.resolve([]),
   ]);
@@ -52,7 +55,8 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     name,
     visibility,
   }));
-  const nav = { workspaceId, channels, activeChannelId: channelId };
+  const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
+  const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse };
 
   return (
     <div className="flex h-dvh">
