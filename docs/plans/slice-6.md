@@ -156,12 +156,12 @@ Tests (written first):
 | Playwright's clock also slows supabase-js heartbeats, so the 10-minute e2e drops the socket | Vikram shows away for the wrong reason, or the test flakes | Install the clock on Vikram's page only and fast-forward in one step; the unit test with a fake clock (ADR-0008) is the main proof; if the e2e can't be made reliable, keep the unit test and log it |
 | Seed memberships read as unread (`last_read_seq = 0`) | Bold seed channels in existing e2e screenshots and axe runs | Existing tests don't assert on boldness; new tests use their own channels |
 | A page in another worker marks a shared channel read | Flaky AC-26/27 counts | Each test creates its own private channel and asserts on it only |
-| The typing payload's `userId` isn't checked against the sender (Realtime policies see the topic and event, not the payload) | A member could show someone else as typing | Accepted as not security-sensitive (ADR-0008 says the same of presence); only channel members can send. Logged for the owner |
+| The typing payload's `userId` isn't checked against the sender (Realtime policies see only the topic and extension at join time, not the event or payload; Q-S6-9) | A member could show someone else as typing | Accepted as not security-sensitive (ADR-0008 says the same of presence; ADR-0015 records it); only channel members can send on `typing:{id}`. Logged for the owner |
 | Presence on `workspace:{id}` tells a guest which user ids are online across the workspace | Guests learn of people they share no channel with | Names resolve from `profile` under RLS; the guest UI only shows presence for people it already renders. Logged as Q-S6-5 |
 
-## 6. Questions for the owner (answered 2026-11-26)
+## 6. Questions for the owner (Q-S6-1 to Q-S6-8 answered 2026-11-26, Q-S6-9 on 2026-11-28)
 
-The owner chose the recommended answer for every question. Where that sharpened the spec, the spec changed in the same pull request; the "Decision" column says where.
+The owner chose the recommended answer for Q-S6-1 to Q-S6-8. Q-S6-9 came up in PR 5; the owner delegated it and it was answered by Claude on the owner's behalf. Where an answer sharpened the spec, the spec changed in the same pull request; the "Decision" column says where.
 
 | # | Question | Effect on this slice | Decision |
 |---|---|---|---|
@@ -173,7 +173,8 @@ The owner chose the recommended answer for every question. Where that sharpened 
 | Q-S6-6 | ADR-0008 says people who have never signed in show "none", but Presence can't tell "never signed in" from "signed out", and nothing stores sign-in history for clients. | Everyone without a presence entry shows away; the `none` look is used only while reconnecting | Accepted as recommended: ADR-0014 supersedes ADR-0008's "none" rule |
 | Q-S6-7 | AC-27 says opening a channel marks it read; hld §4.6 says the client marks read once the newest message is in view. With more than 25 unreads the newest isn't in view on open. | Follows hld §4.6: marked read when the newest message is in view; until then the count stays | Accepted as recommended: hld §4.6 as written, no spec change |
 | Q-S6-8 | "Several people are typing…" is mapped to AC-25 in screens.md SCR-04 but marked NEW (no AC) in appflow J-12 X2. | Built, as screens.md puts it under AC-25's Typing state | Accepted as recommended: appflow J-12 X2 now maps to AC-25 |
+| Q-S6-9 | Realtime decides a client's broadcast send permission once, at join, with a probe row that has only `topic` and `extension` (no `event`). The `channel_topic_typing_send` policy (data-model §7.1) requires `event = 'typing'`, so it never passes and every `typing` broadcast is refused (PR 5 e2e). Drop the event check on `channel:{id}`, or move typing elsewhere? | Typing moves to `typing:{channelId}`: listen when `can_read_channel`, send when `extension = 'broadcast'` and `is_channel_member`, no event condition; `channel:{id}` becomes listen-only for clients. Dropping the event check was rejected: any member could broadcast fake `message.created` and other server events on the channel topic | Answered by Claude on the owner's behalf, 2026-11-28: ADR-0015 (supersedes typing on `channel:{id}` in ADR-0003); migration `slice6_typing_topic` drops the old policy; data-model §7.1/§7.2, api.md §6, decisions.md A4 updated. Accepted residual risk: a member can send a typing payload naming someone else (ids only, nothing stored: cosmetic) |
 
 ## 7. What Slice 7 inherits
 
-`read_state.updated` and the sidebar's live counts, the workspace presence topic, and the Realtime policy pattern for client-sent events. Join requests (`join_request.created` on `channel:{id}`) can reuse the sidebar's per-channel listeners.
+`read_state.updated` and the sidebar's live counts, the workspace presence topic, and the Realtime policy pattern for client-sent events (ADR-0015: a send policy can only use the topic and extension, since Realtime checks it once at join with a probe that has no event; give a client-sent event its own topic, and pgTAP it with `realtime.authorize()`). Join requests (`join_request.created` on `channel:{id}`) can reuse the sidebar's per-channel listeners.
