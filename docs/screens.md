@@ -130,6 +130,19 @@
 | **Non-member, private** | Opened by link without membership | Name and lock only, **no messages**; composer disabled: "You're not a member of #[channel]"; "Request to join" | AC-07, AC-14 (1) |
 | **Request pending** | After "Request to join" | As above; button reads "Request pending" (disabled) | AC-32 |
 | **Request declined** | Next visit after a decline | As non-member, with "Your request wasn't approved"; "Request to join" returns after 7 days | AC-33 |
+| Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
+
+**Request states in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, D-2). All three are the Composer's *disabled-with-reason* variant (handoff §2): one bordered box (`border-ink-muted`, `radius-md`, `space-300` padding) in the composer's place, with the reason (`body-strong`, `ink`), an optional detail line (`small`, `ink-muted`) and at most one button on the right (it wraps below the text at narrow widths). No new components.
+
+| State | Reason | Detail | Action |
+|---|---|---|---|
+| Non-member, private (workspace member) | "You're not a member of #[channel]" | — | **Request to join** · Button primary md; while sending: loading spinner, disabled |
+| Request pending | "You're not a member of #[channel]" | "A channel member needs to approve your request." | **Request pending** · Button secondary md, disabled |
+| Request declined | "You're not a member of #[channel]" | "Your request wasn't approved. You can ask again on [date]." The date is the decline + 7 days, in the viewer's locale ("5 December 2026") | none |
+| Admin, not joined | "You're not a member of #[channel]" | "Joining is logged." | **Join channel** · Button primary md |
+
+- After a decision the page follows `join_request.decided` without a reload: approved → "Membership granted"; declined → "Request declined". An expired request (14 days, AC-34) shows "Request to join" again.
+- Guests never see these states: a private channel they aren't in is "Not found" (AC-37).
 | **Admin, not joined** | Admin opens a private channel they're not in | Composer disabled; "Join channel" (joining is logged) | AC-14 (6) |
 | **Membership granted** | Added while the channel is open | Messages load and the composer enables, without a reload | AC-14 (5) |
 | Not found | Channel deleted, link invalid, or a guest opens a channel they aren't in | "This channel doesn't exist or you can't see it" with "Go to workspace home" | AC-37 |
@@ -182,8 +195,19 @@
 | Loading | Opening | Skeleton list | NEW |
 | Add people | Clicked "Add people" | Search field; results exclude existing members (shown as "In channel") | AC-08 |
 | Join requests | Private channel with pending requests | "Requests (n)" section at the top of Members with requester, time and Approve / Decline; the count also shows on the header's member button; updates live; requests expire after 14 days | AC-33, AC-34 |
+| Request decided | Clicked Approve or Decline | The row leaves the list; toast "Approved [name]" / "Declined [name]"; an approved requester appears in the member list and the header count follows | AC-33 |
+| Request gone | The request expired, or someone else decided it first | Toast "This request has expired." (410) or "This request was already handled." (404); the list re-reads | AC-33, AC-34 |
 | Leave confirm | Clicked "Leave channel" | Dialog; private channels warn "You'll need to be added again to return" | AC-10 |
 | Error | Action fails | Toast with the reason; list unchanged | NEW |
+
+**Requests section in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, Q-S7-1, Q-S7-16, Q-S7-17). Built from existing components and tokens only.
+
+- **Where:** the top of the Members tab, above "Add people" and the member list; shown only to non-guest members of a private channel, and only while there is at least one pending request. Requests past their 14-day expiry are never listed or counted (AC-34).
+- **Heading:** "Requests (n)" (`body-strong`), a list labelled "Join requests" below it, then a divider (`border-ink-muted`) before the rest of the tab.
+- **Row:** the same row as the member list (Avatar md, `space-200` gap): name (`body`, truncates), below it the request time (`small`, `ink-muted`, "Requested 28 Nov, 14:05" in the viewer's locale), then **Approve** (Button primary, sm 30 px) and **Decline** (Button secondary, sm 30 px) on the right. Accessible names "Approve [name]" and "Decline [name]". Oldest request first. While a decision is sending, both buttons of that row are disabled and the pressed one shows the spinner.
+- **Header count:** the channel header's member button reads "n members" followed by a count Badge (the sidebar's unread badge: `badge-bg` fill, `on-accent` text, `radius-pill`; "99+" above 99) when there are pending requests; its accessible name is "n members, m join requests". Same visibility rule as the section.
+- **Live:** a new request (`join_request.created` on the channel's topic) updates the count and, with SCR-06 open, the list, without a reload. Decisions by other members aren't pushed to approvers (ADR-0010): opening SCR-06 re-reads the list and the count.
+- **Narrow:** in the full-screen sheet the row keeps both buttons; the name truncates first.
 
 **Role variants**
 
@@ -191,8 +215,8 @@
 |---|---|
 | Member, private channel | "Add people" shown; join requests shown, and any member can approve or decline (AC-33) |
 | Member, public channel | No "Add people" (anyone can join); no join requests |
-| Admin | "Add people" on any channel |
-| Guest | Read-only member list and "Leave channel" only |
+| Admin | "Add people" on any channel; join requests in private channels they're a member of, as any member |
+| Guest | Read-only member list and "Leave channel" only; no join requests and no count (PRD §2.2) |
 
 - **ACs covered:** AC-08, AC-10, AC-11, AC-24, AC-33, AC-34
 - **Components:** modal, tabs, avatar, input, button, toast

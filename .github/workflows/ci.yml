@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read # gitleaks-action lists the pull request's commits to scan them
 
 jobs:
   checks:
@@ -54,6 +55,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: supabase start
       - run: supabase db reset          # migrations + seed from scratch
+      - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm db:check-rls          # SEC-01, SEC-02
       - run: supabase test db           # pgTAP: RLS matrix, grants, functions, triggers
       - name: Generated types are current
@@ -80,6 +82,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: supabase start
       - run: supabase db reset
+      - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm build
       - name: Playwright (smoke on PRs, full on main)
         run: pnpm test:e2e ${{ github.event_name == 'pull_request' && '--grep @smoke' || '' }}

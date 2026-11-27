@@ -1,0 +1,189 @@
+-- Grants (docs/data-model.md §1, §6; ADR-0002, ADR-0004).
+-- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(93);
+
+select tables_are(
+  'public',
+  array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
+        'invitation', 'invitation_channel', 'message_mention', 'join_request'],
+  'Slice 0–7 tables exist in public'
+);
+
+-- authenticated: SELECT only, on every table
+select table_privs_are('public', t, 'authenticated', array['SELECT'],
+  format('authenticated holds SELECT only on %s', t))
+  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
+               'message_mention']) as t;
+
+-- anon: nothing, on every table
+select table_privs_are('public', t, 'anon', array[]::text[],
+  format('anon holds no privileges on %s', t))
+  from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
+               'message_mention']) as t;
+
+select is_empty(
+  $$ select c.relname::text || ' ' || r.rolname || ' ' || p.priv
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      cross join (values ('anon'), ('authenticated')) as r(rolname)
+      cross join (values ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE')) as p(priv)
+      where n.nspname = 'public' and c.relkind in ('r', 'p')
+        and has_table_privilege(r.rolname, c.oid, p.priv) $$,
+  'AC-14 c2 · no public table can be written directly by anon or authenticated'
+);
+
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+  'authenticated', array[]::text[], 'authenticated cannot execute post_message');
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+  'anon', array[]::text[], 'anon cannot execute post_message');
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+  'service_role', array['EXECUTE'], 'service_role can execute post_message');
+
+-- Slice 1 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('%s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('channel_preview', array['uuid', 'uuid']),
+    ('join_channel', array['uuid', 'uuid', 'text']),
+    ('add_channel_member', array['uuid', 'uuid', 'uuid', 'text']),
+    ('leave_channel', array['uuid', 'uuid', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('channel_preview', array['uuid', 'uuid']),
+    ('join_channel', array['uuid', 'uuid', 'text']),
+    ('add_channel_member', array['uuid', 'uuid', 'uuid', 'text']),
+    ('leave_channel', array['uuid', 'uuid', 'text'])
+  ) as f(name, args);
+
+-- Slice 2 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-18 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('edit_message', array['uuid', 'uuid', 'text']),
+    ('delete_message', array['uuid', 'uuid'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('edit_message', array['uuid', 'uuid', 'text']),
+    ('delete_message', array['uuid', 'uuid'])
+  ) as f(name, args);
+
+-- Slice 3 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-05 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('create_channel', array['uuid', 'uuid', 'text', 'text', 'text', 'text']),
+    ('update_channel_topic', array['uuid', 'uuid', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('create_channel', array['uuid', 'uuid', 'text', 'text', 'text', 'text']),
+    ('update_channel_topic', array['uuid', 'uuid', 'text'])
+  ) as f(name, args);
+
+-- Slice 4 tables (docs/data-model.md §4.10, §6; ADR-0009): authenticated reads invitation through column
+-- grants that leave out token_hash, and reads invitation_channel; anon gets nothing.
+select table_privs_are('public', t, 'anon', array[]::text[], format('AC-28 · anon holds no privileges on %s', t))
+  from unnest(array['invitation', 'invitation_channel']) as t;
+select table_privs_are('public', 'invitation_channel', 'authenticated', array['SELECT'],
+  'AC-28 · authenticated holds SELECT only on invitation_channel');
+select table_privs_are('public', 'invitation', 'authenticated', array[]::text[],
+  'AC-28 · authenticated holds no table-wide privilege on invitation (column grants only)');
+select is(has_column_privilege('authenticated', 'public.invitation', 'token_hash', 'SELECT'), false,
+  'AC-28 · authenticated cannot select invitation.token_hash');
+select is(has_column_privilege('authenticated', 'public.invitation', 'email', 'SELECT'), true,
+  'AC-28 · authenticated can select invitation.email (rows still filtered by RLS)');
+
+-- Slice 4 write functions: service_role only (docs/data-model.md §5)
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('%s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('create_workspace', array['uuid', 'text']),
+    ('open_workspace', array['uuid', 'uuid']),
+    ('create_invitation', array['uuid', 'uuid', 'text', 'text', 'uuid[]', 'bytea', 'text']),
+    ('resend_invitation', array['uuid', 'uuid', 'bytea', 'text']),
+    ('accept_invitation', array['uuid', 'bytea', 'text']),
+    ('lookup_invitation', array['bytea'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('create_workspace', array['uuid', 'text']),
+    ('open_workspace', array['uuid', 'uuid']),
+    ('create_invitation', array['uuid', 'uuid', 'text', 'text', 'uuid[]', 'bytea', 'text']),
+    ('resend_invitation', array['uuid', 'uuid', 'bytea', 'text']),
+    ('accept_invitation', array['uuid', 'bytea', 'text']),
+    ('lookup_invitation', array['bytea'])
+  ) as f(name, args);
+
+-- Slice 5 write function: service_role only (docs/data-model.md §5)
+select function_privs_are('public', 'mark_mentions_seen', array['uuid', 'uuid[]'], r.rolname, array[]::text[],
+  format('AC-23 · %s cannot execute mark_mentions_seen', r.rolname))
+  from (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', 'mark_mentions_seen', array['uuid', 'uuid[]'], 'service_role', array['EXECUTE'],
+  'service_role can execute mark_mentions_seen');
+
+-- mention_candidates is a read helper for signed-in users (security invoker, so RLS applies; AC-21)
+select function_privs_are('public', 'mention_candidates', array['uuid', 'text'], 'authenticated', array['EXECUTE'],
+  'AC-22 · authenticated can execute mention_candidates');
+select function_privs_are('public', 'mention_candidates', array['uuid', 'text'], 'anon', array[]::text[],
+  'AC-21 · anon cannot execute mention_candidates');
+select is((select prosecdef from pg_proc where oid = 'public.mention_candidates(uuid, text)'::regprocedure), false,
+  'AC-21 · mention_candidates runs as the caller (security invoker)');
+
+-- sidebar_state is a read helper for signed-in users (security invoker, so RLS applies)
+select function_privs_are('public', 'sidebar_state', array['uuid'], 'authenticated', array['EXECUTE'],
+  'authenticated can execute sidebar_state');
+select function_privs_are('public', 'sidebar_state', array['uuid'], 'anon', array[]::text[],
+  'anon cannot execute sidebar_state');
+select is((select prosecdef from pg_proc where oid = 'public.sidebar_state(uuid)'::regprocedure), false,
+  'sidebar_state runs as the caller (security invoker)');
+select is((select count(*)::int from pg_proc where proname = 'sidebar_state' and pronamespace = 'public'::regnamespace), 1,
+  'there is one sidebar_state');
+
+select is(
+  (select count(*)::int from information_schema.schemata where schema_name = 'private'),
+  1,
+  'helpers live in the private schema'
+);
+
+-- Slice 6 (AC-27): mark_read is service_role only
+select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'anon', array[]::text[],
+  'anon cannot execute mark_read');
+select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'authenticated', array[]::text[],
+  'authenticated cannot execute mark_read');
+select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'service_role', array['EXECUTE'],
+  'service_role can execute mark_read');
+
+-- Slice 7 (AC-32, AC-33): join_request is read-only for authenticated, nothing for anon; the write
+-- functions are service_role only
+select table_privs_are('public', 'join_request', 'authenticated', array['SELECT'],
+  'AC-32 · authenticated holds SELECT only on join_request');
+select table_privs_are('public', 'join_request', 'anon', array[]::text[],
+  'AC-32 · anon holds no privileges on join_request');
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-33 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('request_join', array['uuid', 'uuid', 'text']),
+    ('decide_join_request', array['uuid', 'uuid', 'boolean', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('request_join', array['uuid', 'uuid', 'text']),
+    ('decide_join_request', array['uuid', 'uuid', 'boolean', 'text'])
+  ) as f(name, args);
+
+select * from finish();
+rollback;

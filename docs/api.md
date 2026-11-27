@@ -54,6 +54,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 404 | `message_not_found` | Doesn't exist or not visible | Toast |
 | 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
+| 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
 | 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
 | 409 | `already_member` | Already in the workspace or channel | Inline |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
@@ -91,7 +92,7 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 | Method · Path | Who | Body → Response | Errors | AC |
 |---|---|---|---|---|
 | `POST /api/workspaces` | signed in | `{ name }` → 201 `Workspace` (caller is admin) | 400 | AC-04, AC-39 |
-| `POST /api/workspaces/:wsId/open` | workspace member | — → 204 (sets `last_workspace_id`) | 404 | AC-03 |
+| `POST /api/workspaces/:wsId/open` | workspace member | — → 204 (sets `last_workspace_id`) | 404 `workspace_not_found` | AC-03 |
 
 ### 3.3 Channels
 
@@ -104,7 +105,7 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 | `POST /api/channels/:id/leave` | channel member | — → 204 | 403 | AC-10 |
 | `POST /api/channels/:id/members` | channel member (private), admin | `{ userId }` → 201 | 403, 404, 409 `already_member` | AC-08 |
 | `DELETE /api/channels/:id/members/:userId` | admin | — → 204 | 403, 404 | J-07 X6 |
-| `POST /api/channels/:id/read` | channel member | `{ seq }` → 204 | 403 | AC-27 |
+| `POST /api/channels/:id/read` | channel member | `{ seq }` → 204 | 400, 403 `not_a_member` (audited as `channel.read_denied`), 404 | AC-27 |
 
 `ChannelView`:
 ```ts
@@ -116,6 +117,10 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
   // present only when membership = "none":
   canJoin?: boolean;                  // public (member/admin) or private (admin)
   joinRequest?: { status: "pending" | "declined"; retryAfter?: number } | null;
+  // joinRequest (private channels): the caller's own pending request, or a decline less than
+  // 7 days old with retryAfter = seconds until they may ask again (decided_at + 7 days; Q-S7-11)
+  // present only for a member (not a guest) of a private channel:
+  pendingRequests?: number;           // join requests pending and not past expires_at (AC-33, AC-34; Q-S7-4)
 }
 ```
 A guest or outsider opening a channel they can't see gets 404 `channel_not_found`, never a `ChannelView` (AC-37).
@@ -124,9 +129,20 @@ A guest or outsider opening a channel they can't see gets 404 `channel_not_found
 
 | Method · Path | Who | Body → Response | Errors | AC |
 |---|---|---|---|---|
-| `POST /api/channels/:id/join-requests` | member, admin | — → 201 `JoinRequest` | 403 `forbidden_role` (guest), 404, 409 `request_pending` / `request_cooldown` / `already_member` | AC-32, AC-33 |
-| `POST /api/join-requests/:id/approve` | channel member | — → 200 `JoinRequest` | 403, 404, 410 | AC-33, AC-14 (5) |
-| `POST /api/join-requests/:id/decline` | channel member | — → 200 `JoinRequest` | 403, 404, 410 | AC-33 |
+| `POST /api/channels/:id/join-requests` | member, admin | — → 201 `JoinRequest` | 403 `forbidden_role` (public channel), 404 `channel_not_found` (guests and outsiders, ADR-0004 A12; Q-S7-2), 409 `request_pending` / `request_cooldown` / `already_member`, 429 `rate_limited` | AC-32, AC-33 |
+| `POST /api/join-requests/:id/approve` | channel member (not a guest) | — → 200 `JoinRequest` | 403 `not_a_member` / `forbidden_role` (guest), 404 `join_request_not_found`, 410 `join_request_expired` | AC-33, AC-34, AC-14 (5) |
+| `POST /api/join-requests/:id/decline` | channel member (not a guest) | — → 200 `JoinRequest` | 403 `not_a_member` / `forbidden_role` (guest), 404 `join_request_not_found`, 410 `join_request_expired` | AC-33, AC-34 |
+
+`JoinRequest` (Q-S7-3):
+```ts
+{
+  id: string; channelId: string; requesterId: string;
+  status: "pending" | "approved" | "declined" | "expired" | "cancelled"; // pending past expiresAt reads "expired" (AC-34)
+  createdAt: string; expiresAt: string;
+  decidedAt: string | null; decidedBy: string | null;
+}
+```
+Approval adds the requester through `add_channel_member`, so `membership.changed` reaches them (AC-14 (5)). Every create, approve and decline is audited, allowed or denied; refusals carry the error code as the reason (ADR-0005; `docs/plans/slice-7.md` Q-S7-8).
 
 ### 3.5 Messages
 
@@ -185,7 +201,7 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Members | `channel_member` joined to `profile`, `workspace_member.role` | SCR-06 | AC-11, AC-24 |
 | Mention menu | `rpc('mention_candidates', { channel, prefix })` | Composer | AC-21, AC-22 |
 | Browse | `channel` where `workspace_id`, `visibility = 'public'` | SCR-13 | AC-06, AC-07 |
-| Join requests | `join_request` where `channel_id`, `status = 'pending'` | SCR-06 | AC-33 |
+| Join requests | `join_request` where `channel_id`, `status = 'pending'`, `expires_at > now`, oldest first | SCR-06 | AC-33, AC-34 |
 | Invitations | `invitation` where `workspace_id` (admins) | SCR-12 | AC-28, AC-30 |
 
 Server components use the same queries with the server client for the first render (ADR-0011).
@@ -199,7 +215,7 @@ Server components use the same queries with the server client for the first rend
 | Sign-in attempts | Supabase Auth defaults, tuned in dashboard | Supabase Auth | 429 |
 | Password reset emails | Supabase Auth defaults | Supabase Auth | 429 (UI still shows the same message) |
 | Messages | 10 per user per 10 s | `post_message` | 429 `rate_limited` |
-| Join requests | 10 per user per hour | `request_join` | 429 |
+| Join requests | 10 per user per hour (every request created, whatever its status; Q-S7-10) | `request_join` | 429 `rate_limited` with `retryAfter` |
 | Invitations | 100 per workspace per hour | `create_invitation` | 429 |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 
@@ -214,7 +230,7 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `message.created` | `channel:{id}` | `{ messageId, parentId, authorId, seq, changeSeq }` | Gap check; fetch message; append, or bump reply count; update sidebar unread | AC-16, AC-20, AC-26 |
 | `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
 | `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
-| `typing` | `channel:{id}` | `{ userId }` | Show indicator for 5 s | AC-25 |
+| `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
 | `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |
 | `read_state.updated` | `user:{id}` | `{ channelId, lastReadSeq }` | Clear the count in every tab | AC-27 |

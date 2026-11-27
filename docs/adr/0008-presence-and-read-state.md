@@ -1,6 +1,6 @@
 # ADR-0008 · Presence and read state
 
-**Status:** Accepted · **Date:** 2026-11-22 · **Answers:** A3, A5 · **ACs:** AC-23, AC-24, AC-26, AC-27
+**Status:** Accepted; the "none" rule superseded by ADR-0014, which also adds how a status chosen in SCR-10 behaves · **Date:** 2026-11-22 · **Answers:** A3, A5 · **ACs:** AC-23, AC-24, AC-26, AC-27
 
 ## Context
 Members show online or away, away after 10 minutes of inactivity (AC-24). Unread channels are bold with a count (AC-26). Opening a channel marks it read and shows a "New messages" line (AC-27). Mentions raise a badge until viewed (AC-23). Workspaces have up to 500 people.

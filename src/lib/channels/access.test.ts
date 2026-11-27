@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import type { ChannelView } from "@/lib/contracts/channels";
+import { accessOf } from "./access";
+
+// SCR-04 states chosen from ChannelView (docs/plans/slice-1.md task 4.1, ADR-0004 A12).
+const base = { id: "c0000000-0000-4000-8000-000000000002", name: "finance" } as const;
+
+describe("accessOf", () => {
+  it("AC-14 c1 · a non-member of a private channel gets the disabled-with-reason state", () => {
+    const view: ChannelView = {
+      ...base,
+      visibility: "private",
+      membership: "none",
+      canJoin: false,
+    };
+    expect(accessOf(view)).toEqual({
+      kind: "not-member",
+      reason: "You're not a member of #finance",
+    });
+  });
+
+  it('AC-14 c6 · an admin not in a private channel gets "Join channel", logged', () => {
+    const view: ChannelView = { ...base, visibility: "private", membership: "none", canJoin: true };
+    expect(accessOf(view)).toEqual({
+      kind: "can-join",
+      reason: "You're not a member of #finance",
+      detail: "Joining is logged.",
+    });
+  });
+
+  it("AC-14 c5 · a member gets the composer", () => {
+    const view: ChannelView = { ...base, visibility: "private", membership: "member" };
+    expect(accessOf(view)).toEqual({ kind: "member" });
+  });
+
+  it("a missing canJoin means the caller can't join", () => {
+    const view: ChannelView = { ...base, visibility: "private", membership: "none" };
+    expect(accessOf(view).kind).toBe("not-member");
+  });
+});

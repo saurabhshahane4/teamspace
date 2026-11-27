@@ -1,0 +1,41 @@
+/**
+ * Error codes of the API (docs/api.md §2). Adding a code means adding it to the table there too;
+ * errors.test.ts checks that the two match. Clients map `code` to UI and never parse `message`.
+ */
+export const ERRORS = {
+  validation_failed: { status: 400, message: "Some fields are missing or invalid." },
+  invalid_credentials: { status: 400, message: "Email or password is incorrect" },
+  unauthenticated: { status: 401, message: "Sign in to continue." },
+  forbidden_origin: { status: 403, message: "This request came from another site." },
+  not_a_member: { status: 403, message: "You're not a member of this channel." },
+  forbidden_role: { status: 403, message: "Your role can't do this." },
+  channel_not_found: { status: 404, message: "Channel not found." },
+  message_not_found: { status: 404, message: "Message not found." },
+  join_request_not_found: { status: 404, message: "Join request not found." },
+  invitation_not_found: { status: 404, message: "This invitation link isn't valid." },
+  workspace_not_found: { status: 404, message: "Workspace not found." },
+  channel_name_taken: { status: 409, message: "That channel name is already taken." },
+  already_member: { status: 409, message: "Already a member." },
+  request_pending: { status: 409, message: "A request is already pending." },
+  request_cooldown: { status: 409, message: "Your request wasn't approved. Try again later." },
+  limit_reached: { status: 409, message: "The limit has been reached." },
+  invitation_expired: { status: 410, message: "This invitation has expired." },
+  join_request_expired: { status: 410, message: "This join request has expired." },
+  message_too_long: { status: 413, message: "Messages can be up to 4,000 characters." },
+  invalid_parent: { status: 422, message: "You can't reply to that message." },
+  rate_limited: { status: 429, message: "Too many requests. Try again shortly." },
+  internal_error: { status: 500, message: "Something went wrong." },
+} as const satisfies Record<string, { status: number; message: string }>;
+
+export type ErrorCode = keyof typeof ERRORS;
+
+/** The body of every error response (docs/api.md §2). */
+export interface ErrorBody {
+  error: {
+    code: ErrorCode;
+    message: string;
+    requestId: string;
+    fields?: Record<string, string>;
+    retryAfter?: number;
+  };
+}

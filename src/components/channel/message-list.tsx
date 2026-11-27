@@ -1,0 +1,521 @@
+"use client";
+
+import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { Row } from "@/lib/messages/apply";
+import { usePresence } from "@/lib/presence/provider";
+import type { TopicStatus } from "@/lib/realtime/provider";
+import { MessageBody, useMentionView } from "./mentions";
+
+export type { Row } from "@/lib/messages/apply";
+
+interface MessageListProps {
+  channelName: string;
+  rows: Row[];
+  /** The `channel:{id}` subscription status, exposed as `data-realtime` for tests. */
+  live: TopicStatus;
+  viewerId: string;
+  /** False once the first message of the channel is loaded (AC-19). */
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onLoadOlder: () => void;
+  /** Saves an edit; resolves to an error message, or null when saved (AC-18). */
+  onEdit: (id: string, body: string) => Promise<string | null>;
+  onDelete: (id: string) => Promise<void>;
+  /** Resends a "Not sent" row with its clientMsgId (AC-31). */
+  onRetry: (row: Row) => void;
+  /** Opens a message's thread (SCR-05, AC-20). */
+  onOpenThread: (id: string) => void;
+  /**
+   * The first message after the visit's starting last_read_seq: the "New messages" line goes
+   * above it, and the list opens there (AC-27). null when the visit started with nothing unread.
+   */
+  firstUnreadId?: string | null;
+  /** More messages after the loaded ones (opened at the first unread; AC-27). */
+  hasNewer?: boolean;
+  loadingNewer?: boolean;
+  onLoadNewer?: () => void;
+  /** Whether the end of the list (the newest message) is in view (hld §4.6). */
+  onAtBottom?: (atBottom: boolean) => void;
+}
+
+/**
+ * The channel's messages, oldest first (SCR-04, AC-17). An observer at the top loads older pages
+ * and keeps the scroll position (AC-19); one at the end reports whether the newest message is in
+ * view and loads newer pages after opening at the first unread (AC-27). Own messages get Edit and
+ * Delete (AC-18).
+ */
+export function MessageList(props: MessageListProps) {
+  const { channelName, rows, live, viewerId, hasOlder, loadingOlder, onLoadOlder } = props;
+  const { firstUnreadId = null, hasNewer = false, loadingNewer = false } = props;
+  const scroller = useRef<HTMLElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const previous = useRef<{ first?: string; last?: string; height: number; hasNewer: boolean }>({
+    height: 0,
+    hasNewer: false,
+  });
+  /** Opens at the "New messages" line once, when the visit started with unreads (AC-27). */
+  const anchored = useRef(firstUnreadId === null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Row | null>(null);
+
+  // Older page prepended: keep the reader's place. New message at the end: follow it.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const first = rows[0]?.id;
+    const last = rows.at(-1)?.id;
+    const was = previous.current;
+    const line = el.querySelector<HTMLElement>("[data-new-messages]");
+    if (!anchored.current && line) {
+      anchored.current = true;
+      el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    } else if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
+      el.scrollTop += el.scrollHeight - was.height;
+    } else if (last !== was.last && !was.hasNewer) {
+      // A newer page appended below the reader (hasNewer) keeps their place.
+      el.scrollTop = el.scrollHeight;
+    }
+    previous.current = { first, last, height: el.scrollHeight, hasNewer };
+  }, [rows, hasNewer]);
+
+  const load = useRef(onLoadOlder);
+  useEffect(() => {
+    load.current = onLoadOlder;
+  });
+
+  useEffect(() => {
+    const el = scroller.current;
+    const sentinel = top.current;
+    if (!el || !sentinel || !hasOlder || loadingOlder) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) load.current();
+      },
+      { root: el },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasOlder, loadingOlder]);
+
+  const newer = useRef(props.onLoadNewer);
+  const atBottom = useRef(props.onAtBottom);
+  useEffect(() => {
+    newer.current = props.onLoadNewer;
+    atBottom.current = props.onAtBottom;
+  });
+
+  useEffect(() => {
+    const el = scroller.current;
+    const sentinel = bottom.current;
+    if (!el || !sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const inView = entries.some((entry) => entry.isIntersecting);
+        atBottom.current?.(inView);
+        if (inView && hasNewer && !loadingNewer) newer.current?.();
+      },
+      { root: el },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNewer, loadingNewer]);
+
+  return (
+    <section
+      ref={scroller}
+      aria-label={`Messages in #${channelName}`}
+      aria-busy={loadingOlder}
+      data-realtime={live}
+      className="flex-1 overflow-y-auto"
+    >
+      <div ref={top} aria-hidden className="h-px" />
+      {loadingOlder && (
+        <p role="status" className="flex justify-center p-200 text-ink-muted">
+          <Loader2 aria-hidden size={16} className="animate-spin" />
+          <span className="sr-only">Loading older messages</span>
+        </p>
+      )}
+      {rows.length === 0 ? (
+        <p className="p-400 text-ink-muted">No messages yet. Start the conversation.</p>
+      ) : (
+        <ol className="flex flex-col gap-300 p-400">
+          {rows.map((row) => (
+            <Fragment key={row.clientMsgId ?? row.id}>
+              {row.id === firstUnreadId && <NewMessagesDivider />}
+              <MessageRow
+                row={row}
+                firstUnread={row.id === firstUnreadId}
+                own={row.author.id === viewerId && row.status === undefined}
+                editing={editing === row.id}
+                onStartEdit={() => setEditing(row.id)}
+                onEndEdit={() => setEditing(null)}
+                onSave={(body) => props.onEdit(row.id, body)}
+                onAskDelete={() => setConfirming(row)}
+                onRetry={() => props.onRetry(row)}
+                onOpenThread={() => props.onOpenThread(row.id)}
+              />
+            </Fragment>
+          ))}
+        </ol>
+      )}
+      {loadingNewer && (
+        <p role="status" className="flex justify-center p-200 text-ink-muted">
+          <Loader2 aria-hidden size={16} className="animate-spin" />
+          <span className="sr-only">Loading newer messages</span>
+        </p>
+      )}
+      <div ref={bottom} aria-hidden className="h-px" />
+      <DeleteDialog
+        row={confirming}
+        onClose={() => setConfirming(null)}
+        onConfirm={async (row) => {
+          setConfirming(null);
+          await props.onDelete(row.id);
+        }}
+      />
+    </section>
+  );
+}
+
+/** handoff NewMessagesDivider: above the first unread, for the whole visit (AC-27). */
+function NewMessagesDivider() {
+  return (
+    <li data-new-messages className="flex items-center gap-200 small text-danger">
+      <span aria-hidden className="h-px flex-1 bg-danger" />
+      New messages
+      <span aria-hidden className="h-px flex-1 bg-danger" />
+    </li>
+  );
+}
+
+const AVATAR_BG = [
+  "bg-avatar-1",
+  "bg-avatar-2",
+  "bg-avatar-3",
+  "bg-avatar-4",
+  "bg-avatar-5",
+  "bg-avatar-6",
+] as const;
+
+/** `avatar-1`–`avatar-6` by the profile's avatarColor (handoff §2 Avatar). */
+export function Avatar({ name, color, userId }: { name: string; color: number; userId?: string }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join("");
+  const bg = AVATAR_BG[(((color - 1) % 6) + 6) % 6];
+  const face = (
+    <span
+      aria-hidden
+      data-avatar
+      className={`flex size-avatar shrink-0 items-center justify-center rounded-pill body-strong text-on-accent ${bg}`}
+    >
+      {initials}
+    </span>
+  );
+  if (!userId) return face;
+  return (
+    <span className="relative flex shrink-0 self-start">
+      {face}
+      <PresenceDot userId={userId} />
+    </span>
+  );
+}
+
+const PRESENCE_LABEL = { online: "online", away: "away", none: "status unknown" } as const;
+const PRESENCE_LOOK = {
+  online: "bg-accent",
+  // handoff §2 Avatar: away is a hollow ring, so presence doesn't rely on colour.
+  away: "bg-surface ring-2 ring-inset ring-ink-muted",
+  none: "bg-ink-muted opacity-50",
+} as const;
+
+/**
+ * AC-24: online or away from workspace presence; greyed while this tab's connection is down
+ * (J-12 X3). Nothing outside a PresenceProvider.
+ */
+export function PresenceDot({ userId }: { userId: string }) {
+  const presence = usePresence();
+  if (!presence) return null;
+  const look = presence.statusOf(userId);
+  return (
+    <span
+      role="img"
+      aria-label={PRESENCE_LABEL[look]}
+      data-presence={look}
+      className={`absolute -right-050 -bottom-050 size-300 rounded-pill border-2 border-surface ${PRESENCE_LOOK[look]}`}
+    />
+  );
+}
+
+const ACTION =
+  "flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+
+interface MessageRowProps {
+  row: Row;
+  /** The first message after the visit's last_read_seq (AC-27), marked for tests and styling. */
+  firstUnread?: boolean;
+  own: boolean;
+  editing: boolean;
+  onStartEdit: () => void;
+  onEndEdit: () => void;
+  onSave: (body: string) => Promise<string | null>;
+  onAskDelete: () => void;
+  onRetry: () => void;
+  /** "Reply in thread" and the reply summary (SCR-04, AC-20); absent inside a thread. */
+  onOpenThread?: () => void;
+}
+
+/** One message (handoff §2 MessageRow): used by the channel list and the thread panel. */
+export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
+  // AC-36: a deleted message is only listed while it has replies, as a placeholder.
+  if (row.deleted)
+    return (
+      <li
+        data-message-id={row.id}
+        data-first-unread={actions.firstUnread || undefined}
+        className="flex gap-200"
+      >
+        <span aria-hidden className="size-avatar shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="body italic text-ink-muted">This message was deleted.</p>
+          <ReplySummary row={row} onOpen={actions.onOpenThread} />
+        </div>
+      </li>
+    );
+  return <LiveRow row={row} own={own} editing={editing} {...actions} />;
+}
+
+function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps) {
+  const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
+  // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
+  // row reports itself seen once it is on screen (AC-23).
+  const view = useMentionView();
+  const mentionsYou =
+    row.status === undefined &&
+    view !== null &&
+    row.mentions.includes(view.viewerId) &&
+    view.isHighlighted(row.id);
+  const element = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!mentionsYou || !view || !element.current) return;
+    return view.observe(element.current, row.id);
+  }, [mentionsYou, view, row.id]);
+  return (
+    <li
+      ref={element}
+      data-message-id={row.id}
+      data-first-unread={firstUnread || undefined}
+      data-mentions-you={mentionsYou || undefined}
+      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
+    >
+      <Avatar name={row.author.displayName} color={row.author.avatarColor} userId={row.author.id} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-200">
+          <span className="body-strong">{row.author.displayName}</span>
+          <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
+            {new Date(row.createdAt).toLocaleTimeString(undefined, {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </time>
+          {row.status === "failed" && (
+            <>
+              <span className="small text-danger">Not sent</span>
+              <button
+                type="button"
+                onClick={actions.onRetry}
+                className="small text-link underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              >
+                Retry
+              </button>
+            </>
+          )}
+        </div>
+        {editing ? (
+          <InlineEditor initial={row.body} onSave={actions.onSave} onDone={actions.onEndEdit} />
+        ) : (
+          // Plain text only: message bodies are never rendered as HTML (security rule 7).
+          <p className="body whitespace-pre-wrap break-words">
+            {mentionsYou && <span className="sr-only">Mentions you. </span>}
+            <MessageBody body={row.body} />
+            {row.editedAt && <span className="small text-ink-muted"> (edited)</span>}
+          </p>
+        )}
+        <ReplySummary row={row} onOpen={actions.onOpenThread} />
+      </div>
+      {(canReply || own) && !editing && (
+        <div className="flex items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:opacity-100">
+          {canReply && (
+            <button
+              type="button"
+              aria-label="Reply in thread"
+              onClick={actions.onOpenThread}
+              className={ACTION}
+            >
+              <MessageSquare aria-hidden size={16} />
+            </button>
+          )}
+          {own && (
+            <>
+              <button
+                type="button"
+                aria-label="Edit message"
+                onClick={actions.onStartEdit}
+                className={ACTION}
+              >
+                <Pencil aria-hidden size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label="Delete message"
+                onClick={actions.onAskDelete}
+                className={ACTION}
+              >
+                <Trash2 aria-hidden size={16} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** "n replies" under a parent (SCR-04, AC-20); opens the thread. */
+function ReplySummary({ row, onOpen }: { row: Row; onOpen?: () => void }) {
+  if (!onOpen || row.replyCount === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="small mt-100 rounded-sm text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+    >
+      {row.replyCount} {row.replyCount === 1 ? "reply" : "replies"}
+    </button>
+  );
+}
+
+/** SCR-04 "Editing": Enter saves, Shift+Enter adds a line, Esc cancels (AC-18). */
+function InlineEditor({
+  initial,
+  onSave,
+  onDone,
+}: {
+  initial: string;
+  onSave: (body: string) => Promise<string | null>;
+  onDone: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+
+  async function save() {
+    const body = value.trim();
+    if (!body || saving) return;
+    if (body === initial) return onDone();
+    setSaving(true);
+    const failure = await onSave(body);
+    setSaving(false);
+    if (failure) setError(failure);
+    else onDone();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onDone();
+    } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void save();
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-100">
+      <textarea
+        ref={field}
+        aria-label="Edit message"
+        aria-invalid={error ? true : undefined}
+        aria-describedby="edit-hint"
+        value={value}
+        rows={2}
+        disabled={saving}
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={onKeyDown}
+        className="body min-h-input w-full resize-none rounded-md border border-ink-muted bg-surface p-200 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+      />
+      {error ? (
+        <p id="edit-hint" role="alert" className="small text-danger">
+          {error}
+        </p>
+      ) : (
+        <p id="edit-hint" className="small text-ink-muted">
+          Enter to save · Esc to cancel
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** SCR-04 "Delete confirm": a modal dialog; focus stays inside and Esc cancels (AC-18). */
+export function DeleteDialog({
+  row,
+  onClose,
+  onConfirm,
+}: {
+  row: Row | null;
+  onClose: () => void;
+  onConfirm: (row: Row) => Promise<void>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (row && !el.open) el.showModal();
+    if (!row && el.open) el.close();
+  }, [row]);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="delete-title"
+      onClose={onClose}
+      className="m-auto w-full max-w-md rounded-lg bg-surface p-500 text-ink shadow-modal backdrop:bg-ink/40"
+    >
+      <h2 id="delete-title" className="title">
+        Delete message?
+      </h2>
+      <p className="body mt-200 text-ink-muted">This can&apos;t be undone.</p>
+      <div className="mt-400 flex justify-end gap-200">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-control rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => row && void onConfirm(row)}
+          className="h-control rounded-md bg-danger px-300 body-strong text-on-danger focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        >
+          Delete
+        </button>
+      </div>
+    </dialog>
+  );
+}

@@ -1,0 +1,19 @@
+# Files in .gitignore are ignored too.
+
+# Lockfile
+pnpm-lock.yaml
+
+# Generated: regenerate instead of formatting (pnpm tokens, pnpm db:types)
+src/styles/tokens.css
+src/styles/theme.css
+src/lib/supabase/database.types.ts
+
+# Copied from the design system artifact; keep it byte-for-byte
+design/tokens.json
+
+# Hand-written spec and docs: a formatting change there is a spec edit, never a side effect
+**/*.md
+
+# Repo automation that is reviewed as written
+.github/
+.claude/

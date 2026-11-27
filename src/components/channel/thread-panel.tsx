@@ -1,0 +1,334 @@
+"use client";
+
+import { ArrowLeft, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
+import type { Message } from "@/lib/contracts/messages";
+import { applyChange, type Row } from "@/lib/messages/apply";
+import { messageById, threadReplies } from "@/lib/messages/read";
+import { useSupabase } from "@/lib/realtime/provider";
+import { Composer } from "./composer";
+import { DeleteDialog, MessageRow } from "./message-list";
+
+interface ThreadPanelProps {
+  workspaceId: string;
+  channelId: string;
+  channelName: string;
+  parentId: string;
+  viewer: Message["author"];
+  /** The SCR-04 disabled-with-reason composer when the viewer can't post (AC-14 (1), AC-21). */
+  disabledComposer: ReactNode | null;
+  /** Bumped by the channel screen on every event touching this thread, and on a rejoin. */
+  version: number;
+  /** While the connection is down, sends wait and are posted after the catch-up (hld §4.5). */
+  reconnecting: boolean;
+  onClose: () => void;
+  /** AC-25: the composer's text on each change, for the channel's throttled `typing` event. */
+  onTyping?: (text: string) => void;
+}
+
+type Load = "loading" | "error" | "ready";
+
+/**
+ * SCR-05 · Thread panel (handoff §2 ThreadPanel): the parent, then its replies oldest first, and a
+ * compact composer that posts with `parentId` (AC-20). Everything is read under RLS, so it only
+ * shows what the viewer may read (AC-21). Docked 380 px from `desktop`, an overlay on tablet, full
+ * screen below.
+ */
+export function ThreadPanel(props: ThreadPanelProps) {
+  const { workspaceId, channelId, channelName, parentId, viewer, version, reconnecting } = props;
+  const supabase = useSupabase();
+  const [load, setLoad] = useState<Load>("loading");
+  const [parent, setParent] = useState<Message | null>(null);
+  const [replies, setReplies] = useState<Row[]>([]);
+  const [draft, setDraft] = useState("");
+  const [composerError, setComposerError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Row | null>(null);
+  const queued = useRef<Row[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  /** Reads the parent and its replies; keeps optimistic rows that haven't been stored yet. */
+  const read = useCallback(
+    async (showLoading: boolean) => {
+      if (showLoading) setLoad("loading");
+      try {
+        const [message, list] = await Promise.all([
+          messageById(supabase, workspaceId, parentId, viewer.id),
+          threadReplies(supabase, workspaceId, parentId, viewer.id),
+        ]);
+        // Only a top-level message of this channel has a thread here.
+        if (!message || message.channelId !== channelId || message.parentId !== null) {
+          setLoad("error");
+          return;
+        }
+        setParent(message);
+        setReplies((current) => {
+          let next: Row[] = list;
+          for (const row of current)
+            if (row.status !== undefined && !list.some((m) => m.clientMsgId === row.clientMsgId))
+              next = [...next, row];
+          return next;
+        });
+        setLoad("ready");
+      } catch {
+        if (showLoading) setLoad("error");
+      }
+    },
+    [supabase, workspaceId, channelId, parentId, viewer.id],
+  );
+
+  // The panel is keyed by the thread id, so each thread starts in "loading". Live: the channel
+  // screen bumps `version` for this thread's events (AC-20) and the replies are read again.
+  useEffect(() => {
+    // The state updates happen once the request settles.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void read(false);
+  }, [version, read]);
+
+  useEffect(() => heading.current?.focus(), []);
+
+  // E-06: opened at a mention in this thread, the mentioned reply is brought into view.
+  const panel = useRef<HTMLElement>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (load !== "ready" || scrolled.current) return;
+    scrolled.current = true;
+    panel.current?.querySelector('[data-mentions-you="true"]')?.scrollIntoView({ block: "center" });
+  }, [load]);
+
+  function send(body: string) {
+    const clientMsgId = crypto.randomUUID();
+    const optimistic: Row = {
+      id: `pending:${clientMsgId}`,
+      channelId,
+      parentId,
+      author: viewer,
+      body,
+      seq: Number.MAX_SAFE_INTEGER,
+      changeSeq: 0,
+      createdAt: new Date().toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyCount: 0,
+      lastReplyAt: null,
+      mentions: [],
+      clientMsgId,
+      status: "sending",
+    };
+    setDraft("");
+    setComposerError(null);
+    setReplies((current) => [...current, optimistic]);
+    if (reconnecting) queued.current.push(optimistic);
+    else void deliver(optimistic);
+  }
+
+  /** AC-31: Retry resends the same body and clientMsgId. */
+  function retry(row: Row) {
+    setReplies((current) =>
+      current.map((r) => (r.id === row.id ? { ...r, status: "sending" as const } : r)),
+    );
+    void deliver(row);
+  }
+
+  /** POSTs a reply; on failure it stays as "Not sent" with Retry (AC-31, hld §4.1). */
+  async function deliver(row: Row) {
+    const { body, clientMsgId } = row;
+    try {
+      const response = await fetch(`/api/channels/${channelId}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ body, clientMsgId, parentId }),
+      });
+      if (response.ok) {
+        const message = (await response.json()) as Message;
+        setReplies((current) => applyChange(current, message));
+        return;
+      }
+      const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
+      const code = error?.error.code;
+      if (
+        code === "not_a_member" ||
+        code === "channel_not_found" ||
+        code === "message_too_long" ||
+        code === "invalid_parent"
+      ) {
+        // Keep the unsent text (ADR-0004; AC-41), with the reason under the composer.
+        setReplies((current) => current.filter((r) => r.id !== row.id));
+        setDraft((current) => current || body);
+        setComposerError(ERRORS[code].message);
+        if (code === "invalid_parent") void read(false);
+        return;
+      }
+    } catch {
+      // Network failure or a lost response: "Not sent" with Retry.
+    }
+    setReplies((current) =>
+      current.map((r) => (r.id === row.id ? { ...r, status: "failed" as const } : r)),
+    );
+  }
+
+  /** Sends queued while offline are posted once the connection is back (hld §4.5). */
+  const latestDeliver = useRef(deliver);
+  useEffect(() => {
+    latestDeliver.current = deliver;
+  });
+  useEffect(() => {
+    if (reconnecting) return;
+    for (const row of queued.current.splice(0)) void latestDeliver.current(row);
+  }, [reconnecting]);
+
+  /** AC-18 on a reply: PATCH /api/messages/:id. */
+  async function edit(id: string, body: string): Promise<string | null> {
+    try {
+      const response = await fetch(`/api/messages/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ body }),
+      });
+      if (response.ok) {
+        const message = (await response.json()) as Message;
+        setReplies((current) => applyChange(current, message));
+        return null;
+      }
+      const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
+      if (error?.error.code === "message_too_long")
+        return "Messages can be up to 4,000 characters.";
+      if (error?.error.code === "message_not_found") return "This message was deleted.";
+    } catch {
+      // Reported below; the editor keeps the text.
+    }
+    return "Couldn't save your edit. Try again.";
+  }
+
+  /** AC-18 on a reply: DELETE /api/messages/:id; the parent's count drops (AC-36). */
+  async function remove(id: string) {
+    try {
+      const response = await fetch(`/api/messages/${id}`, { method: "DELETE" });
+      if (response.ok || response.status === 404)
+        setReplies((current) => current.filter((row) => row.id !== id));
+    } catch {
+      // The reply stays; the user can try again.
+    }
+  }
+
+  return (
+    <aside
+      ref={panel}
+      aria-label="Thread"
+      className="fixed inset-0 z-20 flex flex-col bg-surface tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-ink-muted tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
+    >
+      <header className="flex h-header items-center gap-200 border-b border-ink-muted px-400">
+        <button
+          type="button"
+          aria-label="Close thread"
+          onClick={props.onClose}
+          className="flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus tablet:order-last tablet:ml-auto"
+        >
+          <ArrowLeft aria-hidden size={16} className="tablet:hidden" />
+          <X aria-hidden size={16} className="max-tablet:hidden" />
+        </button>
+        <h2 ref={heading} tabIndex={-1} className="title truncate focus:outline-none">
+          Thread · #{channelName}
+        </h2>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-400">
+        {load === "loading" && (
+          <div role="status" aria-busy className="flex flex-col gap-300">
+            <span className="sr-only">Loading replies</span>
+            {[0, 1, 2].map((n) => (
+              <div key={n} aria-hidden className="flex gap-200">
+                <span className="size-avatar shrink-0 animate-pulse rounded-pill bg-ink-muted/20" />
+                <span className="h-input flex-1 animate-pulse rounded-md bg-ink-muted/20" />
+              </div>
+            ))}
+          </div>
+        )}
+        {load === "error" && (
+          <div role="alert" className="flex flex-col items-start gap-200">
+            <p className="body">Couldn&apos;t load replies</p>
+            <button
+              type="button"
+              onClick={() => void read(true)}
+              className="h-control rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {load === "ready" && parent && (
+          <>
+            {parent.deleted ? (
+              // AC-36: the replies stay; the parent's text is gone.
+              <p className="body italic text-ink-muted">The original message was deleted</p>
+            ) : (
+              <ol>
+                <MessageRow
+                  row={parent}
+                  own={false}
+                  editing={false}
+                  onStartEdit={() => {}}
+                  onEndEdit={() => {}}
+                  onSave={async () => null}
+                  onAskDelete={() => {}}
+                  onRetry={() => {}}
+                />
+              </ol>
+            )}
+            <p className="small my-300 border-b border-ink-muted pb-100 text-ink-muted">
+              {replies.length === 0
+                ? "No replies yet"
+                : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
+            </p>
+            {replies.length > 0 && (
+              <ol aria-label="Replies" className="flex flex-col gap-300">
+                {replies.map((row) => (
+                  <MessageRow
+                    key={row.clientMsgId ?? row.id}
+                    row={row}
+                    own={row.author.id === viewer.id && row.status === undefined}
+                    editing={editing === row.id}
+                    onStartEdit={() => setEditing(row.id)}
+                    onEndEdit={() => setEditing(null)}
+                    onSave={(body) => edit(row.id, body)}
+                    onAskDelete={() => setConfirming(row)}
+                    onRetry={() => retry(row)}
+                  />
+                ))}
+              </ol>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="border-t border-ink-muted p-300">
+        {props.disabledComposer ?? (
+          <Composer
+            channelId={channelId}
+            id="thread-composer"
+            label="Reply"
+            placeholder="Reply…"
+            channelName={channelName}
+            value={draft}
+            onChange={(value) => {
+              setDraft(value);
+              setComposerError(null);
+              props.onTyping?.(value);
+            }}
+            onSend={send}
+            error={composerError}
+          />
+        )}
+      </div>
+      <DeleteDialog
+        row={confirming}
+        onClose={() => setConfirming(null)}
+        onConfirm={async (row) => {
+          setConfirming(null);
+          await remove(row.id);
+        }}
+      />
+    </aside>
+  );
+}

@@ -1,6 +1,6 @@
 # ADR-0003 · Real-time transport and catch-up (Supabase Realtime)
 
-**Status:** Accepted · **Date:** 2026-11-22 · **Answers:** A1, A2, A4 · **ACs:** AC-14 (5), AC-16, AC-25, AC-27, NFR-Reconnect
+**Status:** Accepted; `typing` on `channel:{id}` superseded by ADR-0015 (typing has its own `typing:{id}` topic and `channel:{id}` is listen-only for clients) · **Date:** 2026-11-22 · **Answers:** A1, A2, A4 · **ACs:** AC-14 (5), AC-16, AC-25, AC-27, NFR-Reconnect
 
 ## Context
 - Messages must reach every channel member within 1 s p95 (AC-16).
