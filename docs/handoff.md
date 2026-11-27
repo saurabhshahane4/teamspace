@@ -96,9 +96,9 @@ Names match `index.d.ts`. The listed states are the ones the screens rely on, so
 | SCR-01 Sign-in | MVP | Sign-in | AC-01, AC-02, AC-03 |
 | SCR-02 Workspace home + sidebar | MVP | Channel (sidebar), Create workspace (empty) | AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27 |
 | SCR-03 Create workspace | MVP | Create workspace | AC-04 |
-| SCR-04 Channel view | MVP | Channel, Private channel, New channel | AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27 |
+| SCR-04 Channel view | MVP | Channel, Private channel, New channel | AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-32, AC-33 |
 | SCR-05 Thread panel | MVP | Channel (thread) | AC-14 (1), AC-20, AC-21, AC-22, AC-23 |
-| SCR-06 Channel members + settings | MVP | Channel (members) | AC-08, AC-10, AC-11, AC-24 |
+| SCR-06 Channel members + settings | MVP | Channel (members); Requests specified in `screens.md` (Slice 7) | AC-08, AC-10, AC-11, AC-24, AC-33, AC-34 |
 | SCR-07 Create channel | MVP | Create channel | AC-05, AC-11 |
 | SCR-08 Search | Stretch | not designed | (must respect AC-07, AC-21) |
 | SCR-09 Direct messages | Stretch | not designed | — |
@@ -132,9 +132,9 @@ Names match `index.d.ts`. The listed states are the ones the screens rely on, so
 | SCR-01 Sign-in | ✓ | S (submitting) | — | ✓ wrong credentials · S network | — | — |
 | SCR-02 Sidebar + frame | ✓ | S (skeleton list) | ✓ no channels | — | ✓ guest variant | ✓ unread · ✓ offline banner |
 | SCR-03 Create workspace | ✓ | ✓ creating | — | ✓ network | — | ✓ success → empty workspace |
-| SCR-04 Channel view | ✓ | ✓ · S loading older | ✓ new channel | ✓ load failed · ✓ not found | ✓ non-member · ✓ request pending · ✓ admin not joined · ✓ membership granted | ✓ unread divider · ✓ mention of you · ✓ editing · ✓ delete confirm · ✓ send failed · ✓ typing · ✓ public preview (from Browse) |
+| SCR-04 Channel view | ✓ | ✓ · S loading older | ✓ new channel | ✓ load failed · ✓ not found | ✓ non-member · ✓ request pending · S request declined (Slice 7) · ✓ admin not joined · ✓ membership granted | ✓ unread divider · ✓ mention of you · ✓ editing · ✓ delete confirm · ✓ send failed · ✓ typing · ✓ public preview (from Browse) |
 | SCR-05 Thread panel | ✓ | ✓ | ✓ no replies | ✓ | S can't post | ✓ parent deleted |
-| SCR-06 Members + settings | ✓ | S | — | S | ✓ admin can add people · S guest read-only | ✓ leave confirm · join requests specified in `screens.md` v1.1 (AC-33, AC-34), still to design |
+| SCR-06 Members + settings | ✓ | S | — | S | ✓ admin can add people · S guest read-only | ✓ leave confirm · S join requests: specified in `screens.md` SCR-06 "Requests section in detail" from existing components (Slice 7, decided on the owner's behalf on 2026-11-28) |
 | SCR-07 Create channel | ✓ | S submitting | — | ✓ name taken · ✓ invalid name · S network | — | ✓ public / private |
 | SCR-10 Profile + presence | ✓ status | S saving | — | S | — | **not designed:** name and avatar editing |
 | SCR-12 Invite people | ✓ | ✓ sending | — | ✓ invalid email · ✓ already a member · ✓ guest without channel | (admin only) | ✓ sent list · ✓ expired + resend |
