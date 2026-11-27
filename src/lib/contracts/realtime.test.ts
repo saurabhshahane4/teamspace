@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MembershipChanged,
+  parseJoinRequestCreated,
+  parseJoinRequestDecided,
   parseMentionCreated,
   parsePresenceState,
   parseReadStateUpdated,
@@ -81,5 +83,56 @@ describe("Slice 6 event contracts", () => {
     });
     expect(parsePresenceState({ userId, status: "busy" })).toBeNull();
     expect(parsePresenceState({ status: "online" })).toBeNull();
+  });
+});
+
+// Slice 7 · join requests (docs/api.md §6; data-model §7.2). Ids only.
+describe("join request events", () => {
+  const requestId = "d0000000-0000-4000-8000-000000000001";
+
+  it("AC-33 · join_request.created parses with Realtime's id and passes on requestId only", () => {
+    const payload = { v: 1, id: realtimeId, type: "join_request.created", requestId, name: "x" };
+    expect(parseJoinRequestCreated(payload)).toEqual({
+      v: 1,
+      type: "join_request.created",
+      requestId,
+    });
+  });
+
+  it("AC-33 · join_request.decided parses with Realtime's id and passes on ids and status only", () => {
+    for (const status of ["approved", "declined", "expired", "cancelled"] as const) {
+      const payload = {
+        v: 1,
+        id: realtimeId,
+        type: "join_request.decided",
+        requestId,
+        channelId: ids.channelId,
+        status,
+        body: "secret",
+      };
+      expect(parseJoinRequestDecided(payload)).toEqual({
+        v: 1,
+        type: "join_request.decided",
+        requestId,
+        channelId: ids.channelId,
+        status,
+      });
+    }
+  });
+
+  it("AC-33 · join request payloads off the contract are dropped", () => {
+    expect(parseJoinRequestCreated(null)).toBeNull();
+    expect(
+      parseJoinRequestCreated({ v: 1, type: "join_request.created", requestId: "1" }),
+    ).toBeNull();
+    expect(
+      parseJoinRequestDecided({
+        v: 1,
+        type: "join_request.decided",
+        requestId,
+        channelId: ids.channelId,
+        status: "pending",
+      }),
+    ).toBeNull();
   });
 });

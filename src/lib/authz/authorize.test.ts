@@ -6,6 +6,7 @@ import {
   decideCreateChannel,
   decideMessage,
   decideInvitation,
+  decideJoinRequest,
   decideMention,
   decideWorkspace,
 } from "./authorize";
@@ -311,5 +312,117 @@ describe("decide · channel.mark_read", () => {
     expect(
       decide("channel.mark_read", { channel: null, isChannelMember: false, role: "admin" }),
     ).toMatchObject({ allowed: false, code: "channel_not_found" });
+  });
+});
+
+// Slice 7 · join requests (PRD §2.2 "Open a private channel by link" and "Approve or decline a join
+// request"; ADR-0010; docs/plans/slice-7.md Q-S7-2, Q-S7-12, Q-S7-14). Mirrors request_join and
+// decide_join_request.
+describe("decide · channel.request_join", () => {
+  const priv = { workspaceId: "ws", visibility: "private" as const };
+  const pub = { workspaceId: "ws", visibility: "public" as const };
+
+  it("AC-32 · allows a workspace member or admin who isn't in a private channel", () => {
+    for (const role of ["member", "admin"] as const)
+      expect(
+        decide("channel.request_join", { channel: priv, isChannelMember: false, role }),
+      ).toEqual({ allowed: true, workspaceId: "ws" });
+  });
+
+  it("AC-32 · denies a channel member with already_member", () => {
+    for (const role of ["member", "admin", "guest"] as const)
+      expect(
+        decide("channel.request_join", { channel: priv, isChannelMember: true, role }),
+      ).toEqual({ allowed: false, code: "already_member", workspaceId: "ws" });
+  });
+
+  it("AC-32 · hides the channel from a guest or an outsider (channel_not_found, Q-S7-2)", () => {
+    for (const role of ["guest", null] as const)
+      expect(
+        decide("channel.request_join", { channel: priv, isChannelMember: false, role }),
+      ).toMatchObject({ allowed: false, code: "channel_not_found" });
+  });
+
+  it("AC-32 · denies a public channel with forbidden_role: join it instead (Q-S7-12)", () => {
+    expect(
+      decide("channel.request_join", { channel: pub, isChannelMember: false, role: "member" }),
+    ).toEqual({ allowed: false, code: "forbidden_role", workspaceId: "ws" });
+  });
+});
+
+describe("decideJoinRequest · join_request.approve and join_request.decline", () => {
+  const request = { workspaceId: "ws", status: "pending" as const, expired: false };
+  const actions = ["join_request.approve", "join_request.decline"] as const;
+
+  it("AC-33 · allows any channel member who isn't a guest", () => {
+    for (const action of actions)
+      for (const role of ["member", "admin"] as const)
+        expect(decideJoinRequest(action, { request, isChannelMember: true, role })).toEqual({
+          allowed: true,
+          workspaceId: "ws",
+        });
+  });
+
+  it("AC-33 · denies a workspace member outside the channel with not_a_member, audited", () => {
+    for (const action of actions)
+      for (const role of ["member", "admin"] as const)
+        expect(decideJoinRequest(action, { request, isChannelMember: false, role })).toEqual({
+          allowed: false,
+          code: "not_a_member",
+          workspaceId: "ws",
+        });
+  });
+
+  it("AC-33 · denies a guest in the channel with forbidden_role (PRD §2.2, Q-S7-14)", () => {
+    for (const action of actions)
+      expect(decideJoinRequest(action, { request, isChannelMember: true, role: "guest" })).toEqual({
+        allowed: false,
+        code: "forbidden_role",
+        workspaceId: "ws",
+      });
+  });
+
+  it("AC-33 · a guest outside the channel can't learn the request exists", () => {
+    expect(
+      decideJoinRequest("join_request.approve", { request, isChannelMember: false, role: "guest" }),
+    ).toEqual({ allowed: false, code: "join_request_not_found", workspaceId: "ws" });
+  });
+
+  it("AC-33 · an outsider or a missing request gets join_request_not_found, not audited", () => {
+    expect(
+      decideJoinRequest("join_request.approve", { request, isChannelMember: false, role: null }),
+    ).toEqual({ allowed: false, code: "join_request_not_found", workspaceId: null });
+    expect(
+      decideJoinRequest("join_request.decline", {
+        request: null,
+        isChannelMember: false,
+        role: null,
+      }),
+    ).toEqual({ allowed: false, code: "join_request_not_found", workspaceId: null });
+  });
+
+  it("AC-33 · an already decided request gets join_request_not_found", () => {
+    for (const status of ["approved", "declined", "cancelled"] as const)
+      expect(
+        decideJoinRequest("join_request.approve", {
+          request: { ...request, status },
+          isChannelMember: true,
+          role: "member",
+        }),
+      ).toEqual({ allowed: false, code: "join_request_not_found", workspaceId: "ws" });
+  });
+
+  it("AC-34 · a request past expires_at, or stored as expired, gets join_request_expired", () => {
+    for (const r of [
+      { ...request, expired: true },
+      { ...request, status: "expired" as const },
+    ])
+      expect(
+        decideJoinRequest("join_request.decline", {
+          request: r,
+          isChannelMember: true,
+          role: "member",
+        }),
+      ).toEqual({ allowed: false, code: "join_request_expired", workspaceId: "ws" });
   });
 });
