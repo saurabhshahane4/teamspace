@@ -369,6 +369,13 @@ export function ChannelScreen(props: ChannelScreenProps) {
     },
     // AC-27: read in another tab or device, or here: the count clears everywhere.
     (event) => unreads?.onEvent(event),
+    // AC-33: this channel's request was decided (or expired, or cancelled): re-read the view.
+    // An approval also arrives as membership.changed, which loads the messages (AC-14 (5)).
+    async (event) => {
+      if (event.channelId !== channelId) return;
+      const next = await refreshView();
+      if (event.status === "approved" && next?.membership === "member") await loadMessages();
+    },
   );
 
   // hld §4.6: being read = a member, in a visible tab, with the channel's newest message in view.
@@ -465,6 +472,34 @@ export function ChannelScreen(props: ChannelScreenProps) {
       }
     } catch {
       setJoinError("Couldn't join the channel. Try again.");
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  /**
+   * AC-32: "Request to join" → POST; the view is re-read, so the button becomes "Request pending"
+   * (or shows the decline if one is still within its 7 days).
+   */
+  async function requestJoin() {
+    setJoining(true);
+    setJoinError(null);
+    try {
+      const response = await fetch(`/api/channels/${channelId}/join-requests`, { method: "POST" });
+      if (response.ok || response.status === 409 || response.status === 403) {
+        await refreshView();
+        return;
+      }
+      const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
+      if (response.status === 404) await refreshView();
+      else
+        setJoinError(
+          error?.error.code === "rate_limited"
+            ? ERRORS.rate_limited.message
+            : "Couldn't send your request. Try again.",
+        );
+    } catch {
+      setJoinError("Couldn't send your request. Try again.");
     } finally {
       setJoining(false);
     }
@@ -645,6 +680,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                     joining={joining}
                     error={joinError}
                     onJoin={join}
+                    onRequest={requestJoin}
                   />
                 )}
               </div>
@@ -669,6 +705,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                       joining={joining}
                       error={joinError}
                       onJoin={join}
+                      onRequest={requestJoin}
                     />
                   )
                 }
