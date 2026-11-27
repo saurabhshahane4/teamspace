@@ -118,3 +118,43 @@ export function parsePresenceState(payload: unknown): PresenceState | null {
   const parsed = PresenceState.safeParse({ userId, status });
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * Sent to channel:{id} when someone asks to join that channel (AC-33, data-model §7.2). Only
+ * channel members may listen. The request itself is read under RLS.
+ */
+export const JoinRequestCreated = z.strictObject({
+  type: z.literal("join_request.created"),
+  requestId: z.uuid(),
+  v: z.literal(1),
+});
+export type JoinRequestCreated = z.infer<typeof JoinRequestCreated>;
+
+/** A `join_request.created` broadcast, or null. Contract keys only, as `parseMentionCreated`. */
+export function parseJoinRequestCreated(payload: unknown): JoinRequestCreated | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { type, requestId, v } = payload as Record<string, unknown>;
+  const parsed = JoinRequestCreated.safeParse({ type, requestId, v });
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Sent to user:{requester} when their request's status changes (AC-33): approved, declined, or
+ * expired / cancelled (docs/plans/slice-7.md Q-S7-13). Ids and the status only.
+ */
+export const JoinRequestDecided = z.strictObject({
+  type: z.literal("join_request.decided"),
+  requestId: z.uuid(),
+  channelId: z.uuid(),
+  status: z.enum(["approved", "declined", "expired", "cancelled"]),
+  v: z.literal(1),
+});
+export type JoinRequestDecided = z.infer<typeof JoinRequestDecided>;
+
+/** A `join_request.decided` broadcast, or null. Contract keys only. */
+export function parseJoinRequestDecided(payload: unknown): JoinRequestDecided | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { type, requestId, channelId, status, v } = payload as Record<string, unknown>;
+  const parsed = JoinRequestDecided.safeParse({ type, requestId, channelId, status, v });
+  return parsed.success ? parsed.data : null;
+}
