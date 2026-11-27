@@ -135,6 +135,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"join_request": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"decided_at": string | null,"decided_by": string | null,"expires_at": string,"id": string,"requester_id": string,"status": Database["public"]['Enums']["join_request_status"],"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"expires_at"?: string,"id"?: string,"requester_id": string,"status"?: Database["public"]['Enums']["join_request_status"],"workspace_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"expires_at"?: string,"id"?: string,"requester_id"?: string,"status"?: Database["public"]['Enums']["join_request_status"],"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "join_request_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "join_request_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "join_request_requester_id_fkey"
+      columns: ["requester_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "join_request_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"message": {
                   Row: {
                     "author_id": string,"body": string,"change_seq": number,"channel_id": string,"client_msg_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"last_reply_at": string | null,"parent_id": string | null,"reply_count": number,"seq": number
@@ -315,6 +353,9 @@ isOneToOne: false
 "create_workspace":
 { Args: { "p_actor": string,"p_name": string }; Returns: Json
                            },
+"decide_join_request":
+{ Args: { "p_actor": string,"p_approve": boolean,"p_request": string,"p_request_id"?: string }; Returns: Json
+                           },
 "delete_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
                            },
@@ -347,6 +388,9 @@ isOneToOne: false
 "post_message":
 { Args: { "p_actor": string,"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
                            },
+"request_join":
+{ Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
+                           },
 "resend_invitation":
 { Args: { "p_actor": string,"p_invitation": string,"p_request_id"?: string,"p_token_hash": string }; Returns: Json
                            },
@@ -360,7 +404,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "audit_outcome": "allowed"|"denied","channel_visibility": "public"|"private","invitation_status": "pending"|"accepted"|"revoked"|"expired","workspace_role": "member"|"admin"|"guest"
+            "audit_outcome": "allowed"|"denied","channel_visibility": "public"|"private","invitation_status": "pending"|"accepted"|"revoked"|"expired","join_request_status": "pending"|"approved"|"declined"|"expired"|"cancelled","workspace_role": "member"|"admin"|"guest"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -476,7 +520,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "audit_outcome": ["allowed", "denied"],"channel_visibility": ["public", "private"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"workspace_role": ["member", "admin", "guest"]
+            "audit_outcome": ["allowed", "denied"],"channel_visibility": ["public", "private"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"join_request_status": ["pending", "approved", "declined", "expired", "cancelled"],"workspace_role": ["member", "admin", "guest"]
           }
         }
 } as const
