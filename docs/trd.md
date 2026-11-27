@@ -170,7 +170,7 @@ As in ADR-0013 and `infra/README.md`. Variable names only are listed there; valu
 |---|---|---|
 | Who may remove someone from a channel (assumed admins only) | Product | Slice 3 |
 | Retention of deleted message text in `message_revision` | Security | Before production |
-| SCR-06 Requests section and SCR-04 "Request declined" visual design | Design | Slice 7 |
+| SCR-06 Requests section and SCR-04 "Request declined" visual design | Design | Slice 7 · specified from existing components in `screens.md` (decided on the owner's behalf, `docs/plans/slice-7.md` D-1); a designer's review is still welcome |
 | Prototype breakpoint updated to 768 px | Design | Slice 3 |
 | Supabase plan and region; Vercel region | Engineering | Slice 0 |
 | Email provider account (Resend or Postmark) | Engineering | Slice 4 |

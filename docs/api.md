@@ -117,6 +117,10 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
   // present only when membership = "none":
   canJoin?: boolean;                  // public (member/admin) or private (admin)
   joinRequest?: { status: "pending" | "declined"; retryAfter?: number } | null;
+  // joinRequest (private channels): the caller's own pending request, or a decline less than
+  // 7 days old with retryAfter = seconds until they may ask again (decided_at + 7 days; Q-S7-11)
+  // present only for a member (not a guest) of a private channel:
+  pendingRequests?: number;           // join requests pending and not past expires_at (AC-33, AC-34; Q-S7-4)
 }
 ```
 A guest or outsider opening a channel they can't see gets 404 `channel_not_found`, never a `ChannelView` (AC-37).
@@ -125,9 +129,20 @@ A guest or outsider opening a channel they can't see gets 404 `channel_not_found
 
 | Method · Path | Who | Body → Response | Errors | AC |
 |---|---|---|---|---|
-| `POST /api/channels/:id/join-requests` | member, admin | — → 201 `JoinRequest` | 403 `forbidden_role` (guest), 404, 409 `request_pending` / `request_cooldown` / `already_member` | AC-32, AC-33 |
-| `POST /api/join-requests/:id/approve` | channel member | — → 200 `JoinRequest` | 403, 404, 410 | AC-33, AC-14 (5) |
-| `POST /api/join-requests/:id/decline` | channel member | — → 200 `JoinRequest` | 403, 404, 410 | AC-33 |
+| `POST /api/channels/:id/join-requests` | member, admin | — → 201 `JoinRequest` | 403 `forbidden_role` (public channel), 404 `channel_not_found` (guests and outsiders, ADR-0004 A12; Q-S7-2), 409 `request_pending` / `request_cooldown` / `already_member`, 429 `rate_limited` | AC-32, AC-33 |
+| `POST /api/join-requests/:id/approve` | channel member (not a guest) | — → 200 `JoinRequest` | 403 `not_a_member` / `forbidden_role` (guest), 404 `join_request_not_found`, 410 `join_request_expired` | AC-33, AC-34, AC-14 (5) |
+| `POST /api/join-requests/:id/decline` | channel member (not a guest) | — → 200 `JoinRequest` | 403 `not_a_member` / `forbidden_role` (guest), 404 `join_request_not_found`, 410 `join_request_expired` | AC-33, AC-34 |
+
+`JoinRequest` (Q-S7-3):
+```ts
+{
+  id: string; channelId: string; requesterId: string;
+  status: "pending" | "approved" | "declined" | "expired" | "cancelled"; // pending past expiresAt reads "expired" (AC-34)
+  createdAt: string; expiresAt: string;
+  decidedAt: string | null; decidedBy: string | null;
+}
+```
+Approval adds the requester through `add_channel_member`, so `membership.changed` reaches them (AC-14 (5)). Every create, approve and decline is audited, allowed or denied; refusals carry the error code as the reason (ADR-0005; `docs/plans/slice-7.md` Q-S7-8).
 
 ### 3.5 Messages
 
@@ -186,7 +201,7 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Members | `channel_member` joined to `profile`, `workspace_member.role` | SCR-06 | AC-11, AC-24 |
 | Mention menu | `rpc('mention_candidates', { channel, prefix })` | Composer | AC-21, AC-22 |
 | Browse | `channel` where `workspace_id`, `visibility = 'public'` | SCR-13 | AC-06, AC-07 |
-| Join requests | `join_request` where `channel_id`, `status = 'pending'` | SCR-06 | AC-33 |
+| Join requests | `join_request` where `channel_id`, `status = 'pending'`, `expires_at > now`, oldest first | SCR-06 | AC-33, AC-34 |
 | Invitations | `invitation` where `workspace_id` (admins) | SCR-12 | AC-28, AC-30 |
 
 Server components use the same queries with the server client for the first render (ADR-0011).
@@ -200,7 +215,7 @@ Server components use the same queries with the server client for the first rend
 | Sign-in attempts | Supabase Auth defaults, tuned in dashboard | Supabase Auth | 429 |
 | Password reset emails | Supabase Auth defaults | Supabase Auth | 429 (UI still shows the same message) |
 | Messages | 10 per user per 10 s | `post_message` | 429 `rate_limited` |
-| Join requests | 10 per user per hour | `request_join` | 429 |
+| Join requests | 10 per user per hour (every request created, whatever its status; Q-S7-10) | `request_join` | 429 `rate_limited` with `retryAfter` |
 | Invitations | 100 per workspace per hour | `create_invitation` | 429 |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 

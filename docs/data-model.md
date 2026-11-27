@@ -179,7 +179,9 @@ Not readable by users in the MVP (ADR-0007).
 | `expires_at` | timestamptz | not null default `now() + interval '14 days'` | AC-34 |
 
 - `unique (channel_id, requester_id) where status = 'pending'`: one pending request (AC-32).
-- Expiry is applied lazily: functions and reads treat `pending` past `expires_at` as `expired`, and a daily `pg_cron` job updates the status.
+- Indexes: `(channel_id) where status = 'pending'` (Requests list and count), `(requester_id, created_at desc)` (rate limit, cooldown).
+- Expiry is applied lazily: functions and reads treat `pending` past `expires_at` as `expired` (lists and counts leave it out, deciding it is `join_request_expired`, a new request is allowed), and `request_join` / `decide_join_request` set the stored status to `expired` when they meet one. There is no scheduled job: `pg_cron` isn't enabled (`docs/plans/slice-7.md` Q-S7-9).
+- When the requester becomes a channel member by another path ("Add people", an admin's join), a trigger on `channel_member` insert sets their pending request to `cancelled` (Q-S7-5).
 
 ### 4.10 `invitation` and `invitation_channel`
 
@@ -223,8 +225,8 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count` | Author | — | AC-18, AC-36 |
 | `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, least(seq, channel.last_seq))`: only forward, never past the channel's counter (Q-S6-3) | Member; `seq >= 0` | — (denials audited by the route handler as `channel.read_denied`, Q-S6-4) | AC-27 |
 | `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
-| `request_join(actor, channel)` | Creates pending request | Workspace role member or admin (not guest); private channel; not a member; no pending request; last decline ≥ 7 days ago | `join_request.created` | AC-32, AC-33 |
-| `decide_join_request(actor, request, approve)` | Approves (adds member) or declines | Actor is a channel member; request still pending and not expired | `join_request.approved` / `declined` | AC-33, AC-34, AC-14 (5) |
+| `request_join(actor, channel, request_id)` | Creates pending request | Workspace role member or admin (not guest: `channel_not_found`); private channel (`forbidden_role`); not a member; no pending request; last decline ≥ 7 days ago (`request_cooldown` + `retryAfter`); ≤ 10 requests per user per hour (`rate_limited` + `retryAfter`) | `join_request.created` | AC-32, AC-33 |
+| `decide_join_request(actor, request, approve, request_id)` | Approves (adds member through `add_channel_member`) or declines | Actor is a channel member and not a guest; request still pending (`join_request_not_found`) and not expired (`join_request_expired`) | `join_request.approved` / `declined` (+ `channel.member_added`) | AC-33, AC-34, AC-14 (5) |
 | `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel | `invitation.created` | RULE-2, AC-28, AC-29 |
 | `resend_invitation(actor, invitation, token_hash)` | Revokes old, creates new with a fresh 7-day expiry | Actor is admin | `invitation.resent` | AC-30 |
 | `accept_invitation(user, token_hash)` | Adds workspace member and, for guests, channel members | Pending, not expired, email matches the user's | `invitation.accepted` | AC-28, AC-30, AC-38 |
@@ -262,7 +264,7 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `message` | `private.can_read_channel(channel_id)` | **AC-14**, AC-21, RULE-4 |
 | `message_mention` | `user_id = auth.uid() and private.can_read_channel(channel_id)` | AC-23 |
 | `message_revision` | never | ADR-0007 |
-| `join_request` | `requester_id = auth.uid()` or `private.is_channel_member(channel_id)` | AC-32, AC-33 |
+| `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
 | `audit_event` | never | ADR-0005 |
 
@@ -320,7 +322,7 @@ Client-sent: `typing` on `channel:{id}` (`{ userId }`), presence on `workspace:{
 | 0004 | `messages` | `message`, `message_mention`, `message_revision`, RLS, indexes |
 | 0005 | `write_functions` | all §5 functions |
 | 0006 | `realtime` | topic policies, broadcast triggers |
-| 0007 | `join_requests` | table, RLS, functions, triggers, expiry job |
+| 0007 | `join_requests` | table, RLS, functions, triggers (lazy expiry, no job: Q-S7-9) |
 | 0008 | `invitations` | tables, RLS, column grants, functions |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
