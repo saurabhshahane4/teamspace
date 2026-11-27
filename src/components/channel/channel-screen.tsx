@@ -9,7 +9,7 @@ import { ChannelView } from "@/lib/contracts/channels";
 import { useMentionCounts } from "@/lib/mentions/counts";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
-import type { MembershipChanged } from "@/lib/contracts/realtime";
+import { type MembershipChanged, TYPING_EVENT } from "@/lib/contracts/realtime";
 import { applyChange, applyDelete, prependOlder } from "@/lib/messages/apply";
 import {
   AROUND_UNREAD,
@@ -25,6 +25,7 @@ import {
   type TopicSend,
   useChannelTopic,
   useSupabase,
+  useTypingTopic,
   useUserTopic,
 } from "@/lib/realtime/provider";
 import { firstUnreadIndex } from "@/lib/unreads";
@@ -249,13 +250,22 @@ export function ChannelScreen(props: ChannelScreenProps) {
   );
 
   // AC-25: who else is typing here (dropped after 5 s, or when their message arrives), and a
-  // throttled `typing` event while this person's composer has text (ADR-0003, api.md §5).
+  // throttled `typing` event while this person's composer has text, both on typing:{id}
+  // (ADR-0015, api.md §5).
   const [typists, setTypists] = useState<readonly string[]>([]);
   const [typing] = useState(() => createTypingList(setTypists));
   useEffect(() => () => typing.stop(), [typing]);
   const sendOnTopic = useRef<TopicSend | null>(null);
   const [onTyping] = useState(() =>
-    createTypingSender(() => sendOnTopic.current?.("typing", { userId: viewer.id })),
+    createTypingSender(() => sendOnTopic.current?.(TYPING_EVENT, { userId: viewer.id })),
+  );
+  useTypingTopic(
+    channelId,
+    (userId) => {
+      if (userId !== viewer.id) typing.typing(userId);
+    },
+    isMember,
+    sendOnTopic,
   );
 
   function openThread(id: string) {
@@ -297,12 +307,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
             for (const row of queued.current.splice(0)) await deliver(row);
           });
       },
-      onTyping: (userId) => {
-        if (userId !== viewer.id) typing.typing(userId);
-      },
     },
     isMember,
-    sendOnTopic,
   );
   /** "Reconnecting…" from leaving SUBSCRIBED until the catch-up after the rejoin (SCR-02). */
   const reconnecting = isMember && joinedOnce && (live !== "joined" || catchingUp);

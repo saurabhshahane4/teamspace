@@ -20,11 +20,15 @@ import {
   parseReadStateUpdated,
   parseTyping,
   type ReadStateUpdated,
+  TYPING_EVENT,
+  typingTopic,
   userTopic,
 } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 // ADR-0003: one private Realtime topic per open channel, plus the user's own `user:{id}` topic.
+// ADR-0015: the open channel's typing has its own topic, `typing:{id}`, the only one besides
+// presence that clients send on.
 // Events carry ids only (security rule 3); listeners refetch under RLS. After a drop, supabase-js
 // rejoins the topic and `onJoined` lets the caller catch up (src/lib/realtime/catch-up.ts).
 
@@ -136,29 +140,18 @@ export interface ChannelHandlers {
   onDeleted: (event: MessageDeleted) => void;
   /** Each time the topic is (re)joined: catch up on what may have been missed (NFR-Reconnect). */
   onJoined?: () => void;
-  /** AC-25: another member's `typing` event (`{ userId }` only). */
-  onTyping?: (userId: string) => void;
 }
 
 /**
- * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
- * `message.deleted` and the client-sent `typing` (api.md §6). With `sendRef`, the joined topic's
- * send is put there, so the composer can broadcast `typing` (AC-25).
+ * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`
+ * and `message.deleted` (api.md §6). Clients only listen here; database triggers send.
  */
-export function useChannelTopic(
-  channelId: string,
-  handlers: ChannelHandlers,
-  enabled = true,
-  sendRef?: MutableRefObject<TopicSend | null>,
-) {
+export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted,typing",
+    "message.created,message.updated,message.deleted",
     (event, payload) => {
-      if (event === "typing") {
-        const parsed = parseTyping(payload);
-        if (parsed) handlers.onTyping?.(parsed.userId);
-      } else if (event === "message.created") {
+      if (event === "message.created") {
         const parsed = MessageCreated.safeParse(payload);
         if (parsed.success) handlers.onCreated(parsed.data);
       } else if (event === "message.updated") {
@@ -171,6 +164,29 @@ export function useChannelTopic(
     },
     enabled,
     handlers.onJoined,
+  );
+}
+
+/**
+ * `typing:{id}` while `enabled` (the caller is a member): other members' `typing` events
+ * (`{ userId }` only) go to `onTyping`, and the joined topic's send is put in `sendRef` so the
+ * composer can broadcast its own (AC-25, ADR-0015).
+ */
+export function useTypingTopic(
+  channelId: string,
+  onTyping: (userId: string) => void,
+  enabled: boolean,
+  sendRef: MutableRefObject<TopicSend | null>,
+) {
+  return usePrivateTopic(
+    typingTopic(channelId),
+    TYPING_EVENT,
+    (_event, payload) => {
+      const parsed = parseTyping(payload);
+      if (parsed) onTyping(parsed.userId);
+    },
+    enabled,
+    undefined,
     sendRef,
   );
 }
