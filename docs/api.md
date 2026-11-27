@@ -230,7 +230,7 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `message.created` | `channel:{id}` | `{ messageId, parentId, authorId, seq, changeSeq }` | Gap check; fetch message; append, or bump reply count; update sidebar unread | AC-16, AC-20, AC-26 |
 | `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
 | `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
-| `typing` | `channel:{id}` | `{ userId }` | Show indicator for 5 s | AC-25 |
+| `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
 | `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |
 | `read_state.updated` | `user:{id}` | `{ channelId, lastReadSeq }` | Clear the count in every tab | AC-27 |

@@ -3,6 +3,7 @@
 import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Row } from "@/lib/messages/apply";
+import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { MessageBody, useMentionView } from "./mentions";
 
@@ -199,7 +200,7 @@ const AVATAR_BG = [
 ] as const;
 
 /** `avatar-1`–`avatar-6` by the profile's avatarColor (handoff §2 Avatar). */
-export function Avatar({ name, color }: { name: string; color: number }) {
+export function Avatar({ name, color, userId }: { name: string; color: number; userId?: string }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -207,7 +208,7 @@ export function Avatar({ name, color }: { name: string; color: number }) {
     .map((part) => part[0]!.toUpperCase())
     .join("");
   const bg = AVATAR_BG[(((color - 1) % 6) + 6) % 6];
-  return (
+  const face = (
     <span
       aria-hidden
       data-avatar
@@ -215,6 +216,39 @@ export function Avatar({ name, color }: { name: string; color: number }) {
     >
       {initials}
     </span>
+  );
+  if (!userId) return face;
+  return (
+    <span className="relative flex shrink-0 self-start">
+      {face}
+      <PresenceDot userId={userId} />
+    </span>
+  );
+}
+
+const PRESENCE_LABEL = { online: "online", away: "away", none: "status unknown" } as const;
+const PRESENCE_LOOK = {
+  online: "bg-accent",
+  // handoff §2 Avatar: away is a hollow ring, so presence doesn't rely on colour.
+  away: "bg-surface ring-2 ring-inset ring-ink-muted",
+  none: "bg-ink-muted opacity-50",
+} as const;
+
+/**
+ * AC-24: online or away from workspace presence; greyed while this tab's connection is down
+ * (J-12 X3). Nothing outside a PresenceProvider.
+ */
+export function PresenceDot({ userId }: { userId: string }) {
+  const presence = usePresence();
+  if (!presence) return null;
+  const look = presence.statusOf(userId);
+  return (
+    <span
+      role="img"
+      aria-label={PRESENCE_LABEL[look]}
+      data-presence={look}
+      className={`absolute -right-050 -bottom-050 size-300 rounded-pill border-2 border-surface ${PRESENCE_LOOK[look]}`}
+    />
   );
 }
 
@@ -279,7 +313,7 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
       data-mentions-you={mentionsYou || undefined}
       className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
     >
-      <Avatar name={row.author.displayName} color={row.author.avatarColor} />
+      <Avatar name={row.author.displayName} color={row.author.avatarColor} userId={row.author.id} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-200">
           <span className="body-strong">{row.author.displayName}</span>

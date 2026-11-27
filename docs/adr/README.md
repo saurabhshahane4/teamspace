@@ -8,7 +8,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 |---|---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | — | Accepted |
 | [0002](0002-stack-and-repo-layout.md) | Stack and repository layout: Next.js + Supabase | A19 (part) | Accepted |
-| [0003](0003-realtime-transport-and-catch-up.md) | Real-time transport and catch-up (Supabase Realtime) | A1, A2, A4 | Accepted |
+| [0003](0003-realtime-transport-and-catch-up.md) | Real-time transport and catch-up (Supabase Realtime) | A1, A2, A4 | Accepted (typing on `channel:{id}` superseded by 0015) |
 | [0004](0004-authorization-enforcement.md) | Authorization enforcement and error contract | A10, A12, A13 | Accepted |
 | [0005](0005-audit-log.md) | Append-only audit log | A11 | Accepted |
 | [0006](0006-authentication-and-sessions.md) | Authentication and sessions (Supabase Auth) | A15 | Accepted |
@@ -20,6 +20,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0012](0012-responsive-and-accessibility-checks.md) | Breakpoints and accessibility checks | A20 | Accepted |
 | [0013](0013-hosting-and-environments.md) | Hosting and environments | — | Accepted |
 | [0014](0014-presence-status-details.md) | Presence status details | A3 (part) | Accepted |
+| [0015](0015-typing-on-its-own-topic.md) | Typing on its own Realtime topic | A4 (part) | Accepted |
 
 ## Template
 

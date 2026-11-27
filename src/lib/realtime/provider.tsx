@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import {
   channelTopic,
   MembershipChanged,
@@ -10,12 +18,17 @@ import {
   MessageUpdated,
   parseMentionCreated,
   parseReadStateUpdated,
+  parseTyping,
   type ReadStateUpdated,
+  TYPING_EVENT,
+  typingTopic,
   userTopic,
 } from "@/lib/contracts/realtime";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 // ADR-0003: one private Realtime topic per open channel, plus the user's own `user:{id}` topic.
+// ADR-0015: the open channel's typing has its own topic, `typing:{id}`, the only one besides
+// presence that clients send on.
 // Events carry ids only (security rule 3); listeners refetch under RLS. After a drop, supabase-js
 // rejoins the topic and `onJoined` lets the caller catch up (src/lib/realtime/catch-up.ts).
 
@@ -32,6 +45,9 @@ export function useSupabase() {
 }
 
 export type TopicStatus = "idle" | "joining" | "joined" | "error";
+
+/** Sends a client broadcast on a joined topic; RLS on realtime.messages decides (data-model §7.1). */
+export type TopicSend = (event: string, payload: Record<string, unknown>) => void;
 
 /**
  * Topics being left, by name. supabase-js hands out one channel object per topic name, so a new
@@ -50,6 +66,7 @@ function usePrivateTopic(
   onEvent: (event: string, payload: unknown) => void,
   enabled: boolean,
   onJoined?: () => void,
+  sendRef?: MutableRefObject<TopicSend | null>,
 ) {
   const supabase = useSupabase();
   const handler = useRef(onEvent);
@@ -85,6 +102,14 @@ function usePrivateTopic(
               : "joining";
         if (cancelled) return;
         setState({ topic: topicName, status });
+        if (sendRef) {
+          const joinedTopic = topic;
+          sendRef.current =
+            status === "joined" && joinedTopic
+              ? (event, payload) =>
+                  void joinedTopic.send({ type: "broadcast", event, payload }).catch(() => {})
+              : null;
+        }
         // Every SUBSCRIBED, first join and rejoin after a drop: the caller catches up.
         if (status === "joined") joined.current?.();
       });
@@ -92,6 +117,7 @@ function usePrivateTopic(
     return () => {
       cancelled = true;
       setState(null);
+      if (sendRef) sendRef.current = null;
       if (topic) {
         const removed: Promise<unknown> = supabase
           .removeChannel(topic)
@@ -102,7 +128,7 @@ function usePrivateTopic(
         leaving.set(topicName, removed);
       }
     };
-  }, [supabase, topicName, events, enabled]);
+  }, [supabase, topicName, events, enabled, sendRef]);
 
   if (!enabled) return "idle";
   return state?.topic === topicName ? state.status : "joining";
@@ -118,7 +144,7 @@ export interface ChannelHandlers {
 
 /**
  * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`
- * and `message.deleted` (api.md §6).
+ * and `message.deleted` (api.md §6). Clients only listen here; database triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
@@ -138,6 +164,30 @@ export function useChannelTopic(channelId: string, handlers: ChannelHandlers, en
     },
     enabled,
     handlers.onJoined,
+  );
+}
+
+/**
+ * `typing:{id}` while `enabled` (the caller is a member): other members' `typing` events
+ * (`{ userId }` only) go to `onTyping`, and the joined topic's send is put in `sendRef` so the
+ * composer can broadcast its own (AC-25, ADR-0015).
+ */
+export function useTypingTopic(
+  channelId: string,
+  onTyping: (userId: string) => void,
+  enabled: boolean,
+  sendRef: MutableRefObject<TopicSend | null>,
+) {
+  return usePrivateTopic(
+    typingTopic(channelId),
+    TYPING_EVENT,
+    (_event, payload) => {
+      const parsed = parseTyping(payload);
+      if (parsed) onTyping(parsed.userId);
+    },
+    enabled,
+    undefined,
+    sendRef,
   );
 }
 

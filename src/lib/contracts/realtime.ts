@@ -88,7 +88,13 @@ export function parseReadStateUpdated(payload: unknown): ReadStateUpdated | null
   return parsed.success ? parsed.data : null;
 }
 
-/** The `typing` broadcast event on channel:{id}, sent by clients (AC-25, ADR-0003). */
+/**
+ * Typing has a topic of its own, `typing:{channelId}` (ADR-0015): members send there, anyone who
+ * can read the channel listens. `channel:{id}` is listen-only for clients.
+ */
+export const typingTopic = (channelId: string) => `typing:${channelId}`;
+
+/** The `typing` broadcast event on typing:{channelId}, sent by clients (AC-25, ADR-0015). */
 export const TYPING_EVENT = "typing";
 export const Typing = z.strictObject({ userId: z.uuid() });
 export type Typing = z.infer<typeof Typing>;

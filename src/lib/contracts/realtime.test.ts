@@ -5,6 +5,7 @@ import {
   parsePresenceState,
   parseReadStateUpdated,
   parseTyping,
+  typingTopic,
 } from "./realtime";
 
 // Supabase Realtime adds the realtime.messages row id to every payload sent with realtime.send(),
@@ -71,6 +72,10 @@ describe("Slice 6 event contracts", () => {
     expect(parseTyping({ userId, body: "draft text" })).toEqual({ userId });
     expect(parseTyping({ userId: "vikram" })).toBeNull();
     expect(parseTyping(undefined)).toBeNull();
+  });
+
+  it("AC-25 · typing goes on its own topic, typing:{channelId}, not channel:{id} (ADR-0015)", () => {
+    expect(typingTopic(ids.channelId)).toBe(`typing:${ids.channelId}`);
   });
 
   it("AC-24 · presence state is a user id and online or away", () => {

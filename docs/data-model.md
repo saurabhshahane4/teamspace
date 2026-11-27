@@ -290,9 +290,12 @@ All topics are **private** (clients join with `config: { private: true }`).
 
 | Topic | `SELECT` (listen) when | `INSERT` (send) when |
 |---|---|---|
-| `channel:{uuid}` | `private.can_read_channel(uuid)` | `extension = 'broadcast'` and event is `typing` and `private.is_channel_member(uuid)` |
+| `channel:{uuid}` | `private.can_read_channel(uuid)` | never (server only) |
+| `typing:{uuid}` (uuid = channel id) | `private.can_read_channel(uuid)` | `extension = 'broadcast'` and `private.is_channel_member(uuid)` |
 | `user:{uuid}` | `uuid = auth.uid()` | never (server only) |
 | `workspace:{uuid}` | `private.ws_role(uuid) is not null` | `extension = 'presence'` and same check |
+
+Realtime checks these once, when a client joins a topic (and when its token refreshes), with a probe row that has only `topic` and `extension`. A send policy therefore can't depend on `event` or `payload`; that is why typing has its own topic (ADR-0015).
 
 ### 7.2 Triggers that send events
 
@@ -308,7 +311,7 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
-Client-sent: `typing` on `channel:{id}` (`{ userId }`), presence on `workspace:{id}` (`{ userId, status }`).
+Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presence on `workspace:{id}` (`{ userId, status }`).
 
 ---
 

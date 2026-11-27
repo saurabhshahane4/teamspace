@@ -23,6 +23,8 @@ interface ThreadPanelProps {
   /** While the connection is down, sends wait and are posted after the catch-up (hld §4.5). */
   reconnecting: boolean;
   onClose: () => void;
+  /** AC-25: the composer's text on each change, for the channel's throttled `typing` event. */
+  onTyping?: (text: string) => void;
 }
 
 type Load = "loading" | "error" | "ready";
@@ -312,6 +314,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
             onChange={(value) => {
               setDraft(value);
               setComposerError(null);
+              props.onTyping?.(value);
             }}
             onSend={send}
             error={composerError}
