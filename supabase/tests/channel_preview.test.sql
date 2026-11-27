@@ -1,7 +1,7 @@
 -- channel_preview (docs/data-model.md §5; ADR-0004 A12; ChannelView in docs/api.md §3.3).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(25);
 
 -- Seed ids (supabase/seed.sql): Arjun admin …01, Priya member …02, Meera guest …03, Vikram member …04;
 -- #general c…01 (public), #finance c…02 (private, Vikram), #project-x c…03 (private, Priya + Meera).
@@ -43,6 +43,34 @@ select is((select (vikram_finance -> 'channel' ->> 'memberCount')::int from pv),
 select is((select priya_general -> 'channel' ->> 'membership' from pv), 'member', 'Priya is a member of #general');
 select is((select priya_unknown from pv), '{"ok": false, "code": "channel_not_found"}'::jsonb,
   'AC-37 · an unknown channel id gets channel_not_found');
+
+-- Join requests in the view (docs/api.md §3.3; Slice 7): Vikram's private channel, Priya asks to join
+create temp table jr on commit drop as
+select (public.create_channel('a0000000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000001',
+          's7-pv-' || substr(md5(random()::text), 1, 6), 'private') -> 'channel' ->> 'id')::uuid as ch;
+select is(public.channel_preview('a0000000-0000-4000-8000-000000000002', (select ch from jr)) -> 'channel' -> 'joinRequest',
+  'null'::jsonb, 'AC-32 · before asking, joinRequest is null');
+select public.request_join('a0000000-0000-4000-8000-000000000002', (select ch from jr));
+select is(public.channel_preview('a0000000-0000-4000-8000-000000000002', (select ch from jr)) -> 'channel' -> 'joinRequest',
+  '{"status": "pending"}'::jsonb, 'AC-32 · a pending request shows as joinRequest pending');
+select is((public.channel_preview('a0000000-0000-4000-8000-000000000004', (select ch from jr)) -> 'channel' ->> 'pendingRequests')::int,
+  1, 'AC-33 · the channel''s members see pendingRequests');
+select ok(not (public.channel_preview('a0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000003') -> 'channel'
+               ? 'pendingRequests'), 'AC-33 · a guest member''s view has no pendingRequests (Q-S7-1)');
+select public.decide_join_request('a0000000-0000-4000-8000-000000000004',
+  (select id from public.join_request where channel_id = (select ch from jr)), false);
+select is(public.channel_preview('a0000000-0000-4000-8000-000000000002', (select ch from jr)) -> 'channel' -> 'joinRequest' ->> 'status',
+  'declined', 'AC-33 · a decline shows as joinRequest declined');
+select ok((public.channel_preview('a0000000-0000-4000-8000-000000000002', (select ch from jr)) -> 'channel' -> 'joinRequest' ->> 'retryAfter')::int
+            between 7 * 86400 - 60 and 7 * 86400, 'AC-33 · the declined view carries retryAfter until 7 days after the decline');
+-- 8 days later Priya asks again, and that request expires unanswered
+update public.join_request set decided_at = now() - interval '8 days' where channel_id = (select ch from jr);
+select public.request_join('a0000000-0000-4000-8000-000000000002', (select ch from jr));
+update public.join_request set expires_at = now() - interval '1 minute' where channel_id = (select ch from jr) and status = 'pending';
+select is(public.channel_preview('a0000000-0000-4000-8000-000000000002', (select ch from jr)) -> 'channel' -> 'joinRequest',
+  'null'::jsonb, 'AC-34 · an expired request no longer shows as pending to the requester');
+select is((public.channel_preview('a0000000-0000-4000-8000-000000000004', (select ch from jr)) -> 'channel' ->> 'pendingRequests')::int,
+  0, 'AC-34 · an expired request isn''t counted in pendingRequests');
 
 -- Deleted channel and an outsider
 update public.channel set deleted_at = now() where id = 'c0000000-0000-4000-8000-000000000003';
