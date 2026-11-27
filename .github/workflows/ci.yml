@@ -51,7 +51,7 @@ jobs:
           cache: pnpm
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
       - run: pnpm install --frozen-lockfile
       - run: supabase start
       - run: supabase db reset          # migrations + seed from scratch
@@ -77,7 +77,7 @@ jobs:
           cache: pnpm
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: supabase start
