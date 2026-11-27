@@ -46,6 +46,7 @@
   --spacing-header: var(--size-header);
   --spacing-row: var(--size-row);
   --spacing-control: var(--size-control);
+  --spacing-control-sm: var(--size-control-sm);
   --spacing-input: var(--size-input);
   --spacing-avatar: var(--size-avatar);
 

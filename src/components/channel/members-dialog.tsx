@@ -7,6 +7,7 @@ import { ChannelView } from "@/lib/contracts/channels";
 import type { ErrorBody } from "@/lib/contracts/errors";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
 import { useSupabase } from "@/lib/realtime/provider";
+import { JoinRequests } from "./join-requests";
 import { Avatar } from "./message-list";
 
 interface Person {
@@ -34,17 +35,20 @@ interface MembersDialogProps {
   onClose: () => void;
   /** The channel changed (topic saved, someone added): the header shows the new view. */
   onViewChange: (view: ChannelView) => void;
+  /** Bumped by join_request.created on the channel's topic (AC-33). */
+  requestsVersion?: number;
 }
 
 /**
  * SCR-06 · Channel members + settings (AC-08, AC-10, AC-11). A modal; full-screen sheet below
  * `tablet`. Members are read under RLS (api.md §4); every change goes through the API. Role
  * variants: "Add people" for members of a private channel and for admins; guests get the
- * read-only list and "Leave channel" only (Q-S3-2). Presence and join requests arrive in
- * Slices 6 and 7.
+ * read-only list and "Leave channel" only (Q-S3-2). Presence arrives in Slice 6. Join requests
+ * (Slice 7, AC-33): "Requests (n)" at the top of Members for non-guest members of a private
+ * channel; opening the dialog re-reads them and the header count (slice-7.md Q-S7-17).
  */
 export function MembersDialog(props: MembersDialogProps) {
-  const { workspaceId, view, viewer, open, onClose, onViewChange } = props;
+  const { workspaceId, view, viewer, open, onClose, onViewChange, requestsVersion = 0 } = props;
   const supabase = useSupabase();
   const router = useRouter();
   const id = useId();
@@ -60,6 +64,8 @@ export function MembersDialog(props: MembersDialogProps) {
   const canAdd =
     viewer.role === "admin" ||
     (viewer.role === "member" && isMember && view.visibility === "private");
+  /** PRD §2.2: any channel member decides join requests, guests excepted (Q-S7-1, Q-S7-14). */
+  const canDecide = isMember && !isGuest && view.visibility === "private";
 
   const loadMembers = useCallback(async () => {
     setMembers({ kind: "loading" });
@@ -96,22 +102,23 @@ export function MembersDialog(props: MembersDialogProps) {
     setMembers({ kind: "ready", people });
   }, [supabase, workspaceId, view.id]);
 
+  /** Re-reads the ChannelView so the header's member and request counts follow the list. */
+  const refreshView = useCallback(async () => {
+    const response = await fetch(`/api/channels/${view.id}`, { cache: "no-store" });
+    if (response.ok) onViewChange(ChannelView.parse(await response.json()));
+  }, [view.id, onViewChange]);
+
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
     if (open && !el.open) {
       el.showModal();
-      // Opening reads the current members under RLS.
+      // Opening reads the current members under RLS, and the counts (Q-S7-17).
       void loadMembers();
+      if (canDecide) void refreshView();
     }
     if (!open && el.open) el.close();
-  }, [open, loadMembers]);
-
-  /** Re-reads the ChannelView so the header's member count follows the list. */
-  const refreshView = useCallback(async () => {
-    const response = await fetch(`/api/channels/${view.id}`, { cache: "no-store" });
-    if (response.ok) onViewChange(ChannelView.parse(await response.json()));
-  }, [view.id, onViewChange]);
+  }, [open, loadMembers, refreshView, canDecide]);
 
   async function add(person: Person) {
     setToast(null);
@@ -226,6 +233,16 @@ export function MembersDialog(props: MembersDialogProps) {
             aria-labelledby={`${id}-tab-members`}
             className="flex flex-col gap-300"
           >
+            {open && canDecide && (
+              <JoinRequests
+                channelId={view.id}
+                version={requestsVersion}
+                onToast={setToast}
+                onDecided={async () => {
+                  await Promise.all([loadMembers(), refreshView()]);
+                }}
+              />
+            )}
             {canAdd &&
               (adding ? (
                 <AddPeople
