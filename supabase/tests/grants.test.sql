@@ -2,13 +2,13 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(85);
+select plan(93);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
-        'invitation', 'invitation_channel', 'message_mention'],
-  'Slice 0–5 tables exist in public'
+        'invitation', 'invitation_channel', 'message_mention', 'join_request'],
+  'Slice 0–7 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -164,6 +164,26 @@ select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint']
   'authenticated cannot execute mark_read');
 select function_privs_are('public', 'mark_read', array['uuid', 'uuid', 'bigint'], 'service_role', array['EXECUTE'],
   'service_role can execute mark_read');
+
+-- Slice 7 (AC-32, AC-33): join_request is read-only for authenticated, nothing for anon; the write
+-- functions are service_role only
+select table_privs_are('public', 'join_request', 'authenticated', array['SELECT'],
+  'AC-32 · authenticated holds SELECT only on join_request');
+select table_privs_are('public', 'join_request', 'anon', array[]::text[],
+  'AC-32 · anon holds no privileges on join_request');
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-33 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('request_join', array['uuid', 'uuid', 'text']),
+    ('decide_join_request', array['uuid', 'uuid', 'boolean', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('request_join', array['uuid', 'uuid', 'text']),
+    ('decide_join_request', array['uuid', 'uuid', 'boolean', 'text'])
+  ) as f(name, args);
 
 select * from finish();
 rollback;
