@@ -11,12 +11,14 @@ import {
 } from "react";
 import {
   channelTopic,
+  type JoinRequestCreated,
   type JoinRequestDecided,
   MembershipChanged,
   type MentionCreated,
   MessageCreated,
   MessageDeleted,
   MessageUpdated,
+  parseJoinRequestCreated,
   parseJoinRequestDecided,
   parseMentionCreated,
   parseReadStateUpdated,
@@ -142,18 +144,24 @@ export interface ChannelHandlers {
   onDeleted: (event: MessageDeleted) => void;
   /** Each time the topic is (re)joined: catch up on what may have been missed (NFR-Reconnect). */
   onJoined?: () => void;
+  /** Someone asked to join the channel (AC-33): re-read the count and the Requests list. */
+  onJoinRequestCreated?: (event: JoinRequestCreated) => void;
 }
 
 /**
- * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`
- * and `message.deleted` (api.md §6). Clients only listen here; database triggers send.
+ * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
+ * `message.deleted` and `join_request.created` (api.md §6). Clients only listen here; database
+ * triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted",
+    "message.created,message.updated,message.deleted,join_request.created",
     (event, payload) => {
-      if (event === "message.created") {
+      if (event === "join_request.created") {
+        const parsed = parseJoinRequestCreated(payload);
+        if (parsed) handlers.onJoinRequestCreated?.(parsed);
+      } else if (event === "message.created") {
         const parsed = MessageCreated.safeParse(payload);
         if (parsed.success) handlers.onCreated(parsed.data);
       } else if (event === "message.updated") {
