@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { JoinRequestStatus } from "@/lib/contracts/channels";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
 import type { ErrorCode } from "@/lib/contracts/errors";
 import type { Database } from "@/lib/supabase/database.types";
@@ -13,7 +14,8 @@ export type Action =
   | "channel.add_member" // AC-08, AC-14 (5)
   | "channel.leave" // AC-10, AC-15
   | "channel.update_topic" // AC-11
-  | "channel.mark_read"; // POST /api/channels/:id/read: AC-27 (mirrors mark_read)
+  | "channel.mark_read" // POST /api/channels/:id/read: AC-27 (mirrors mark_read)
+  | "channel.request_join"; // POST /api/channels/:id/join-requests: AC-32 (mirrors request_join)
 
 export type Decision =
   | { allowed: true; workspaceId: string }
@@ -63,7 +65,52 @@ export function decide(action: Action, facts: ChannelFacts): Decision {
       if (!facts.isChannelMember) return deny("not_a_member");
       // SCR-06: a guest's settings are read-only (docs/plans/slice-3.md Q-S3-2).
       return facts.role === "guest" ? deny("forbidden_role") : allow;
+    case "channel.request_join":
+      if (facts.isChannelMember) return deny("already_member");
+      // Anyone who may ask to join a public channel may simply join it (slice-7.md Q-S7-12).
+      return visibility === "private" ? allow : deny("forbidden_role");
   }
+}
+
+/** Deciding a join request (AC-33): PRD §2.2 "Approve or decline a join request". */
+export type JoinRequestAction = "join_request.approve" | "join_request.decline";
+
+export interface JoinRequestFacts {
+  /** null when the request doesn't exist or its channel is deleted. */
+  request: {
+    workspaceId: string;
+    status: JoinRequestStatus;
+    /** Pending past expires_at (AC-34). */
+    expired: boolean;
+  } | null;
+  /** The actor is a member of the request's channel. */
+  isChannelMember: boolean;
+  /** The actor's role in the request's workspace; null when not a member of it. */
+  role: WorkspaceRole | null;
+}
+
+/**
+ * The decision for approving or declining a join request, in `decide_join_request`'s order:
+ * outsiders and guests outside the channel may not learn the request exists; then channel
+ * members only, not guests (Q-S7-14); then it must still be pending and not expired (AC-34).
+ */
+export function decideJoinRequest(
+  // Both actions have the same rule; the parameter keeps call sites explicit.
+  _action: JoinRequestAction,
+  facts: JoinRequestFacts,
+): Decision {
+  const { request, role, isChannelMember } = facts;
+  if (!request || role === null)
+    return { allowed: false, code: "join_request_not_found", workspaceId: null };
+  const { workspaceId } = request;
+  const deny = (code: ErrorCode): Decision => ({ allowed: false, code, workspaceId });
+  if (role === "guest" && !isChannelMember) return deny("join_request_not_found");
+  if (!isChannelMember) return deny("not_a_member");
+  if (role === "guest") return deny("forbidden_role");
+  if (request.status === "expired" || (request.status === "pending" && request.expired))
+    return deny("join_request_expired");
+  if (request.status !== "pending") return deny("join_request_not_found"); // already decided
+  return { allowed: true, workspaceId };
 }
 
 /**
@@ -196,6 +243,43 @@ export async function authorizeMessage(
     canReadChannel: canReadChannel(facts),
     workspaceId: facts.channel?.workspaceId ?? null,
   });
+}
+
+/**
+ * `authorize()` for approving or declining a join request (AC-33): loads the request and the
+ * actor's place in its channel with the service client, then decides. Returns the channel too,
+ * for the audit row.
+ */
+export async function authorizeJoinRequest(
+  db: Db,
+  actorId: string,
+  action: JoinRequestAction,
+  resource: { requestId: string },
+): Promise<Decision & { channelId: string | null; requesterId: string | null }> {
+  const { data: request, error } = await db
+    .from("join_request")
+    .select("channel_id, workspace_id, requester_id, status, expires_at")
+    .eq("id", resource.requestId)
+    .maybeSingle();
+  if (error) throw error;
+  const facts = request ? await loadChannelFacts(db, actorId, request.channel_id) : null;
+  const decision = decideJoinRequest(action, {
+    request:
+      request && facts?.channel
+        ? {
+            workspaceId: request.workspace_id,
+            status: request.status,
+            expired: Date.parse(request.expires_at) <= Date.now(),
+          }
+        : null,
+    isChannelMember: facts?.isChannelMember ?? false,
+    role: facts?.role ?? null,
+  });
+  return {
+    ...decision,
+    channelId: request?.channel_id ?? null,
+    requesterId: request?.requester_id ?? null,
+  };
 }
 
 /** `authorize()` for creating a channel in a workspace (AC-05). */
