@@ -1,6 +1,7 @@
 import { Compass, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
+import { ActivityLink } from "./activity-link";
 import { ChannelLink } from "./channel-link";
 import { NewMessageButton } from "@/components/dm/new-message";
 import type { SidebarDm } from "@/lib/sidebar/read";
@@ -33,6 +34,8 @@ interface ChannelSidebarProps {
   inviteActive?: boolean;
   /** Marks "Search" as the current page (SCR-08). */
   searchActive?: boolean;
+  /** Marks "Activity" as the current page (SCR-11). */
+  activityActive?: boolean;
 }
 
 /**
@@ -53,10 +56,13 @@ export function ChannelList({
   canInvite = false,
   inviteActive = false,
   searchActive = false,
+  activityActive = false,
 }: ChannelSidebarProps) {
   return (
     <>
       <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
+        {/* Slice 11 (SCR-02, AC-51): everyone has an Activity view, guests too. */}
+        <ActivityLink workspaceId={workspaceId} active={activityActive} />
         {/* Slice 10 (SCR-02, AC-48): everyone searches, guests too (they find only what they can read). */}
         <Link
           href={`/w/${workspaceId}/search`}

@@ -1,11 +1,12 @@
 "use client";
 
-import { Hash, Lock, Pencil, User, Users } from "lucide-react";
+import { BellOff, Hash, Lock, Pencil, User, Users } from "lucide-react";
 import Link from "next/link";
 import type { ChannelKind, ChannelVisibility } from "@/lib/contracts/channels";
 import { draftKey } from "@/lib/drafts/store";
 import { useHasDraft } from "@/lib/drafts/use-draft";
 import { MentionBadge } from "@/lib/mentions/counts";
+import { useMutes } from "@/lib/notifications/mutes";
 import { useShortcuts } from "@/lib/shortcuts/provider";
 import { formatUnread } from "@/lib/unreads";
 import { useUnreadCounts } from "@/lib/unreads/counts";
@@ -36,7 +37,10 @@ export function ChannelLink({
   mentionCount: number;
 }) {
   const live = useUnreadCounts();
-  const unread = live ? (live.counts[channelId]?.count ?? unreadCount) : unreadCount;
+  // AC-53: a muted channel or conversation isn't bold and shows no unread count; its mention
+  // badge stays.
+  const muted = useMutes()?.isMuted(channelId) ?? false;
+  const unread = muted ? 0 : live ? (live.counts[channelId]?.count ?? unreadCount) : unreadCount;
   const Icon =
     kind === "dm" ? User : kind === "group_dm" ? Users : visibility === "private" ? Lock : Hash;
   // AC-62: the draft store is per user and workspace; without a workspace page there are no marks.
@@ -48,6 +52,7 @@ export function ChannelLink({
       data-sidebar-item
       aria-current={active ? "page" : undefined}
       data-unread={unread > 0 || undefined}
+      data-muted={muted || undefined}
       className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
     >
       <Icon aria-hidden size={14} className="shrink-0" />
@@ -56,6 +61,12 @@ export function ChannelLink({
       </span>
       {kind === "channel" && visibility === "private" && <span className="sr-only">(private)</span>}
       {kind === "group_dm" && <span className="sr-only">(group)</span>}
+      {muted && (
+        <span className="shrink-0 text-ink-muted">
+          <BellOff aria-hidden size={12} />
+          <span className="sr-only">(muted)</span>
+        </span>
+      )}
       {draft && (
         <span data-draft className="shrink-0 text-ink-muted">
           <Pencil aria-hidden size={12} />

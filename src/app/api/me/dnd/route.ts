@@ -25,7 +25,11 @@ export const PUT = mutation(async (request, { supabase }) => {
   if (problem) throw new ApiFailure("validation_failed", { fields: { until: problem } });
 
   const db = createServiceClient();
-  const { data, error } = await db.rpc("set_dnd", { p_actor: user.id, p_until: input.until });
+  // null is "until turned off"; the generated type for a function argument has no null.
+  const { data, error } = await db.rpc("set_dnd", {
+    p_actor: user.id,
+    p_until: input.until as unknown as string,
+  });
   if (error) throw error;
   const result = RpcResult.parse(data);
   if (!result.ok) throw new ApiFailure(knownCode(result.code), { fields: { until: result.code } });

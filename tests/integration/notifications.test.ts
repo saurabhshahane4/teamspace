@@ -5,6 +5,7 @@ import { DELETE as unmute, PUT as mute } from "@/app/api/channels/[id]/mute/rout
 import { DELETE as dndOff, PUT as dndOn } from "@/app/api/me/dnd/route";
 import { POST as createChannel } from "@/app/api/workspaces/[wsId]/channels/route";
 import { POST as startDm } from "@/app/api/workspaces/[wsId]/dms/route";
+import type { Database } from "@/lib/supabase/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ACME, PRIYA, params, send, sessionFor } from "./support/http";
 
@@ -207,7 +208,10 @@ describe("POST /api/activity/read", () => {
   it("AC-51 c2 · marks the caller's readable items and ignores the rest, with the same answer", async () => {
     const response = await call({ messageIds: [privateMessage, publicMessage] }, priya);
     expect(response.status).toBe(204);
-    const { data } = await db.from("activity_read").select("message_id").eq("user_id", PRIYA)
+    const { data } = await db
+      .from("activity_read")
+      .select("message_id")
+      .eq("user_id", PRIYA)
       .in("message_id", [privateMessage, publicMessage]);
     // The private channel's message is Priya's to read; the public one is readable too.
     expect((data ?? []).map((row) => row.message_id).sort()).toEqual(
@@ -250,7 +254,7 @@ describe("the activity feed over PostgREST as signed-in people", () => {
   it("AC-51 c1 · a member sees the mention, an admin outside the channel and a guest see nothing of it", async () => {
     const { createClient } = await import("@supabase/supabase-js");
     const asUser = async (email: string) => {
-      const client = createClient(
+      const client = createClient<Database>(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         {
@@ -273,7 +277,7 @@ describe("the activity feed over PostgREST as signed-in people", () => {
     expect(await seeing("priya@acme.test")).toContain(privateMessage);
     expect(await seeing("arjun@acme.test")).not.toContain(privateMessage);
     expect(await seeing("meera@acme.test")).not.toContain(privateMessage);
-    const anon = createClient(
+    const anon = createClient<Database>(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
@@ -351,7 +355,7 @@ describe("PUT and DELETE /api/me/dnd", () => {
     await put({ until: null }, author.cookies);
     const { createClient } = await import("@supabase/supabase-js");
     const read = async (email: string) => {
-      const client = createClient(
+      const client = createClient<Database>(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         {

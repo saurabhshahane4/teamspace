@@ -149,7 +149,7 @@ test.describe("activity view @smoke", () => {
     browser,
   }) => {
     for (const width of [360, 1280]) {
-      const { a, b, channel } = await pair(browser, { width });
+      const { a, b, channel } = await pair(browser, { width, recorder: true });
       await b.page.goto(activityPath);
       await expect(b.page.getByText("You're all caught up.")).toBeVisible();
       await expectNoSeriousA11yViolations(b.page);
@@ -233,10 +233,8 @@ test.describe("mute @smoke", () => {
       await live(b.page);
       await postMessage(a.page, dm.id, `quiet ${stamp()}`);
       await b.page.waitForTimeout(1_500);
-      const link = b.page
-        .getByRole("navigation", { name: "Direct messages" })
-        .first()
-        .getByRole("link", { name: new RegExp(a.user.name) });
+      const link = b.page.locator(`a[data-sidebar-item][href$="/c/${dm.id}"]`).first();
+      await expect(link).toHaveAttribute("data-muted", "true");
       await expect(link).not.toHaveAttribute("data-unread", "true");
     }
   });
@@ -263,7 +261,7 @@ test.describe("do not disturb @smoke", () => {
       "true",
     );
     await expect(dialog.getByText(/Do not disturb is on until/)).toBeVisible();
-    await expect(a.page.locator("header [data-dnd]")).toBeVisible();
+    await expect(a.page.locator("header [data-dnd]").first()).toBeVisible();
 
     // Another browser sees the mark on Ana's avatar, live.
     await expect(b.page.locator("[data-message-id] [data-dnd]").first()).toBeVisible({
@@ -443,7 +441,8 @@ test.describe("browser notifications @smoke", () => {
     browser,
   }) => {
     const { a, b, channel } = await pair(browser, { recorder: true, permission: "granted" });
-    await b.page.goto(`/w/${WORKSPACE}`);
+    const home = await privateChannel(b.page);
+    await b.page.goto(channelPath(home.id));
     await b.page
       .getByRole("region", { name: "Notifications" })
       .getByRole("button", { name: "Turn on" })
@@ -481,7 +480,10 @@ test.describe("browser notifications @smoke", () => {
     const dm = (await started.json()) as { id: string };
     const muted = await call(b.page, "PUT", `/api/channels/${dm.id}/mute`);
     expect(muted.status()).toBe(204);
-    await b.page.waitForTimeout(500);
+    // The mute reaches this tab live (mute.changed), so the sidebar and the decision agree.
+    await expect(
+      b.page.locator(`a[data-sidebar-item][href$="/c/${dm.id}"]`).first(),
+    ).toHaveAttribute("data-muted", "true", { timeout: 10_000 });
     await focusTab(b.page, false);
 
     await postMessage(a.page, dm.id, `muted hello ${stamp()}`);
@@ -538,7 +540,7 @@ test.describe("browser notifications @smoke", () => {
     browser,
   }) => {
     for (const width of [360, 1280]) {
-      const { b } = await pair(browser, { width, recorder: true });
+      const { b } = await pair(browser, { width, recorder: true, permission: "granted" });
       await b.page.goto(`/w/${WORKSPACE}`);
       await expect(b.page.getByRole("region", { name: "Notifications" })).toBeVisible();
       await expectNoSeriousA11yViolations(b.page);
