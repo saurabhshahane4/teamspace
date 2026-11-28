@@ -1,4 +1,5 @@
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
+import { ProfileMenu } from "@/components/workspace/profile-menu";
 import { PresenceProvider } from "@/lib/presence/provider";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,7 +22,7 @@ export default async function WorkspaceLayout({
   const opened = profile?.last_workspace_id === workspaceId;
 
   // AC-24: presence on workspace:{id} for every workspace page, kept across navigation; the
-  // header avatar opens SCR-10 (ProfileMenu).
+  // top-bar avatar opens SCR-10 (ProfileMenu; page headers carry it below tablet width).
   return (
     <PresenceProvider
       workspaceId={workspaceId}
@@ -36,8 +37,9 @@ export default async function WorkspaceLayout({
           backdrop and a rounded window holding the page's sidebar and main area. On narrow
           screens the window fills the screen. */}
       <div className="flex h-dvh flex-col bg-chrome">
-        <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
+        <div className="hidden h-topbar shrink-0 items-center justify-between px-400 tablet:flex">
           <span className="body-strong text-sidebar-strong">teamspace</span>
+          <ProfileMenu onChrome />
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
           {children}

@@ -113,7 +113,7 @@ export function JoinRequests({ channelId, version, onDecided, onToast }: JoinReq
   if (state.kind === "loading") return null;
   if (state.kind === "error")
     return (
-      <div className="flex flex-col items-start gap-200 border-b border-ink-muted pb-300">
+      <div className="flex flex-col items-start gap-200 border-b border-line pb-300">
         <p className="body">Couldn&apos;t load join requests</p>
         <button type="button" className={SECONDARY_SM} onClick={() => void load()}>
           Retry
@@ -125,7 +125,7 @@ export function JoinRequests({ channelId, version, onDecided, onToast }: JoinReq
   return (
     <section
       aria-labelledby={`${id}-heading`}
-      className="flex flex-col gap-200 border-b border-ink-muted pb-300"
+      className="flex flex-col gap-200 border-b border-line pb-300"
     >
       <h3 id={`${id}-heading`} className="body-strong">
         Requests ({state.requests.length})

@@ -43,8 +43,10 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
         <NarrowChannelMenu {...nav} />
-        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <ProfileMenu />
+        <header className="flex h-header items-center justify-end gap-300 border-b border-line px-400">
+          <div className="tablet:hidden">
+            <ProfileMenu />
+          </div>
         </header>
         {canBrowse ? (
           <RealtimeProvider>
