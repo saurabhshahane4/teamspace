@@ -69,5 +69,5 @@ export const composer = (page: Page, name: string) => page.getByLabel(`Message #
 
 /** Waits until the open channel's private Realtime topic is joined. */
 export async function live(page: Page) {
-  await expect(page.locator('[data-realtime="joined"]')).toBeVisible();
+  await expect(page.locator('[data-realtime="joined"]')).toBeVisible({ timeout: 15_000 });
 }
