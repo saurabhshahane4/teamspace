@@ -99,9 +99,7 @@ test.describe("drafts @smoke", () => {
     await expect(mark(page, one.name)).toHaveCount(0);
   });
 
-  test("AC-62 · a person never sees another person's draft in the same browser", async ({
-    browser,
-  }) => {
+  test("AC-62 · a draft is stored under the signed-in user's own key", async ({ browser }) => {
     const first = await userWithChannels(browser, "Draft", 1);
     const [one] = first.channels;
     await first.page.goto(channelPath(one.id));
