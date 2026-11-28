@@ -4,7 +4,7 @@
 -- profile, only while it is in force.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(45);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,

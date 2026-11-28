@@ -5,7 +5,33 @@ export type Database = {
   
   "public": {
           Tables: {
-            "audit_event": {
+            "activity_read": {
+                  Row: {
+                    "message_id": string,"read_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "message_id": string,"read_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "message_id"?: string,"read_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activity_read_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activity_read_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"audit_event": {
                   Row: {
                     "action": string,"actor_id": string | null,"channel_id": string | null,"id": string,"ip": unknown,"metadata": NonNullable<Json>,"occurred_at": string,"outcome": Database["public"]['Enums']["audit_outcome"],"reason": string | null,"request_id": string | null,"target_id": string | null,"target_type": string,"user_agent": string | null,"workspace_id": string
                   }
@@ -79,6 +105,52 @@ isOneToOne: false
       foreignKeyName: "channel_member_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"channel_mute": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "channel_mute_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_mute_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"do_not_disturb": {
+                  Row: {
+                    "created_at": string,"until": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"until"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"until"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "do_not_disturb_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
       referencedRelation: "profile"
       referencedColumns: ["id"]
     }
@@ -370,6 +442,14 @@ isOneToOne: false
             "accept_invitation":
 { Args: { "p_request_id"?: string,"p_token_hash": string,"p_user": string }; Returns: Json
                            },
+"activity_feed":
+{ Args: { "p_before_at"?: string,"p_before_id"?: string,"p_limit"?: number,"p_unread_only"?: boolean,"ws": string }; Returns: {
+              "author_id": string,"body": string,"channel_id": string,"channel_kind": Database["public"]['Enums']["channel_kind"],"channel_name": string,"channel_visibility": Database["public"]['Enums']["channel_visibility"],"created_at": string,"kind": string,"message_id": string,"muted": boolean,"parent_id": string,"unread": boolean
+            }[]
+                           },
+"activity_unread_count":
+{ Args: { "ws": string }; Returns: number
+                           },
 "add_channel_member":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string,"p_user": string }; Returns: Json
                            },
@@ -381,6 +461,9 @@ isOneToOne: false
                            },
 "channel_preview":
 { Args: { "p_actor": string,"p_channel": string }; Returns: Json
+                           },
+"clear_dnd":
+{ Args: { "p_actor": string }; Returns: Json
                            },
 "create_channel":
 { Args: { "p_actor": string,"p_name": string,"p_request_id"?: string,"p_topic"?: string,"p_visibility": string,"p_workspace": string }; Returns: Json
@@ -424,6 +507,9 @@ isOneToOne: false
 "lookup_invitation":
 { Args: { "p_token_hash": string }; Returns: Json
                            },
+"mark_activity_read":
+{ Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
+                           },
 "mark_mentions_seen":
 { Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
                            },
@@ -454,6 +540,12 @@ isOneToOne: false
 { Args: { "p_authors"?: (string)[],"p_before_at"?: string,"p_before_id"?: string,"p_in"?: string,"p_limit"?: number,"p_phrases"?: (string)[],"p_prefix"?: string,"p_words"?: (string)[],"ws": string }; Returns: {
               "author_id": string,"body": string,"channel_id": string,"channel_kind": Database["public"]['Enums']["channel_kind"],"channel_name": string,"channel_visibility": Database["public"]['Enums']["channel_visibility"],"created_at": string,"edited_at": string,"message_id": string,"parent_id": string
             }[]
+                           },
+"set_channel_mute":
+{ Args: { "p_actor": string,"p_channel": string,"p_muted": boolean }; Returns: Json
+                           },
+"set_dnd":
+{ Args: { "p_actor": string,"p_until": string }; Returns: Json
                            },
 "sidebar_state":
 { Args: { "ws": string }; Returns: {
