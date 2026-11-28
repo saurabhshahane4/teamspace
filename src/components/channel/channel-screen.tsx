@@ -626,7 +626,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                     <span
                       aria-hidden
                       data-pending-requests={view.pendingRequests}
-                      className="rounded-pill bg-badge-bg px-150 small text-on-accent"
+                      className="rounded-pill bg-badge-bg px-150 small text-badge-text"
                     >
                       {formatUnread(view.pendingRequests)}
                     </span>

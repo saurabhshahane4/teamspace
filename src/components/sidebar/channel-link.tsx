@@ -37,7 +37,7 @@ export function ChannelLink({
       href={href}
       aria-current={active ? "page" : undefined}
       data-unread={unread > 0 || undefined}
-      className="flex h-row items-center gap-150 rounded-sm px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
+      className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
     >
       <Icon aria-hidden size={14} className="shrink-0" />
       <span data-channel-name className={`truncate ${unread > 0 ? "body-strong" : ""}`}>
@@ -47,7 +47,7 @@ export function ChannelLink({
       {unread > 0 && (
         <span
           data-unread-badge
-          className="ml-auto shrink-0 rounded-pill bg-badge-bg px-150 small text-on-accent"
+          className="ml-auto shrink-0 rounded-pill bg-badge-bg px-150 small text-badge-text"
         >
           {formatUnread(unread)}
           <span className="sr-only"> unread</span>

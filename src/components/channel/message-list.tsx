@@ -212,7 +212,7 @@ export function Avatar({ name, color, userId }: { name: string; color: number; u
     <span
       aria-hidden
       data-avatar
-      className={`flex size-avatar shrink-0 items-center justify-center rounded-pill body-strong text-on-accent ${bg}`}
+      className={`flex size-avatar shrink-0 items-center justify-center rounded-md body-strong text-sidebar-strong ${bg}`}
     >
       {initials}
     </span>

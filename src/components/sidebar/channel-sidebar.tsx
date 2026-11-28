@@ -75,7 +75,7 @@ export function ChannelList({
         <Link
           href={`/w/${workspaceId}/browse`}
           aria-current={browseActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-sm px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
+          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
         >
           <Compass aria-hidden size={14} className="shrink-0" />
           Browse channels
@@ -85,7 +85,7 @@ export function ChannelList({
         <Link
           href={`/w/${workspaceId}/invite`}
           aria-current={inviteActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-sm px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-accent aria-[current=page]:text-on-accent"
+          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
         >
           <UserPlus aria-hidden size={14} className="shrink-0" />
           Invite people

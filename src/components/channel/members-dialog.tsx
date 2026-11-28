@@ -306,7 +306,7 @@ function MemberList({ members, onRetry }: { members: Members; onRetry: () => voi
       <ul aria-label="Members" aria-busy className="flex flex-col gap-200">
         {[0, 1, 2].map((i) => (
           <li key={i} aria-hidden className="flex items-center gap-200">
-            <span className="size-avatar rounded-pill bg-ink-muted/20" />
+            <span className="size-avatar rounded-md bg-ink-muted/20" />
             <span className="h-input w-1/2 rounded-sm bg-ink-muted/20" />
           </li>
         ))}

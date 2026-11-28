@@ -34,7 +34,7 @@ export function ProfileMenu() {
         aria-haspopup="dialog"
         aria-label={`Profile and status, ${look === "none" ? "status unknown" : look}`}
         onClick={() => dialog.current?.showModal()}
-        className="rounded-pill focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       >
         <span aria-hidden className="flex">
           <Avatar name={viewer.displayName} color={viewer.avatarColor} userId={viewer.id} />

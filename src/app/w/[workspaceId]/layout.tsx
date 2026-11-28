@@ -32,7 +32,17 @@ export default async function WorkspaceLayout({
       }}
     >
       {!opened && <OpenWorkspace workspaceId={workspaceId} />}
-      {children}
+      {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
+          backdrop and a rounded window holding the page's sidebar and main area. On narrow
+          screens the window fills the screen. */}
+      <div className="flex h-dvh flex-col bg-chrome">
+        <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
+          <span className="body-strong text-sidebar-strong">teamspace</span>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
+          {children}
+        </div>
+      </div>
     </PresenceProvider>
   );
 }

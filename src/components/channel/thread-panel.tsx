@@ -239,7 +239,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
             <span className="sr-only">Loading replies</span>
             {[0, 1, 2].map((n) => (
               <div key={n} aria-hidden className="flex gap-200">
-                <span className="size-avatar shrink-0 animate-pulse rounded-pill bg-ink-muted/20" />
+                <span className="size-avatar shrink-0 animate-pulse rounded-md bg-ink-muted/20" />
                 <span className="h-input flex-1 animate-pulse rounded-md bg-ink-muted/20" />
               </div>
             ))}
