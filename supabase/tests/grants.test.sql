@@ -2,13 +2,14 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(116);
+select plan(138);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
-        'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction'],
-  'Slice 0–8 tables exist in public'
+        'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction',
+        'activity_read', 'channel_mute', 'do_not_disturb'],
+  'Slice 0–11 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -236,6 +237,39 @@ select function_privs_are('public', 'search_messages',
 select function_privs_are('public', 'find_people', array['uuid', 'text'], r.rolname, r.privs,
   format('AC-50 · %s on find_people: %s', r.rolname, r.privs::text))
   from (values ('anon', array[]::text[]), ('authenticated', array['EXECUTE'])) as r(rolname, privs);
+
+-- Slice 11 (AC-51, AC-53, AC-54): the three tables are read-only for authenticated and closed to anon;
+-- the write functions are service_role only; the feed and its count run as the caller (under RLS)
+select table_privs_are('public', x, 'authenticated', array['SELECT'],
+  format('AC-51 · authenticated holds SELECT only on %s', x))
+  from unnest(array['activity_read', 'channel_mute', 'do_not_disturb']) as x;
+select table_privs_are('public', x, 'anon', array[]::text[],
+  format('AC-51 · anon holds no privileges on %s', x))
+  from unnest(array['activity_read', 'channel_mute', 'do_not_disturb']) as x;
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-51 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('mark_activity_read', array['uuid', 'uuid[]']),
+    ('set_channel_mute', array['uuid', 'uuid', 'boolean']),
+    ('set_dnd', array['uuid', 'timestamp with time zone']),
+    ('clear_dnd', array['uuid'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('AC-51 · service_role can execute %s', f.name))
+  from (values
+    ('mark_activity_read', array['uuid', 'uuid[]']),
+    ('set_channel_mute', array['uuid', 'uuid', 'boolean']),
+    ('set_dnd', array['uuid', 'timestamp with time zone']),
+    ('clear_dnd', array['uuid'])
+  ) as f(name, args);
+select function_privs_are('public', f.name, f.args, r.rolname, r.privs,
+  format('AC-51 · %s on %s: %s', r.rolname, f.name, r.privs::text))
+  from (values
+    ('activity_feed', array['uuid', 'timestamp with time zone', 'uuid', 'integer', 'boolean']),
+    ('activity_unread_count', array['uuid'])
+  ) as f(name, args)
+  cross join (values ('anon', array[]::text[]), ('authenticated', array['EXECUTE'])) as r(rolname, privs);
 
 select * from finish();
 rollback;
