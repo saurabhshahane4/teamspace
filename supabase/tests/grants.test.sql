@@ -2,7 +2,7 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(101);
+select plan(111);
 
 select tables_are(
   'public',
@@ -204,6 +204,28 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
     ('add_reaction', array['uuid', 'uuid', 'text', 'text']),
     ('remove_reaction', array['uuid', 'uuid', 'text'])
   ) as f(name, args);
+
+-- Slice 9 (AC-42 to AC-45): the DM write functions are service_role only; the two read helpers run
+-- as the caller (security invoker) and are never open to anon
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-42 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('start_dm', array['uuid', 'uuid', 'uuid[]', 'text']),
+    ('add_dm_participants', array['uuid', 'uuid', 'uuid[]', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('start_dm', array['uuid', 'uuid', 'uuid[]', 'text']),
+    ('add_dm_participants', array['uuid', 'uuid', 'uuid[]', 'text'])
+  ) as f(name, args);
+select function_privs_are('public', f.name, f.args, 'authenticated', array['EXECUTE'],
+  format('AC-45 · authenticated can execute %s (security invoker, under RLS)', f.name))
+  from (values ('dm_state', array['uuid']), ('dm_candidates', array['uuid', 'text'])) as f(name, args);
+select function_privs_are('public', f.name, f.args, 'anon', array[]::text[],
+  format('AC-45 · anon cannot execute %s', f.name))
+  from (values ('dm_state', array['uuid']), ('dm_candidates', array['uuid', 'text'])) as f(name, args);
 
 select * from finish();
 rollback;
