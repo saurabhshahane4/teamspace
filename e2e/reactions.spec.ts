@@ -57,6 +57,8 @@ test.describe("reactions @smoke", () => {
     await chip(vikram, body, "👍 2").hover();
     await expect(vikram.getByRole("tooltip")).toContainText("Priya");
     await expect(vikram.getByRole("tooltip")).toContainText("You");
+    // Clicking left the chip focused, which also shows the list: blur, then move the pointer away.
+    await chip(vikram, body, "👍 2").evaluate((el) => (el as HTMLElement).blur());
     await vikram.mouse.move(0, 0);
     await expect(vikram.getByRole("tooltip")).toBeHidden();
     await chip(vikram, body, "👍 2").focus();
@@ -79,8 +81,12 @@ test.describe("reactions @smoke", () => {
     const { vikram, priya, channel, body } = await sharedChannel(browser);
     await priya.goto(channelPath(channel.id));
     await live(priya);
+    const stored = priya.waitForResponse(
+      (response) => response.url().includes("/reactions/") && response.request().method() === "PUT",
+    );
     await react(priya, body, "🔥");
     await expect(chip(priya, body, "🔥 1")).toBeVisible();
+    expect((await stored).status()).toBe(204);
     await priya.reload();
     await expect(chip(priya, body, "🔥 1")).toHaveAttribute("aria-pressed", "true");
     await vikram.goto(channelPath(channel.id));
@@ -153,9 +159,9 @@ test.describe("reactions @smoke", () => {
     await expect(chip(priya, text, "👍 1")).toHaveAttribute("aria-disabled", "true");
     await row(priya, text).hover();
     await expect(row(priya, text).getByRole("button", { name: "Add reaction" })).toHaveCount(0);
-    await chip(priya, text, "👍 1").click();
+    await chip(priya, text, "👍 1").click({ force: true });
     await expect(chip(priya, text, "👍 1")).toBeVisible();
-    await vikram.reload();
+    await vikram.goto(channelPath(id));
     await expect(chip(vikram, text, "👍 1")).toBeVisible();
   });
 

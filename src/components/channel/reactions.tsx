@@ -82,6 +82,8 @@ function ReactionChip({
 export function ReactionPicker({ messageId }: { messageId: string }) {
   const reactions = useReactions();
   const [open, setOpen] = useState(false);
+  /** Opens upward near the bottom of the scrolling list, where a popover below would be clipped. */
+  const [upward, setUpward] = useState(false);
   const wrapper = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -122,7 +124,12 @@ export function ReactionPicker({ messageId }: { messageId: string }) {
         aria-haspopup="true"
         aria-expanded={open}
         onKeyDown={open ? onKeyDown : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          const edge = trigger.current?.closest("section, aside")?.getBoundingClientRect().bottom;
+          const below = trigger.current?.getBoundingClientRect().bottom ?? 0;
+          setUpward(edge !== undefined && edge - below < 180);
+          setOpen((value) => !value);
+        }}
         className="flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       >
         <SmilePlus aria-hidden size={16} />
@@ -131,7 +138,7 @@ export function ReactionPicker({ messageId }: { messageId: string }) {
         <div
           role="group"
           aria-label="Choose a reaction"
-          className="absolute top-full right-0 z-20 mt-100 grid grid-cols-6 gap-050 rounded-md border border-ink-muted bg-surface p-100 shadow-modal"
+          className={`absolute right-0 z-20 grid w-max ${upward ? "bottom-full mb-100" : "top-full mt-100"} grid-cols-6 gap-050 rounded-md border border-ink-muted bg-surface p-100 shadow-modal`}
         >
           {REACTION_PALETTE.map((emoji) => (
             <button

@@ -114,6 +114,7 @@ export function useReactionsStore(viewerId: string, canReact: boolean): Reaction
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
     },
     [],
   );

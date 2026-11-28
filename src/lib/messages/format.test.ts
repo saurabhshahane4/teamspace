@@ -64,6 +64,12 @@ describe("AC-47 · inline markers", () => {
     expect(inline("2*3*4")).toEqual([text("2*3*4")]);
   });
 
+  it("AC-47 · a doubled marker is typed text (__init__, **x**, window.__x)", () => {
+    expect(inline("__init__")).toEqual([text("__init__")]);
+    expect(inline("**x**")).toEqual([text("**x**")]);
+    expect(inline("a.__b and c.__d")).toEqual([text("a.__b and c.__d")]);
+  });
+
   it("AC-47 · the first closing marker wins", () => {
     expect(inline("*a* and *b*")).toEqual([
       { type: "bold", children: [text("a")] },

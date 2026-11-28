@@ -141,7 +141,13 @@ export function parseInline(text: string, depth = 0): Inline[] {
       }
     }
 
-    if (isMarker(char) && depth < MAX_DEPTH && !isWord(text[i - 1]) && !isSpace(text[i + 1])) {
+    if (
+      isMarker(char) &&
+      depth < MAX_DEPTH &&
+      !isWord(text[i - 1]) &&
+      !isSpace(text[i + 1]) &&
+      text[i + 1] !== char
+    ) {
       const close = closerOf(text, i, char);
       if (close !== -1) {
         flush();
@@ -168,7 +174,14 @@ export function parseInline(text: string, depth = 0): Inline[] {
  */
 function closerOf(text: string, open: number, marker: Marker): number {
   for (let at = text.indexOf(marker, open + 2); at !== -1; at = text.indexOf(marker, at + 1)) {
-    if (!isSpace(text[at - 1]) && !isWord(text[at + 1])) return at;
+    // A doubled marker (`__init__`, `**x**`) is typed text, not formatting.
+    if (
+      !isSpace(text[at - 1]) &&
+      text[at - 1] !== marker &&
+      text[at + 1] !== marker &&
+      !isWord(text[at + 1])
+    )
+      return at;
   }
   return -1;
 }

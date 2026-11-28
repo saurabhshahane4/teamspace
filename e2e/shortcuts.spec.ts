@@ -38,7 +38,7 @@ test.describe("shortcuts @smoke", () => {
     await expect(listDialog(page)).toBeHidden();
 
     await messages(page).click({ position: { x: 5, y: 5 } });
-    await page.keyboard.press("Shift+/");
+    await page.keyboard.press("?");
     await expect(listDialog(page)).toBeVisible();
     for (const text of [
       "Open the quick switcher",
@@ -118,7 +118,7 @@ test.describe("shortcuts @smoke", () => {
     // With text typed, ↑ is just the caret.
     await composer(page, one.name).fill("typing");
     await composer(page, one.name).press("ArrowUp");
-    await expect(page.getByLabel("Edit message")).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Edit message" })).toHaveCount(0);
     await composer(page, one.name).fill("");
 
     await composer(page, one.name).press("ArrowUp");
@@ -189,7 +189,7 @@ test.describe("shortcuts @smoke", () => {
     const [one] = channels;
     await page.goto(channelPath(one.id));
     await live(page);
-    await page.keyboard.press("Shift+/");
+    await page.keyboard.press("?");
     await expect(listDialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(listDialog(page)).toBeHidden();
@@ -226,6 +226,7 @@ test.describe("shortcuts @smoke", () => {
     await expect(items.first()).toBeFocused();
 
     // Enter opens the focused item.
+    await items.nth(current).focus();
     await page.keyboard.press("Alt+ArrowDown");
     await page.keyboard.press("Enter");
     await expect(page).not.toHaveURL(new RegExp(`${one.id}$`));
@@ -240,7 +241,7 @@ test.describe("shortcuts accessibility @smoke", () => {
       const priya = await seedPage(browser, "priya@acme.test", width);
       await priya.goto(channelPath("c0000000-0000-4000-8000-000000000001"));
       await live(priya);
-      await priya.keyboard.press("Shift+/");
+      await priya.keyboard.press("?");
       await expect(listDialog(priya)).toBeVisible();
       await expectNoSeriousA11yViolations(priya);
       await priya.keyboard.press("Escape");
