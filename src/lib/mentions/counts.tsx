@@ -91,7 +91,7 @@ export function MentionBadge({ channelId, initial }: { channelId: string; initia
   return (
     <span
       data-mention-badge
-      className="ml-auto shrink-0 rounded-pill bg-badge-bg px-150 small text-on-accent"
+      className="ml-auto shrink-0 rounded-pill bg-badge-bg px-150 small text-badge-text"
     >
       {count > 99 ? "99+" : count}
       <span className="sr-only">{count === 1 ? " mention" : " mentions"}</span>

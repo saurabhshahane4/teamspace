@@ -38,7 +38,7 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
   const nav = { workspaceId, channels, activeChannelId: null, canBrowse, canInvite };
 
   return (
-    <div className="flex h-dvh">
+    <div className="flex min-h-0 flex-1">
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
         <NarrowChannelMenu {...nav} />
