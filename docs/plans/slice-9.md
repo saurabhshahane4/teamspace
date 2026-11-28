@@ -42,6 +42,7 @@ Notes:
 | 7 | `sidebar_state` lists `kind = 'channel'` only (signature unchanged). New `dm_state(ws)` (invoker): id, kind, unread_count, mention_count, participants (id, display name, avatar colour, role), last activity; new `dm_candidates(ws, prefix)` (invoker): who the caller may message, max 20 |
 | 8 | Trigger on `channel_member` insert/delete of a DM: `participants.changed { channelId }` on `channel:{id}` (ids only; the added person and the leaver also get `membership.changed` on their `user:{id}` topic from the existing trigger) |
 | 9 | `pnpm db:types`, committed |
+| 10 | A second migration, `slice9_dm_activity` (added when the e2e runs showed Realtime's topic cap, Q-S9-20): trigger on `message` insert in a DM sends `dm.message.created` (ids only) to each other participant's `user:{id}` topic; pgTAP `dm_activity.test.sql`. The sidebar's providers don't subscribe to conversations one by one |
 
 pgTAP (written first): `direct_messages.test.sql` (functions, uniqueness, caps, leave), `rls_direct_messages.test.sql` (the matrix below), `dm_generic_functions.test.sql` (every generic function refuses what it should), `grants.test.sql` and `realtime` payload tests extended.
 
@@ -134,6 +135,7 @@ The owner delegated these: **decided by Claude on the owner's behalf, 2026-11-28
 | Q-S9-16 | Quick switcher (Ctrl/⌘+K) | Lists conversations as well as channels (from `sidebar_state` and `dm_state`, so only the caller's own). AC-50 stays Slice 10 | `screens.md` SCR-04 |
 | Q-S9-17 | Mentions, reactions, drafts, threads | No DM-specific code: `mention_candidates` is "members of this channel", so only participants are mentionable (AC-45); reactions, drafts (`draftKey` by channel id) and threads follow the channel id | — |
 | Q-S9-18 | Rate limits | None beyond the 8-person cap and the existing message limit (no AC names one; as Q-S8-8). Revisit with Slice 11 | `api.md` §5 |
+| Q-S9-20 | How the sidebar hears about new messages in conversations | Not one Realtime topic per conversation. Channels are listened to one by one (at most 200, usually a few dozen), but a person can have far more conversations, and Realtime caps the topics one connection may join: the Slice 9 e2e runs hit `ChannelRateLimitReached: Too many channels` once the seed users had dozens of DMs, and the whole page stopped joining topics. So a trigger sends `dm.message.created` (ids only) to each other participant's own `user:{id}` topic, which the page joins anyway; the open conversation still counts through its own topic. A second migration (`slice9_dm_activity`) adds it | `data-model.md` §7.2, `api.md` §6 |
 | Q-S9-19 | Whose names does a guest see in a DM | The participants' own, under the same `profile` RLS as everywhere (AC-09): `shares_channel` counts the DM itself, so a participant can read the others; the pair rule already guarantees a guest was allowed to meet them | `data-model.md` §6 |
 
 ## 7. After this slice

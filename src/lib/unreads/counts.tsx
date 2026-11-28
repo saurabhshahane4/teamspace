@@ -46,6 +46,7 @@ export function UnreadCountsProvider({
   viewerId,
   openChannelId,
   initial,
+  directIds = [],
   children,
 }: {
   workspaceId: string;
@@ -54,6 +55,12 @@ export function UnreadCountsProvider({
   openChannelId: string | null;
   /** `sidebar_state.unread_count` per listed channel and `dm_state.unread_count` per conversation. */
   initial: Record<string, number>;
+  /**
+   * The ids in `initial` that are direct messages. Their counts move from `dm.message.created` on
+   * the user's own topic, so they get no topic of their own here: Realtime caps how many topics
+   * one connection may join (Q-S9-20).
+   */
+  directIds?: readonly string[];
   children: ReactNode;
 }) {
   const supabase = useSupabase();
@@ -115,7 +122,9 @@ export function UnreadCountsProvider({
     }),
     [counts, onEvent, refresh],
   );
-  const listened = Object.keys(initial).filter((id) => id !== openChannelId);
+  const listened = Object.keys(initial).filter(
+    (id) => id !== openChannelId && !directIds.includes(id),
+  );
   return (
     <UnreadCountsContext.Provider value={value}>
       {listened.map((channelId) => (

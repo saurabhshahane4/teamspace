@@ -415,6 +415,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
       const next = await refreshView();
       if (event.status === "approved" && next?.membership === "member") await loadMessages();
     },
+    // Q-S9-20 (AC-26): a new message in one of the viewer's other conversations raises its count;
+    // the open one has its own topic, which counts it already.
+    (event) => {
+      if (event.channelId !== channelId) unreads?.onEvent({ ...event, type: "message.created" });
+    },
   );
 
   // hld §4.6: being read = a member, in a visible tab, with the channel's newest message in view.

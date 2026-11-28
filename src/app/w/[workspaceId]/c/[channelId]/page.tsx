@@ -90,6 +90,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
           viewerId={userId}
           openChannelId={view?.membership === "member" ? channelId : null}
           initial={unreadCounts}
+          directIds={dms.map((dm) => dm.id)}
         >
           <div className="flex min-h-0 flex-1">
             <ChannelSidebar {...nav} />

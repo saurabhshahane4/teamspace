@@ -250,6 +250,7 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
 | `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
 | `reaction.changed` | `channel:{id}` | `{ messageId }` | Reread that message's reactions under RLS (and every watched message after a rejoin) | AC-46 |
+| `dm.message.created` | `user:{id}` (direct messages only) | `{ channelId, messageId, parentId, authorId, seq, changeSeq }` | Count it as an unread top-level message of that conversation, unless it is the open one (its own `channel:{id}` topic counts it) | AC-26, AC-45 |
 | `participants.changed` | `channel:{id}` (direct messages only) | `{ channelId }` | Re-read the conversation's `ChannelView` (header and participants list) | AC-43 |
 | `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |

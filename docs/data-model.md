@@ -335,6 +335,7 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `message_mention` insert | `mention.created` | `user:{user_id}` | `messageId, channelId` |
 | `reaction` insert / delete | `reaction.changed` | `channel:{channel_id}` | `messageId` |
 | `channel_member` insert / delete of a direct message | `participants.changed` | `channel:{channel_id}` | `channelId` |
+| `message` insert in a direct message | `dm.message.created`, once per other participant | `user:{participant_id}` | `channelId, messageId, parentId, authorId, seq, changeSeq` (the sidebar can't subscribe to every conversation: Q-S9-20) |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 

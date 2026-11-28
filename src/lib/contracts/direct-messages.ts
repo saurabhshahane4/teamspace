@@ -21,6 +21,43 @@ export type StartDmBody = z.infer<typeof StartDmBody>;
 export const AddParticipantsBody = z.strictObject({ userIds: OtherPeople });
 export type AddParticipantsBody = z.infer<typeof AddParticipantsBody>;
 
+/**
+ * Sent to each other participant's own `user:{id}` topic for a new message in a direct message
+ * (Q-S9-20). The sidebar can't subscribe to every conversation (Realtime caps the topics one
+ * connection may join), so this is how its unread count moves (AC-26). Ids only.
+ */
+export const DmMessageCreated = z.strictObject({
+  type: z.literal("dm.message.created"),
+  channelId: z.uuid(),
+  messageId: z.uuid(),
+  parentId: z.uuid().nullable(),
+  authorId: z.uuid(),
+  seq: z.number().int(),
+  changeSeq: z.number().int(),
+  v: z.literal(1),
+});
+export type DmMessageCreated = z.infer<typeof DmMessageCreated>;
+
+/** A `dm.message.created` broadcast, or null. Contract keys only, as `parseMentionCreated`. */
+export function parseDmMessageCreated(payload: unknown): DmMessageCreated | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { type, channelId, messageId, parentId, authorId, seq, changeSeq, v } = payload as Record<
+    string,
+    unknown
+  >;
+  const parsed = DmMessageCreated.safeParse({
+    type,
+    channelId,
+    messageId,
+    parentId,
+    authorId,
+    seq,
+    changeSeq,
+    v,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
 /** Sent to channel:{id} when someone joins or leaves a direct message (AC-43). Ids only. */
 export const ParticipantsChanged = z.strictObject({
   type: z.literal("participants.changed"),

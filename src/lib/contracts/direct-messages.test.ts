@@ -3,6 +3,7 @@ import { ChannelView } from "./channels";
 import {
   AddParticipantsBody,
   MAX_DM_PEOPLE,
+  parseDmMessageCreated,
   parseParticipantsChanged,
   StartDmBody,
 } from "./direct-messages";
@@ -49,6 +50,43 @@ describe("AC-43 · participants.changed", () => {
     expect(parseParticipantsChanged({ type: "participants.changed", v: 1 })).toBeNull();
     expect(parseParticipantsChanged(null)).toBeNull();
     expect(parseParticipantsChanged("participants.changed")).toBeNull();
+  });
+});
+
+describe("AC-26 · dm.message.created", () => {
+  const messageId = "c0000000-0000-4000-8000-00000000000a";
+  const authorId = "a0000000-0000-4000-8000-000000000002";
+  const payload = {
+    type: "dm.message.created",
+    channelId,
+    messageId,
+    parentId: null,
+    authorId,
+    seq: 3,
+    changeSeq: 3,
+    v: 1,
+  };
+
+  it("parses Realtime's payload, which adds its own id to the contract's keys", () => {
+    expect(parseDmMessageCreated({ ...payload, id: realtimeId })).toEqual(payload);
+  });
+
+  it("AC-26 · carries ids and numbers only: a body or any other key is dropped, a bad shape rejected", () => {
+    expect(parseDmMessageCreated({ ...payload, body: "secret words" })).toEqual(payload);
+    expect(parseDmMessageCreated({ ...payload, v: 2 })).toBeNull();
+    expect(parseDmMessageCreated({ ...payload, channelId: "nope" })).toBeNull();
+    expect(parseDmMessageCreated({ ...payload, type: "message.created" })).toBeNull();
+    expect(parseDmMessageCreated(null)).toBeNull();
+  });
+
+  it("AC-26 · fits the unread logic's message.created shape once its type is set", () => {
+    const parsed = parseDmMessageCreated(payload)!;
+    expect({ ...parsed, type: "message.created" as const }).toMatchObject({
+      channelId,
+      parentId: null,
+      authorId,
+      seq: 3,
+    });
   });
 });
 
