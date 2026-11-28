@@ -114,6 +114,17 @@ Seed users (data-model §9) × tables × operations. For each cell the test asse
 | Meera (guest) | read, post (a participant) | 0 rows; `channel_not_found` | Priya only (shares `#project-x`) |
 | Anonymous | nothing | nothing | nothing |
 
+**Search (Slice 10, ADR-0018, AC-48).** `search_messages` is a definer function, so its matrix is tested apart: for each caller, with the same word in every message below, the ids it returns equal the ids a plain `select` on `message` returns as that caller (`search.test.sql`):
+
+| Caller | Public channel | Private channel they're in | Private channel they're not in | A DM they're in | A DM they're not in | Deleted, or the old text of an edited message |
+|---|---|---|---|---|---|---|
+| Member | found | found | **not found** | found | **not found** | never |
+| **Admin, not a member** | found | found if a member | **not found** (no override) | found if a participant | **not found** | never |
+| Invited guest | **not found** | found (invited) | not found | found if a participant | not found | never |
+| Uninvited guest | not found | not found | not found | found if a participant | not found | never |
+| A member who left the private channel | found | **not found** from the moment they leave | not found | — | — | never |
+| Anonymous | cannot execute the function | | | | | |
+
 ### 5.4 AC-14 test map
 
 | Condition | Layer | Test |

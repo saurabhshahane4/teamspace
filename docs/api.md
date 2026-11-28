@@ -208,6 +208,9 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Sidebar | `rpc('sidebar_state', { ws })` (channels only) | SCR-02 | AC-12, AC-23, AC-26 |
 | Direct messages | `rpc('dm_state', { ws })`: id, kind, unread, mentions, the other participants, newest activity first | SCR-02 | AC-23, AC-26, AC-45 |
 | People to message | `rpc('dm_candidates', { ws, prefix })`: only people the caller may message (AC-44), max 20 | SCR-09 | AC-42, AC-44 |
+| Search | `rpc('search_messages', { ws, p_words, p_phrases, p_prefix, p_in, p_authors, p_before_at, p_before_id, p_limit })`: messages and thread replies the caller can read now, newest first, 20 per page (asks for 21). The application parses the box text (`src/lib/search/query.ts`), resolves `from:@name` to ids through `profile` as the caller, and reads author names as the caller. There is no endpoint, no audit row and no new error code: what the caller can't read is simply absent (ADR-0018) | SCR-08 | AC-48, AC-07, AC-21, AC-45 |
+| Quick switcher | `channel` where `workspace_id`, `kind = 'channel'` (own and public channels under RLS), `rpc('dm_state')`, `rpc('find_people', { ws, q })` (max 8); choosing a person calls `POST /api/workspaces/:wsId/dms` (§3.3a) | SCR-04 | AC-50, AC-44 |
+| Open at a message | `message` by id (for its `seq`), then 25 top-level messages with `seq <=` it and 25 with `seq >` it, as for "Open at first unread"; the page reads `?at=<messageId>` | SCR-04 | AC-49, AC-19 |
 | Latest messages | `message` where `channel_id`, `parent_id is null`, order `seq desc`, limit 50 | SCR-04 | AC-17, AC-19 |
 | Older or newer page | same with `seq < cursor` or `seq > cursor` | SCR-04 | AC-19 |
 | Open at first unread | 25 with `seq <= last_read_seq` + 25 with `seq > last_read_seq` | SCR-04 | AC-27 |

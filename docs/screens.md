@@ -25,7 +25,7 @@
 | SCR-05 | Thread panel | Side panel | MVP | US-10, US-11 | J-09 to J-11 |
 | SCR-06 | Channel members + settings | Modal | MVP | US-05, US-06, US-12 | J-05, J-06, J-07, J-12 |
 | SCR-07 | Create channel | Modal | MVP | US-03 | J-03 |
-| SCR-08 | Search | Page | Release 2 (Slice 10) | US-20, US-21 | to be written |
+| SCR-08 | Search | Page | Release 2 (Slice 10) | US-20, US-21 | — |
 | SCR-09 | Direct messages | Main area + modal | Release 2 (Slice 9) | US-16, US-17 | — |
 | SCR-10 | Profile + presence | Modal | MVP | US-12 | J-12 |
 | SCR-11 | Activity and notifications | Panel | Release 2 (Slice 11) | US-22, US-23 | to be written |
@@ -64,7 +64,7 @@
 - **Entry points:** E-02; after sign-in, workspace creation or accepting an invitation
 - **Key elements:**
   - **Header:** workspace name · user avatar with presence (opens SCR-10)
-  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only) · **"Direct messages"** (Slice 9, SCR-09): a heading with a "New message" icon button, then one row per conversation, newest activity first: person or people icon, the other participants' names, bold with the same unread count and mention badge as a channel row (AC-23, AC-26), the draft pencil (AC-62); "No direct messages yet" when empty. Shown to guests too
+  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only) · **"Search"** (Slice 10, SCR-08): a link with a search icon above the "Channels" heading, "Search" · **"Direct messages"** (Slice 9, SCR-09): a heading with a "New message" icon button, then one row per conversation, newest activity first: person or people icon, the other participants' names, bold with the same unread count and mention badge as a channel row (AC-23, AC-26), the draft pencil (AC-62); "No direct messages yet" when empty. Shown to guests too
   - **Main area:** the current channel (SCR-04) or Browse (SCR-13)
 
 | State | When | What the user sees | AC |
@@ -138,7 +138,10 @@
 | Formatted | A message uses the formatting subset | Bold, italic, strike, inline code (`code` type, `ink-muted` tint), fenced code blocks (scroll sideways, never wrap), quotes (left rule), bulleted and numbered lists, links in `link` colour that open in a new tab; anything else shows as typed | AC-47 |
 | Draft restored | Opened with unsent text kept | The composer holds the text (and the mentions picked); Send is enabled | AC-62 |
 | Shortcuts | `?` outside a text field | A dialog lists every shortcut (Modal default); Esc closes it | AC-63 |
-| Quick switcher | Ctrl/⌘+K | A dialog with a search field and a list of the channels in the sidebar; type to filter, ↑/↓ to move, Enter opens, Esc closes. Minimal until Slice 10 (Q-S8-9) | AC-63 |
+| Quick switcher | Ctrl/⌘+K | A dialog (Modal default, native `dialog`) titled "Go to…" with one combobox field "Go to a channel, conversation or person" and a listbox below it, grouped **Channels** (the ones the person is in, then public ones they could join, marked "Not joined"), **Direct messages**, **People** (people they may message, AC-44; only once something is typed) and **Search** ("Search messages for “…”", last, once something is typed). Opened empty it lists the person's own channels and conversations. Typing filters: a name that starts with the text first, then a word that starts with it, then contains it; at most 12 entries. ↑/↓ move (wrapping), Home/End jump, Enter opens the highlighted entry, Esc closes and returns focus. A person opens their one-to-one (or starts it, as "Message" does); "Search" opens SCR-08. Screen readers: WAI-ARIA combobox with listbox (`aria-activedescendant`, `aria-selected`, groups labelled), and a polite status "n results" or "No matches". Below `tablet` it's a full-width sheet | AC-50, AC-63 |
+| Quick switcher: nothing found | Text matches no channel, conversation or person | "No matches" in the status line; the "Search messages for “…”" option stays | AC-50 |
+| Quick switcher: can't message | A person is picked and `POST /dms` answers 404 | Inline "You can't message that person." under the field; the switcher stays open | AC-44 |
+| Search target | A result link opens the channel page with `?at=<messageId>` (a reply also `&thread=<parentId>&reply=<replyId>`) | The page opens on the 50 top-level messages around that message instead of the latest, scrolled so the message is mid-screen and highlighted (`mention-me-bg` plus a 2 px focus-colour outline, kept for the visit, `data-search-target`); older messages load on scrolling up and newer ones on scrolling down, as always (AC-19, AC-27). For a reply the thread panel opens and the reply is highlighted. If the message is gone the page opens at the latest messages | AC-49 |
 | Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
 
 **Request states in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, D-2). All three are the Composer's *disabled-with-reason* variant (handoff §2): one bordered box (`border-ink-muted`, `radius-md`, `space-300` padding) in the composer's place, with the reason (`body-strong`, `ink`), an optional detail line (`small`, `ink-muted`) and at most one button on the right (it wraps below the text at narrow widths). No new components.
@@ -250,6 +253,37 @@
 - **ACs covered:** AC-05, AC-11, AC-35
 - **Components:** modal, input, radio-group, button, inline-error
 - **Responsive:** narrow → full-screen sheet.
+
+### SCR-08 · Search
+
+- **Purpose:** Find a past message or thread reply by its words, and open it (US-20). Slice 10; specified from existing components and tokens only (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-10.md` Q-S10-5 to Q-S10-11, Q-S10-14, Q-S10-18; ADR-0018).
+- **Entry points:** the sidebar's "Search" link (SCR-02) · "Search messages for …" in the quick switcher (SCR-04) · the URL `/w/:ws/search?q=…`
+- **Key elements:**
+  - **Search field** in a `role="search"` form: label "Search messages" (visible), placeholder `Search words, "a phrase", in:#channel, from:@person`, a "Search" button (primary). Submitting writes `?q=` to the URL (so Back works and a result list can be shared) and moves focus to the results heading.
+  - **Filters hint** under the field (`small`, `ink-muted`): "Narrow with in:#channel and from:@person. Use quotes for an exact phrase."
+  - **Results heading** (`title`): "n results" is not known in advance, so it reads "Results for “…”" with the count of loaded results in a polite live region ("20 results loaded").
+  - **Result list** (`ol`, one `li` per message, each one a link to the message): channel (`#name` with a lock when private, or the people's names for a direct message, with a people icon) · "Not joined" label for a public channel the person hasn't joined · author (avatar sm, name) · time (`small`, `ink-muted`) · a snippet of about 160 characters of the text with the matched words in `mark` (`mention-me-bg` background, `ink` text; not colour alone: the match is also bold) · "Reply in thread" label for a thread reply. A deleted message is never listed.
+  - **"Show more"** (secondary button) when there is another page; while loading it shows the spinner and is disabled.
+- **Highlight rules:** whole words and phrase words match exactly (case-insensitive), the word being typed matches by prefix. Marks are React elements built from text: message text is never HTML (security rule 7).
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Start | `/search` with no `q` | The field focused; the hint; "Search finds messages in channels and conversations you can read." | AC-48 |
+| Add a word | `q` has filters only (`in:#general`) or nothing searchable | "Add a word to search for." under the field; no results region | AC-48 |
+| Loading | A search is being read (server render shows the results, so this is the "Show more" and Retry case) | Spinner on the button; the list stays | AC-48 |
+| Results | Matches found | The list, newest first; "Show more" if there is another page | AC-48 |
+| No results | Nothing matches (including everything the person can't read) | "No messages match “…”." and a tip: "Check the spelling, use fewer words, or search another channel." Never says whether a private channel exists | AC-48, AC-07, AC-45 |
+| Error | The read failed | "Couldn't search. Try again." with Retry | NEW |
+| Channel unknown | `in:#name` names no channel the person can read | Same as No results (no hint that the channel exists) | AC-07 |
+| Person unknown | `from:@name` matches nobody the person can see | Same as No results | AC-09 |
+| Opening a result | A result link is followed | The channel or conversation page at that message (SCR-04 "Search target") | AC-49 |
+
+**Role variants:** members and admins search the channels they're in, public channels (marked "Not joined") and their conversations; an admin gets no more than a member; a guest searches only their invited channels and their own conversations, and `from:@` finds only people they share a channel with.
+
+- **ACs covered:** AC-48, AC-49 (opening), AC-07, AC-21, AC-45 (what never appears)
+- **Components:** input, button, avatar, channel-list-item (icons), empty-state, inline-error
+- **Responsive:** one column at all widths; the field and button stack below `tablet`; result rows wrap the snippet; the "Search" sidebar link is in the narrow channel menu.
+- **Not live:** the list is a snapshot of when it was read; a message posted or deleted later changes it on the next search.
 
 ### SCR-09 · Direct messages
 
@@ -363,7 +397,6 @@
 
 | ID | Screen | Notes for later |
 |---|---|---|
-| SCR-08 | Search | Results must respect AC-07 and AC-21: no private content for non-members |
 | SCR-11 | Notifications | List of mentions; reuses message-row; links to E-06 |
 
 ---
