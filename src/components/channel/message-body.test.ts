@@ -81,8 +81,7 @@ describe("security rule 7 · no raw HTML sinks in the source", () => {
         if (entry.isDirectory()) walk(full);
         else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
           const source = readFileSync(full, "utf8");
-          if (sink.test(source))
-            offenders.push(path.relative(root, full));
+          if (sink.test(source)) offenders.push(path.relative(root, full));
         }
       }
     };

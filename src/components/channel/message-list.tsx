@@ -6,7 +6,9 @@ import type { Row } from "@/lib/messages/apply";
 import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { useMentionView } from "./mentions";
+import { useReactions } from "@/lib/reactions/provider";
 import { MessageBody } from "./message-body";
+import { MessageReactions, ReactionPicker } from "./reactions";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -20,6 +22,9 @@ interface MessageListProps {
   hasOlder: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
+  /** The message being edited inline (AC-18); the screen owns it so ↑ can start one (AC-63). */
+  editing: string | null;
+  onEditingChange: (id: string | null) => void;
   /** Saves an edit; resolves to an error message, or null when saved (AC-18). */
   onEdit: (id: string, body: string) => Promise<string | null>;
   onDelete: (id: string) => Promise<void>;
@@ -58,7 +63,7 @@ export function MessageList(props: MessageListProps) {
   });
   /** Opens at the "New messages" line once, when the visit started with unreads (AC-27). */
   const anchored = useRef(firstUnreadId === null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const { editing, onEditingChange: setEditing } = props;
   const [confirming, setConfirming] = useState<Row | null>(null);
 
   // Older page prepended: keep the reader's place. New message at the end: follow it.
@@ -293,6 +298,8 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
 
 function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps) {
   const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
+  // AC-46: anyone who can post here may react; previewers only see the chips.
+  const canReact = Boolean(useReactions()?.canReact) && row.status === undefined;
   // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
   // row reports itself seen once it is on screen (AC-23).
   const view = useMentionView();
@@ -351,10 +358,12 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
             />
           </div>
         )}
+        {row.status === undefined && !editing && <MessageReactions messageId={row.id} />}
         <ReplySummary row={row} onOpen={actions.onOpenThread} />
       </div>
-      {(canReply || own) && !editing && (
+      {(canReact || canReply || own) && !editing && (
         <div className="flex items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:opacity-100">
+          {canReact && <ReactionPicker messageId={row.id} />}
           {canReply && (
             <button
               type="button"

@@ -442,7 +442,10 @@ describe("decideReaction", () => {
   it("AC-46 · allows a channel member to add and to remove, whatever their role", () => {
     for (const action of ["reaction.add", "reaction.remove"] as const)
       for (const role of ["member", "admin", "guest"] as const)
-        expect(decideReaction(action, facts({ role }))).toEqual({ allowed: true, workspaceId: "ws" });
+        expect(decideReaction(action, facts({ role }))).toEqual({
+          allowed: true,
+          workspaceId: "ws",
+        });
   });
 
   it("AC-46 · denies a reader who isn't a member with not_a_member, against the workspace", () => {

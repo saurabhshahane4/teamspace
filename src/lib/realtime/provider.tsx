@@ -28,6 +28,7 @@ import {
   typingTopic,
   userTopic,
 } from "@/lib/contracts/realtime";
+import { parseReactionChanged, type ReactionChanged } from "@/lib/contracts/reactions";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 // ADR-0003: one private Realtime topic per open channel, plus the user's own `user:{id}` topic.
@@ -146,19 +147,24 @@ export interface ChannelHandlers {
   onJoined?: () => void;
   /** Someone asked to join the channel (AC-33): re-read the count and the Requests list. */
   onJoinRequestCreated?: (event: JoinRequestCreated) => void;
+  /** A reaction on one of the channel's messages changed (AC-46): read that message's reactions. */
+  onReactionChanged?: (event: ReactionChanged) => void;
 }
 
 /**
  * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
- * `message.deleted` and `join_request.created` (api.md §6). Clients only listen here; database
- * triggers send.
+ * `message.deleted`, `reaction.changed` and `join_request.created` (api.md §6). Clients only
+ * listen here; database triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted,join_request.created",
+    "message.created,message.updated,message.deleted,join_request.created,reaction.changed",
     (event, payload) => {
-      if (event === "join_request.created") {
+      if (event === "reaction.changed") {
+        const parsed = parseReactionChanged(payload);
+        if (parsed) handlers.onReactionChanged?.(parsed);
+      } else if (event === "join_request.created") {
         const parsed = parseJoinRequestCreated(payload);
         if (parsed) handlers.onJoinRequestCreated?.(parsed);
       } else if (event === "message.created") {

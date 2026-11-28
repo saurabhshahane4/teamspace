@@ -1,16 +1,19 @@
 "use client";
 
-import { Hash, Lock } from "lucide-react";
+import { Hash, Lock, Pencil } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
+import { draftKey } from "@/lib/drafts/store";
+import { useHasDraft } from "@/lib/drafts/use-draft";
 import { MentionBadge } from "@/lib/mentions/counts";
+import { useShortcuts } from "@/lib/shortcuts/provider";
 import { formatUnread } from "@/lib/unreads";
 import { useUnreadCounts } from "@/lib/unreads/counts";
 
 /**
  * handoff §2 ChannelListItem: read, or unread (bold name and the unread count, "99+" above 99;
  * AC-26), with the mention badge (AC-23). Live inside an UnreadCountsProvider; elsewhere it shows
- * the server's count.
+ * the server's count. A pencil marks a channel with unsent text in its composer or a thread (AC-62).
  */
 export function ChannelLink({
   href,
@@ -32,9 +35,13 @@ export function ChannelLink({
   const live = useUnreadCounts();
   const unread = live ? (live.counts[channelId]?.count ?? unreadCount) : unreadCount;
   const Icon = visibility === "private" ? Lock : Hash;
+  // AC-62: the draft store is per user and workspace; without a workspace page there are no marks.
+  const scope = useShortcuts();
+  const draft = useHasDraft(scope ? draftKey(scope.userId, scope.workspaceId, channelId) : "-");
   return (
     <Link
       href={href}
+      data-sidebar-item
       aria-current={active ? "page" : undefined}
       data-unread={unread > 0 || undefined}
       className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
@@ -44,6 +51,12 @@ export function ChannelLink({
         {name}
       </span>
       {visibility === "private" && <span className="sr-only">(private)</span>}
+      {draft && (
+        <span data-draft className="shrink-0 text-ink-muted">
+          <Pencil aria-hidden size={12} />
+          <span className="sr-only">(draft)</span>
+        </span>
+      )}
       {unread > 0 && (
         <span
           data-unread-badge

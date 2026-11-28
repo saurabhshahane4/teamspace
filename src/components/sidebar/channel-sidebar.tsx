@@ -74,6 +74,7 @@ export function ChannelList({
       {canBrowse && (
         <Link
           href={`/w/${workspaceId}/browse`}
+          data-sidebar-item
           aria-current={browseActive ? "page" : undefined}
           className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
         >
@@ -84,6 +85,7 @@ export function ChannelList({
       {canInvite && (
         <Link
           href={`/w/${workspaceId}/invite`}
+          data-sidebar-item
           aria-current={inviteActive ? "page" : undefined}
           className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
         >

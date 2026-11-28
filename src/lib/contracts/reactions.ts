@@ -35,8 +35,7 @@ const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
  */
 export function isOneEmoji(value: string): boolean {
   if (value.length === 0 || value.length > 32) return false;
-  let graphemes = 0;
-  for (const _ of segmenter.segment(value)) if (++graphemes > 1) return false;
+  if (Array.from(segmenter.segment(value)).length !== 1) return false;
   return ONE_EMOJI.test(value);
 }
 
