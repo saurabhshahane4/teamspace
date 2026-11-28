@@ -173,8 +173,9 @@ describe("parseQuery · limits", () => {
 
   it(`AC-48 c6 · only the first ${MAX_QUERY_LENGTH} characters are read`, () => {
     const parsed = parseQuery(`${"a".repeat(MAX_QUERY_LENGTH + 500)} tail `);
-    expect(parsed.words.join("").length).toBe(MAX_QUERY_LENGTH);
-    expect(parsed.words).not.toContain("tail");
+    // The one long word is the word being typed; "tail" was cut off.
+    expect(parsed.prefix?.length).toBe(MAX_QUERY_LENGTH);
+    expect(parsed.words).toEqual([]);
   });
 });
 
