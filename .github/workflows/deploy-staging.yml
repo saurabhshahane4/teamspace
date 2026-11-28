@@ -59,8 +59,10 @@ jobs:
           version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
       - name: Apply migrations to staging
         run: |
-          supabase link --project-ref "${{ secrets.SUPABASE_STAGING_PROJECT_REF }}" --password "${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}"
-          supabase db push --password "${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}"
+          # CLI 3.x targets the local database unless --remote is given, and asks before changing a
+          # hosted one, so --yes confirms in this non-interactive job.
+          supabase link --project-ref "${{ secrets.SUPABASE_STAGING_PROJECT_REF }}"
+          supabase db push --remote --password "${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}" --yes
 
       - name: Build the image
         # NEXT_PUBLIC_* are inlined at build time and public by design. No server secret is a build arg.
