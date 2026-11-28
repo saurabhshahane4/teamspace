@@ -47,6 +47,7 @@ erDiagram
 ```sql
 create type workspace_role       as enum ('member', 'admin', 'guest');          -- RULE-1
 create type channel_visibility   as enum ('public', 'private');
+create type channel_kind         as enum ('channel', 'dm', 'group_dm');         -- ADR-0017
 create type join_request_status  as enum ('pending', 'approved', 'declined', 'expired', 'cancelled');
 create type invitation_status    as enum ('pending', 'accepted', 'revoked', 'expired');
 create type audit_outcome        as enum ('allowed', 'denied');
@@ -103,9 +104,13 @@ Max 500 members per workspace (BRD §8), checked in `accept_invitation`.
 | `created_at` | timestamptz | | |
 | `deleted_at` | timestamptz | null = live; a deleted channel reads as "not found" | AC-37 |
 | `last_seq` | bigint | not null default 0; per-channel counter (ADR-0003) | |
+| `kind` | channel_kind | not null default `channel`; `dm` (one to one) and `group_dm` (3 to 8 people) are direct messages (ADR-0017); **check: `kind <> 'channel'` ⇒ `visibility = 'private'`** | AC-42, AC-43, AC-45 |
+| `dm_key` | text | set only for `kind = 'dm'` (check): `least(a, b) \|\| ':' \|\| greatest(a, b)` of the two user ids | AC-42 |
 
-- `unique (workspace_id, name)`. Names are stored lowercase, so this is case-insensitive (AC-35).
-- Max 200 live channels per workspace (BRD §8), checked in `create_channel`.
+- Unique `(workspace_id, name) where kind = 'channel'`. Names are stored lowercase, so this is case-insensitive (AC-35). A direct message is stored as `dm-` plus its id without hyphens, which is never shown or unique-checked against channels (Q-S9-2).
+- Unique `(workspace_id, dm_key) where dm_key is not null`: one one-to-one per pair, whatever the timing (Q-S9-3, AC-42).
+- Max 200 live channels (`kind = 'channel'`) per workspace (BRD §8), checked in `create_channel`.
+- A direct message has no topic, no join requests and no public branch: it is `private`, so `private.can_read_channel` lets only its participants read it, and no admin branch exists to remove (AC-45).
 
 ### 4.5 `channel_member`
 
@@ -227,10 +232,10 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 |---|---|---|---|---|
 | `create_workspace(actor, name)` | Creates workspace; actor becomes `admin` | — | — | AC-04, AC-39 |
 | `create_channel(actor, ws, name, visibility, topic)` | Creates channel; creator becomes member | Role is member or admin; name rule and uniqueness; ≤ 200 channels | `channel.created` | AC-05, AC-35 |
-| `update_channel_topic(actor, channel, topic)` | Sets topic | Channel member | — | AC-11 |
-| `join_channel(actor, channel)` | Adds actor | Public: member or admin role. Private: admin only | Private: `channel.admin_joined` | AC-06, AC-14 (6) |
-| `leave_channel(actor, channel)` | Removes actor | Is a member | `channel.left` | AC-10, AC-15 |
-| `add_channel_member(actor, channel, user)` | Adds a workspace member | Actor is a channel member (private) or admin; target is a workspace member; a guest target must already have been invited to this channel (J-05 X2) | `channel.member_added` | AC-08 |
+| `update_channel_topic(actor, channel, topic)` | Sets topic | Channel member; not a direct message (`forbidden_role`, or `channel_not_found` for a non-participant) | — | AC-11, AC-45 |
+| `join_channel(actor, channel)` | Adds actor | Public: member or admin role. Private: admin only. A direct message is never joinable: `channel_not_found` unless the actor is in it (then `already_member`) | Private: `channel.admin_joined` | AC-06, AC-14 (6), AC-45 |
+| `leave_channel(actor, channel)` | Removes actor. A `group_dm` whose last participant leaves is soft-deleted | Is a member; a one-to-one can't be left (`forbidden_role`) | `channel.left`; `dm.left` for a group DM | AC-10, AC-15, AC-43 |
+| `add_channel_member(actor, channel, user)` | Adds a workspace member | Actor is a channel member (private) or admin; target is a workspace member; a guest target must already have been invited to this channel (J-05 X2). Never for a direct message: `channel_not_found` unless the actor is in it, then `forbidden_role` (use `add_dm_participants`) | `channel.member_added` | AC-08, AC-45 |
 | `remove_channel_member(actor, channel, user)` | Removes someone else | Admin only (assumption: no AC names who may remove; J-07 X6 needs it to exist) | `channel.member_removed` | AC-14 (1) |
 | `post_message(actor, channel, parent, body, client_msg_id)` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41 |
 | `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted | — | AC-18 |
@@ -239,9 +244,11 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
 | `add_reaction(actor, message, emoji, request_id)` | Inserts the reaction (idempotent: `changed: false` when it exists) | Message exists and isn't deleted and the actor can read its channel (else `message_not_found`); actor is a channel member (`not_a_member`); emoji 1–32 characters (`validation_failed`); ≤ 20 distinct emoji on the message (`limit_reached`) | — (denials audited by the route handler as `reaction.denied`, Q-S8-6) | AC-46 |
 | `remove_reaction(actor, message, emoji)` | Deletes the actor's own reaction (idempotent) | Same visibility and membership checks | — | AC-46 |
-| `request_join(actor, channel, request_id)` | Creates pending request | Workspace role member or admin (not guest: `channel_not_found`); private channel (`forbidden_role`); not a member; no pending request; last decline ≥ 7 days ago (`request_cooldown` + `retryAfter`); ≤ 10 requests per user per hour (`rate_limited` + `retryAfter`) | `join_request.created` | AC-32, AC-33 |
+| `request_join(actor, channel, request_id)` | Creates pending request | Not a direct message (`channel_not_found`, even for admins; `already_member` for a participant); workspace role member or admin (not guest: `channel_not_found`); private channel (`forbidden_role`); not a member; no pending request; last decline ≥ 7 days ago (`request_cooldown` + `retryAfter`); ≤ 10 requests per user per hour (`rate_limited` + `retryAfter`) | `join_request.created` | AC-32, AC-33 |
 | `decide_join_request(actor, request, approve, request_id)` | Approves (adds member through `add_channel_member`) or declines | Actor is a channel member and not a guest; request still pending (`join_request_not_found`) and not expired (`join_request_expired`) | `join_request.approved` / `declined` (+ `channel.member_added`) | AC-33, AC-34, AC-14 (5) |
-| `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel | `invitation.created` | RULE-2, AC-28, AC-29 |
+| `start_dm(actor, ws, users[], request_id)` | One other person: the existing one-to-one, or a new `dm` (`created: false` / `true`; unique `dm_key`, `on conflict do nothing`). 2 to 7 others: a new `group_dm`. Every participant becomes a member | Actor is in the workspace (`workspace_not_found`); 1 to 7 distinct people other than the actor (`validation_failed`); `private.may_message` for each person, and for every pair that includes a guest in a group (`channel_not_found`) | `dm.created` (new only) | AC-42, AC-43, AC-44 |
+| `add_dm_participants(actor, channel, users[], request_id)` | Adds people to a `group_dm` | Actor is a participant (else `channel_not_found`, admins included); the conversation is a group (`forbidden_role` for a one-to-one); pair rule for each new person against everyone present (`channel_not_found`); already in (`already_member`); ≤ 8 in all (`limit_reached`) | `dm.participant_added` per person | AC-43, AC-44 |
+| `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel, each a live **`kind = 'channel'`** channel (a DM can't be named, ADR-0017) | `invitation.created` | RULE-2, AC-28, AC-29 |
 | `resend_invitation(actor, invitation, token_hash)` | Revokes old, creates new with a fresh 7-day expiry | Actor is admin | `invitation.resent` | AC-30 |
 | `accept_invitation(user, token_hash)` | Adds workspace member and, for guests, channel members | Pending, not expired, email matches the user's | `invitation.accepted` | AC-28, AC-30, AC-38 |
 | `channel_preview(actor, channel)` | Returns what the actor may see of one channel (ADR-0004 A12 table) | Guest or outsider without access → `channel_not_found` | — | AC-07, AC-37 |
@@ -250,7 +257,9 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 
 | Function | Returns | AC |
 |---|---|---|
-| `sidebar_state(ws)` | Per channel the caller belongs to: id, name, visibility, unread count, unseen mention count | AC-12, AC-23, AC-26 |
+| `sidebar_state(ws)` | Per **channel** (`kind = 'channel'`) the caller belongs to: id, name, visibility, unread count, unseen mention count | AC-12, AC-23, AC-26 |
+| `dm_state(ws)` | Per direct message the caller is in, most recent activity first: id, kind, unread count, unseen mention count, the other participants (id, display name, avatar colour, role) | AC-23, AC-26, AC-45 |
+| `dm_candidates(ws, prefix)` | People the caller may message (`private.may_message`), name starts with prefix, max 20 | AC-42, AC-44 |
 | `mention_candidates(channel, prefix)` | Channel members whose name starts with prefix, max 8 | AC-22, AC-21 |
 
 ---
@@ -263,8 +272,9 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 |---|---|
 | `private.ws_role(ws)` | Returns the caller's role in workspace `ws`, or null |
 | `private.is_channel_member(ch)` | Caller has a `channel_member` row for `ch` |
-| `private.can_read_channel(ch)` | Channel not deleted, and caller is a member, **or** the channel is public and the caller's role in its workspace is `member` or `admin` |
-| `private.shares_channel(user)` | Caller and `user` are members of at least one common channel |
+| `private.can_read_channel(ch)` | Channel not deleted, and caller is a member, **or** the channel is public (`kind = 'channel'` only) and the caller's role in its workspace is `member` or `admin`. A direct message therefore reads for its participants alone: no admin branch (AC-45) |
+| `private.shares_channel(user)` | Caller and `user` are members of at least one common channel (a direct message counts, so participants can read each other's profile; the pair rule below decides who may start one) |
+| `private.may_message(a, b)` | `a` and `b` are different people in one workspace and, if either is a guest, they are members of a common live channel with `kind = 'channel'` (a DM never counts) — AC-44, R2-5 |
 
 `SELECT` policies for `authenticated` (no other policies exist):
 
@@ -273,7 +283,7 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `profile` | Own row; or `private.shares_channel(id)`; or a common workspace where the caller's role isn't `guest` | AC-09 (guests only see people in their channels) |
 | `workspace` | `private.ws_role(id) is not null` | |
 | `workspace_member` | Caller's role in that workspace isn't `guest`; or own row; or `private.shares_channel(user_id)` | AC-09 |
-| `channel` | `private.can_read_channel(id)` | AC-07, AC-09, AC-12 |
+| `channel` | `private.can_read_channel(id)` (a direct message: its participants only, whatever their role) | AC-07, AC-09, AC-12, AC-45 |
 | `channel_member` | `private.can_read_channel(channel_id)` | AC-11 |
 | `message` | `private.can_read_channel(channel_id)` | **AC-14**, AC-21, RULE-4 |
 | `message_mention` | `user_id = auth.uid() and private.can_read_channel(channel_id)` | AC-23 |
@@ -324,6 +334,7 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `channel_member` update of `last_read_seq` | `read_state.updated` | `user:{user_id}` | `channelId, lastReadSeq` |
 | `message_mention` insert | `mention.created` | `user:{user_id}` | `messageId, channelId` |
 | `reaction` insert / delete | `reaction.changed` | `channel:{channel_id}` | `messageId` |
+| `channel_member` insert / delete of a direct message | `participants.changed` | `channel:{channel_id}` | `channelId` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
@@ -344,6 +355,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | 0007 | `join_requests` | table, RLS, functions, triggers (lazy expiry, no job: Q-S7-9) |
 | 0008 | `invitations` | tables, RLS, column grants, functions |
 | R2-8 | `slice8_reactions` | `reaction`, RLS, `add_reaction` / `remove_reaction`, `reaction.changed` trigger (Release 2, Slice 8) |
+| R2-9 | `slice9_direct_messages` | `channel_kind`, `channel.kind` / `dm_key`, `may_message`, `start_dm`, `add_dm_participants`, `dm_state`, `dm_candidates`, `participants.changed`; generic channel functions made "channels only" (Release 2, Slice 9, ADR-0017) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

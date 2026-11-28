@@ -101,7 +101,7 @@ Names match `index.d.ts`. The listed states are the ones the screens rely on, so
 | SCR-06 Channel members + settings | MVP | Channel (members); Requests specified in `screens.md` (Slice 7) | AC-08, AC-10, AC-11, AC-24, AC-33, AC-34 |
 | SCR-07 Create channel | MVP | Create channel | AC-05, AC-11 |
 | SCR-08 Search | Stretch | not designed | (must respect AC-07, AC-21) |
-| SCR-09 Direct messages | Stretch | not designed | — |
+| SCR-09 Direct messages | Release 2 (Slice 9) | specified from existing components in `screens.md` (decided on the owner's behalf, `docs/plans/slice-9.md`); no new component or token | — |
 | SCR-10 Profile + presence | MVP | Channel (profile popover) | AC-24 |
 | SCR-11 Notifications | Stretch | not designed | — |
 | SCR-12 Invite people | MVP | Invite people | AC-28, AC-29, AC-30 |

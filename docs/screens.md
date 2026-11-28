@@ -26,7 +26,7 @@
 | SCR-06 | Channel members + settings | Modal | MVP | US-05, US-06, US-12 | J-05, J-06, J-07, J-12 |
 | SCR-07 | Create channel | Modal | MVP | US-03 | J-03 |
 | SCR-08 | Search | Page | Release 2 (Slice 10) | US-20, US-21 | to be written |
-| SCR-09 | Direct messages | Main area | Release 2 (Slice 9) | US-16, US-17 | to be written |
+| SCR-09 | Direct messages | Main area + modal | Release 2 (Slice 9) | US-16, US-17 | — |
 | SCR-10 | Profile + presence | Modal | MVP | US-12 | J-12 |
 | SCR-11 | Activity and notifications | Panel | Release 2 (Slice 11) | US-22, US-23 | to be written |
 | SCR-12 | Invite people | Modal | MVP | US-14 | J-14 |
@@ -64,7 +64,7 @@
 - **Entry points:** E-02; after sign-in, workspace creation or accepting an invitation
 - **Key elements:**
   - **Header:** workspace name · user avatar with presence (opens SCR-10)
-  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only)
+  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only) · **"Direct messages"** (Slice 9, SCR-09): a heading with a "New message" icon button, then one row per conversation, newest activity first: person or people icon, the other participants' names, bold with the same unread count and mention badge as a channel row (AC-23, AC-26), the draft pencil (AC-62); "No direct messages yet" when empty. Shown to guests too
   - **Main area:** the current channel (SCR-04) or Browse (SCR-13)
 
 | State | When | What the user sees | AC |
@@ -223,6 +223,7 @@
 
 | Role | Differences |
 |---|---|
+| Member (any channel with others) | Each other person's row has a "Message" button (Slice 9, AC-42): it starts or opens the one-to-one (SCR-09); everyone listed shares the channel with the viewer, so it is always allowed. Direct messages have no SCR-06: they use SCR-09's participants dialog |
 | Member, private channel | "Add people" shown; join requests shown, and any member can approve or decline (AC-33) |
 | Member, public channel | No "Add people" (anyone can join); no join requests |
 | Admin | "Add people" on any channel; join requests in private channels they're a member of, as any member |
@@ -249,6 +250,41 @@
 - **ACs covered:** AC-05, AC-11, AC-35
 - **Components:** modal, input, radio-group, button, inline-error
 - **Responsive:** narrow → full-screen sheet.
+
+### SCR-09 · Direct messages
+
+- **Purpose:** Talk privately with one person or a small group (2 to 8 people in all). Slice 9; specified from existing components and tokens only (decided on the owner's behalf, 2026-11-28; `docs/plans/slice-9.md` Q-S9-10 to Q-S9-16, ADR-0017).
+- **Entry points:** the sidebar's "Direct messages" section (SCR-02) · the "New message" button beside its heading · "Message" on a row of the members list (SCR-06; stands in for a profile card until Slice 13) · Ctrl/⌘+K · a shared link (`/w/:ws/c/:id`, the same page as SCR-04)
+- **Key elements:**
+  - **Header:** a person icon (one-to-one) or people icon (group) · the other participants' names (`title`, truncates; "Guest" label after a guest's name) · for a group a "n people" button that opens the participants dialog. No topic, no lock, no member count for a one-to-one.
+  - **Message list, composer, typing indicator, thread panel:** exactly SCR-04 and SCR-05, with the conversation's names where a channel shows `#name`: list "Messages in Priya", composer "Message Priya", thread "Thread · Priya". Mentions offer only the participants. Reactions, formatting, drafts and shortcuts as in SCR-04.
+  - **"New message" dialog** (Modal default, native `dialog`): title "New message"; a search field "To" (combobox over `dm_candidates`: only people the caller may message) with the matches below it as a listbox; chosen people appear as chips (Chip with remove button) above the field, up to 7; helper text "Choose one person, or up to 7 for a group conversation."; primary button "Message" (one person) or "Start group" (2 to 7), disabled with none chosen; "Cancel". On success the dialog closes and the conversation opens (the existing one-to-one if there is one).
+  - **Participants dialog** (Modal default): list of participants (Avatar md, name, "Guest" label) · "Add people" (groups only: the same search field and chips as New message, with the note "They'll see earlier messages.", and the count left "n of 8") · "Leave conversation" (groups only, Button destructive; confirm dialog "Leave this conversation? You won't see new messages. Others keep the conversation.").
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | A participant opens a conversation | As SCR-04 default with the DM header | AC-42, AC-45 |
+| Empty | No messages yet | "No messages yet. Say hello to [names]." Composer enabled | NEW |
+| Existing | "Message" for someone they already have a one-to-one with | That conversation opens; no second one is made | AC-42 |
+| New message: nobody found | The search matches nobody | "No one by that name" (people they may not message never appear) | AC-44 |
+| New message: sending | "Message" or "Start group" clicked | Button shows the spinner and is disabled | NEW |
+| New message: failed | 404 or network error | Inline error "Couldn't start the conversation. Try again." (404 reads "You can't message that person.") | AC-44 |
+| Group at the limit | 8 people in a group | "Add people" disabled with the text "A conversation can have up to 8 people." (409 `limit_reached` shows the same) | AC-43 |
+| Participants changed | Someone is added or leaves | The header names and the participants dialog update without a reload (`participants.changed`) | AC-43 |
+| Left | The viewer leaves a group | The page returns to the workspace home; the conversation leaves the sidebar | AC-43 |
+| Not found | A non-participant opens its link (members, admins and guests alike), or it was deleted | "This channel doesn't exist or you can't see it" with "Go to workspace home"; no name, no messages, no "Join" (admins get no override) | AC-45, AC-37 |
+
+**Role variants**
+
+| Role | Differences |
+|---|---|
+| Member, admin | May message any member or admin, and a guest they share a channel with; in a group, the same for every pair that includes a guest |
+| Guest | May message only people they share a channel with; the dialog lists only them; the sidebar section is shown |
+| Admin who isn't a participant | Sees nothing of the conversation: not in the sidebar, not in Browse or search, "Not found" by link |
+
+- **ACs covered:** AC-42, AC-43, AC-44, AC-45 (and the AC-23, AC-26, AC-46, AC-47, AC-62, AC-63 behaviour it shares with SCR-04)
+- **Components:** modal, avatar, chip, input, button, channel-list-item, message-row, composer, empty-state
+- **Responsive:** narrow → the dialogs are full-screen sheets; the header collapses to the names and the participants button.
 
 ### SCR-10 · Profile + presence
 
@@ -328,7 +364,6 @@
 | ID | Screen | Notes for later |
 |---|---|---|
 | SCR-08 | Search | Results must respect AC-07 and AC-21: no private content for non-members |
-| SCR-09 | Direct messages | Reuses the SCR-04 layout and components |
 | SCR-11 | Notifications | List of mentions; reuses message-row; links to E-06 |
 
 ---

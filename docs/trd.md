@@ -104,6 +104,16 @@ Seed users (data-model §9) × tables × operations. For each cell the test asse
 | Meera (guest) | 0 rows; preview → `channel_not_found` | read | **0 rows** |
 | Anonymous | nothing | nothing | nothing |
 
+**Direct messages (Slice 9, ADR-0017, AC-44, AC-45).** A DM is a private `channel` of kind `dm` or `group_dm`; the matrix per caller × a DM (`rls_direct_messages.test.sql`, `dm_generic_functions.test.sql`):
+
+| Caller | A DM they're in | A DM they're not in | Start a DM with … |
+|---|---|---|---|
+| Priya (member, participant) | read, post, react, reply | — | Arjun, Vikram, Meera (shares `#project-x`) |
+| Vikram (member, not a participant) | — | 0 rows; `channel_not_found` on read, post, join, add, request, preview | Meera: `channel_not_found` (shares no channel) |
+| **Arjun (admin, not a participant)** | — | **0 rows; `channel_not_found` on read, post, join, add himself, be invited, request; no override** | Meera: `channel_not_found` |
+| Meera (guest) | read, post (a participant) | 0 rows; `channel_not_found` | Priya only (shares `#project-x`) |
+| Anonymous | nothing | nothing | nothing |
+
 ### 5.4 AC-14 test map
 
 | Condition | Layer | Test |
