@@ -85,12 +85,12 @@ select is(public.add_reaction((select vikram from t), (select general_msg from m
   '{"ok": false, "code": "validation_failed"}'::jsonb,
   'AC-46 · an emoji over 32 characters is validation_failed');
 -- Meera's 🎉 plus 19 more is 20 distinct emoji on the #project-x message
-select public.add_reaction((select vikram from t), (select px_msg from m), e)
+select public.add_reaction((select priya from t), (select px_msg from m), e)
   from unnest(array['😀','😁','😂','😃','😄','😅','😆','😇','😈','😉','😊','😋','😌','😍','😎','😏','😐','😑','😒']) as e;
-select is(public.add_reaction((select vikram from t), (select px_msg from m), '😓'),
+select is(public.add_reaction((select priya from t), (select px_msg from m), '😓'),
   '{"ok": false, "code": "limit_reached"}'::jsonb,
   'AC-46 · the 21st distinct emoji on a message is limit_reached');
-select is(public.add_reaction((select priya from t), (select px_msg from m), '😀'),
+select is(public.add_reaction((select meera from t), (select px_msg from m), '😀'),
   '{"ok": true, "changed": true}'::jsonb,
   'AC-46 · the cap counts distinct emoji, so another person can still add one already there');
 

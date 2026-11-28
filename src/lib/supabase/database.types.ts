@@ -283,6 +283,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"reaction": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"emoji": string,"message_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"emoji": string,"message_id": string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"emoji"?: string,"message_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reaction_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reaction_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reaction_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspace": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"name": string
@@ -341,6 +373,9 @@ isOneToOne: false
 "add_channel_member":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string,"p_user": string }; Returns: Json
                            },
+"add_reaction":
+{ Args: { "p_actor": string,"p_emoji": string,"p_message": string,"p_request_id"?: string }; Returns: Json
+                           },
 "channel_preview":
 { Args: { "p_actor": string,"p_channel": string }; Returns: Json
                            },
@@ -387,6 +422,9 @@ isOneToOne: false
                            },
 "post_message":
 { Args: { "p_actor": string,"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
+                           },
+"remove_reaction":
+{ Args: { "p_actor": string,"p_emoji": string,"p_message": string }; Returns: Json
                            },
 "request_join":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
