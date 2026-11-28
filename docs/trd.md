@@ -143,6 +143,13 @@ Slices are vertical: database → API → UI → tests, each deployable. Course 
 | **5 · Threads and mentions** | Side discussions and attention | AC-20, AC-21, AC-22, AC-23, AC-36 | Thread panel; mention menu scoped |
 | **6 · Presence, typing, unreads** | Know what you've missed | AC-24, AC-25, AC-26, AC-27 | Cross-tab read sync E2E |
 | **7 · Join requests** | Request and approve access | AC-32, AC-33, AC-34 | SCR-06 Requests designed and built |
+| **8 · Polish** (R2) | Feels good to use | AC-46, AC-47, AC-62, AC-63 | Reactions live across browsers; formatting renderer unit-tested against HTML injection; drafts survive reload |
+| **9 · Direct messages** (R2) | Private conversations | AC-42, AC-43, AC-44, AC-45 | RLS matrix extended for DM participants, non-participants, admins and guests; pgTAP shows no admin override |
+| **10 · Search** (R2) | Find anything you can read | AC-48, AC-49, AC-50, NFR-Search | ADR for search; RLS-scoped search tests for every role; p95 measured on a seeded 1M-message set |
+| **11 · Activity and notifications** (R2) | Never miss what matters | AC-51, AC-52, AC-53, AC-54 | Activity view; notifications E2E with permissions granted; muted and DND states |
+| **12 · Files** (R2) | Share screenshots and documents | AC-55, AC-56, AC-57 | ADR for Storage; storage policies tested for non-members; files removed with their message |
+| **13 · Profiles, pins, saved** (R2) | Personal and team organisation | AC-58, AC-59, AC-60, AC-61, AC-64 | Status expiry; Saved list drops messages after losing access |
+| **14 · Settings** (R2) | One place for preferences; admins manage people | AC-65, AC-66, AC-67, AC-68, AC-69, AC-70, AC-71, AC-72 | ADR for stored theme; role-change and deactivation go through `/api` + `authorize()` with audit rows; last-admin rule tested in pgTAP; deactivated user loses access E2E |
 | **Hardening** (Week 5–6) | Ready for production | NFR-01–NFR-10 | Load test, security review, threat model, runbook, production deploy with rollback drill |
 
 Slice 1 comes before the general messaging work on purpose: it is the course's running example and exercises every layer of the permission model.
