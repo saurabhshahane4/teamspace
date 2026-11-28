@@ -1,4 +1,4 @@
-import { Compass, UserPlus } from "lucide-react";
+import { ChevronDown, Compass, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ChannelLink } from "./channel-link";
@@ -16,6 +16,8 @@ export interface SidebarChannel {
 
 interface ChannelSidebarProps {
   workspaceId: string;
+  /** Shown in the sidebar header (decorative: there is no workspace switcher). */
+  workspaceName: string;
   channels: SidebarChannel[];
   /** null on pages that aren't a channel (Browse, the workspace home). */
   activeChannelId: string | null;
@@ -31,7 +33,7 @@ interface ChannelSidebarProps {
 
 /**
  * SCR-02 sidebar, Slice 1 version (AC-12): every channel the caller belongs to, from
- * `sidebar_state` under RLS, so private channels they aren't in never appear (AC-07). "+" opens
+ * `sidebar_state` under RLS, so private channels they aren't in never appear (AC-07). "Add channels" opens
  * SCR-07 and "Browse channels" SCR-13, for members and admins only (AC-05, AC-06). The mention
  * badge (AC-23) is live inside a MentionCountsProvider, the unread count and bold name (AC-26)
  * inside an UnreadCountsProvider. "Invite people" opens SCR-12, admins only (AC-28). The page re-reads the list on
@@ -39,6 +41,7 @@ interface ChannelSidebarProps {
  */
 export function ChannelList({
   workspaceId,
+  workspaceName,
   channels,
   activeChannelId,
   browseActive = activeChannelId === null,
@@ -47,50 +50,57 @@ export function ChannelList({
   inviteActive = false,
 }: ChannelSidebarProps) {
   return (
-    <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
-      <div className="flex items-center justify-between gap-100 px-200">
-        <h2 className="small text-sidebar-text">Channels</h2>
-        {canBrowse && <CreateChannelButton workspaceId={workspaceId} variant="icon" />}
+    <nav aria-label="Channels" className="flex flex-col">
+      <div className="flex h-header items-center gap-100 px-400">
+        <span className="title truncate text-sidebar-strong">{workspaceName}</span>
+        <ChevronDown aria-hidden size={14} className="shrink-0 text-sidebar-text" />
       </div>
-      {channels.length === 0 ? (
-        <p className="small px-200 text-sidebar-text">You&apos;re not in any channels yet.</p>
-      ) : (
-        <ul className="flex flex-col">
-          {channels.map((channel) => (
-            <li key={channel.id}>
-              <ChannelLink
-                href={`/w/${workspaceId}/c/${channel.id}`}
-                name={channel.name}
-                visibility={channel.visibility}
-                channelId={channel.id}
-                active={channel.id === activeChannelId}
-                unreadCount={channel.unreadCount ?? 0}
-                mentionCount={channel.mentionCount ?? 0}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {canBrowse && (
-        <Link
-          href={`/w/${workspaceId}/browse`}
-          aria-current={browseActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
-        >
-          <Compass aria-hidden size={14} className="shrink-0" />
-          Browse channels
-        </Link>
-      )}
-      {canInvite && (
-        <Link
-          href={`/w/${workspaceId}/invite`}
-          aria-current={inviteActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
-        >
-          <UserPlus aria-hidden size={14} className="shrink-0" />
-          Invite people
-        </Link>
-      )}
+      <div className="flex flex-col gap-100 p-300">
+        {canBrowse && (
+          <Link
+            href={`/w/${workspaceId}/browse`}
+            aria-current={browseActive ? "page" : undefined}
+            className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+          >
+            <Compass aria-hidden size={14} className="shrink-0" />
+            Browse channels
+          </Link>
+        )}
+        {canInvite && (
+          <Link
+            href={`/w/${workspaceId}/invite`}
+            aria-current={inviteActive ? "page" : undefined}
+            className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+          >
+            <UserPlus aria-hidden size={14} className="shrink-0" />
+            Invite people
+          </Link>
+        )}
+        <div className="flex items-center gap-100 px-200">
+          <ChevronDown aria-hidden size={14} className="shrink-0 text-sidebar-text" />
+          <h2 className="small text-sidebar-text">Channels</h2>
+        </div>
+        {channels.length === 0 ? (
+          <p className="small px-200 text-sidebar-text">You&apos;re not in any channels yet.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {channels.map((channel) => (
+              <li key={channel.id}>
+                <ChannelLink
+                  href={`/w/${workspaceId}/c/${channel.id}`}
+                  name={channel.name}
+                  visibility={channel.visibility}
+                  channelId={channel.id}
+                  active={channel.id === activeChannelId}
+                  unreadCount={channel.unreadCount ?? 0}
+                  mentionCount={channel.mentionCount ?? 0}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {canBrowse && <CreateChannelButton workspaceId={workspaceId} variant="row" />}
+      </div>
     </nav>
   );
 }

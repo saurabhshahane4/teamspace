@@ -43,12 +43,13 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     supabase.from("profile").select("display_name, avatar_color").eq("id", userId).maybeSingle(),
     supabase
       .from("workspace_member")
-      .select("role")
+      .select("role, workspace(name)")
       .eq("workspace_id", workspaceId)
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
   ]);
+  const workspaceName = role.data?.workspace?.name ?? "";
   const channels = (sidebar.data ?? []).map(
     ({ id, name, visibility, mention_count, unread_count }) => ({
       id,
@@ -78,7 +79,14 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
   const mentions = view && readable ? await unseenMentions(supabase, channelId) : [];
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const canInvite = role.data?.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse, canInvite };
+  const nav = {
+    workspaceId,
+    workspaceName,
+    channels,
+    activeChannelId: channelId,
+    canBrowse,
+    canInvite,
+  };
 
   return (
     <RealtimeProvider>

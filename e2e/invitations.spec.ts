@@ -143,7 +143,7 @@ test.describe("invitations @smoke", () => {
     await expect(sidebar.getByRole("listitem")).toHaveCount(1);
     await expect(sidebar.getByRole("link", { name: /project-x/ })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: "Browse channels" })).toHaveCount(0);
-    await expect(sidebar.getByRole("button", { name: "Create a channel" })).toHaveCount(0);
+    await expect(sidebar.getByRole("button", { name: "Add channels" })).toHaveCount(0);
     await expect(sidebar.getByRole("link", { name: "Invite people" })).toHaveCount(0);
     await guest.context().close();
   });

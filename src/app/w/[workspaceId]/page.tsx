@@ -20,7 +20,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   const [role, sidebar] = await Promise.all([
     supabase
       .from("workspace_member")
-      .select("role")
+      .select("role, workspace(name)")
       .eq("workspace_id", workspaceId)
       .eq("user_id", auth.user.id)
       .maybeSingle(),
@@ -28,6 +28,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   ]);
   if (!role.data) redirect("/");
 
+  const workspaceName = role.data.workspace?.name ?? "";
   const channels = (sidebar.data ?? [])
     .map(({ id, name, visibility, mention_count, unread_count }) => ({
       id,
@@ -44,6 +45,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   const canInvite = role.data.role === "admin";
   const nav = {
     workspaceId,
+    workspaceName,
     channels,
     activeChannelId: null,
     browseActive: false,

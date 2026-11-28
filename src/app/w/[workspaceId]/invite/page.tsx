@@ -23,7 +23,7 @@ export default async function InvitePage({ params }: PageProps<"/w/[workspaceId]
 
   const { data: member } = await supabase
     .from("workspace_member")
-    .select("role")
+    .select("role, workspace(name)")
     .eq("workspace_id", workspaceId)
     .eq("user_id", auth.user.id)
     .maybeSingle();
@@ -57,8 +57,10 @@ export default async function InvitePage({ params }: PageProps<"/w/[workspaceId]
     channels: i.invitation_channel.map((ic) => names.get(ic.channel_id) ?? null),
   }));
 
+  const workspaceName = member.workspace?.name ?? "";
   const nav = {
     workspaceId,
+    workspaceName,
     channels: (sidebar.data ?? []).map(({ id, name, visibility, mention_count, unread_count }) => ({
       id,
       name,

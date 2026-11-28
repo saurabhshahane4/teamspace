@@ -47,11 +47,11 @@ function markDeleted(channelId: string) {
   ]);
 }
 
-/** Opens SCR-07 from the sidebar "+" (behind the "Channels" disclosure on narrow screens). */
+/** Opens SCR-07 from the sidebar "Add channels" row (behind the "Channels" disclosure on narrow screens). */
 async function openCreate(page: Page) {
   const narrow = page.getByText("Channels", { exact: true }).and(page.locator("summary"));
   if (await narrow.isVisible()) await narrow.click();
-  await page.getByRole("button", { name: "Create a channel" }).click();
+  await page.getByRole("button", { name: "Add channels" }).click();
   const dialog = page.getByRole("dialog", { name: "Create a channel" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -156,13 +156,13 @@ test.describe("channels: create, browse, preview @smoke", () => {
     ).toBeVisible();
   });
 
-  test('AC-06 · Meera (guest) has no "+" or "Browse channels", and /browse shows not found', async ({
+  test('AC-06 · Meera (guest) has no "Add channels" or "Browse channels", and /browse shows not found', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, "meera@acme.test");
     await expect(page.getByRole("heading", { name: "#project-x" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create a channel" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add channels" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Browse channels" })).toHaveCount(0);
 
     await page.goto(browsePath);

@@ -18,12 +18,13 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
   const [role, sidebar] = await Promise.all([
     supabase
       .from("workspace_member")
-      .select("role")
+      .select("role, workspace(name)")
       .eq("workspace_id", workspaceId)
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
   ]);
+  const workspaceName = role.data?.workspace?.name ?? "";
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const channels = (sidebar.data ?? []).map(
     ({ id, name, visibility, mention_count, unread_count }) => ({
@@ -35,7 +36,7 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
     }),
   );
   const canInvite = role.data?.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: null, canBrowse, canInvite };
+  const nav = { workspaceId, workspaceName, channels, activeChannelId: null, canBrowse, canInvite };
 
   return (
     <div className="flex min-h-0 flex-1">
