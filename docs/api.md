@@ -52,6 +52,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 403 | `forbidden_role` | Caller's role can't do this | Hide or disable the action |
 | 404 | `channel_not_found` | Doesn't exist, deleted, or caller may not know it exists. Also a direct message the caller isn't in, and a person they may not message (AC-44, AC-45) | Not found state (AC-37) |
 | 404 | `message_not_found` | Doesn't exist or not visible | Toast |
+| 404 | `attachment_not_found` | Doesn't exist, isn't the caller's upload, is in another channel, or the caller can't read its message (AC-57) | The file is removed from the composer; a preview shows "Can't load this file" |
 | 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
 | 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
@@ -59,11 +60,15 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 409 | `already_member` | Already in the workspace or channel | Inline |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
 | 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
-| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) or more than 8 people in a group conversation (AC-43) | Inline, or the picker does nothing |
+| 409 | `attachment_not_ready` | The upload hasn't finished, is missing or isn't the size it declared (AC-55) | Retry the upload |
+| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) more than 8 people in a group conversation (AC-43), or 30 unattached uploads (Q-S12-6) | Inline, or the picker does nothing |
 | 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
 | 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
 | 413 | `message_too_long` | Over 4,000 characters (AC-41) | Counter state |
+| 413 | `file_too_large` | A file over 25 MB (AC-55) | "name is larger than 25 MB." under the composer |
 | 422 | `invalid_parent` | Reply target is itself a reply, deleted, or in another channel | Toast |
+| 422 | `too_many_files` | More than 10 files on one message (AC-55) | "You can attach up to 10 files." |
+| 422 | `file_type_mismatch` | A file declared as PNG, JPEG, GIF or WebP whose bytes aren't (AC-55, Q-S12-4) | The file is removed with "name isn't a valid image." |
 | 429 | `rate_limited` | Too many requests; `retryAfter` | Keep the message as "Not sent" |
 | 500 | `internal_error` | Unexpected; logged with `requestId` | "Something went wrong" |
 
@@ -160,7 +165,7 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 
 | Method · Path | Who | Body → Response | Errors | AC |
 |---|---|---|---|---|
-| `POST /api/channels/:id/messages` | channel member | `{ body, clientMsgId, parentId? }` → **201** `Message`, or **200** with the existing message when `clientMsgId` repeats | 400, **403 `not_a_member`** (audited), 404, 413, 422, 429 | AC-13, **AC-14 (2) (3)**, AC-20, AC-22, AC-31, AC-41 |
+| `POST /api/channels/:id/messages` | channel member | `{ body, clientMsgId, parentId?, attachmentIds? }` → **201** `Message`, or **200** with the existing message when `clientMsgId` repeats (its `attachmentIds` are then ignored). `body` may be empty only with at least one id (Slice 12, Q-S12-5) | 400, **403 `not_a_member`** (audited), 404 (also `attachment_not_found`), 409 `attachment_not_ready`, 413, 422 (also `too_many_files`), 429 | AC-13, **AC-14 (2) (3)**, AC-20, AC-22, AC-31, AC-41, AC-55 |
 | `PATCH /api/messages/:id` | author | `{ body }` → 200 `Message` | 403, 404, 413 | AC-18 |
 | `DELETE /api/messages/:id` | author | — → 204 | 403, 404 | AC-18, AC-36 |
 | `PUT /api/messages/:id/reactions/:emoji` | channel member (any role) | — → 204. Idempotent; `:emoji` is one emoji, URL-encoded (Q-S8-3, Q-S8-4) | 400 `validation_failed` (not one emoji), 403 `not_a_member` (audited as `reaction.denied`), 404 `message_not_found` (also deleted messages and channels the caller can't read), 409 `limit_reached` (20 distinct emoji) | AC-46 |
@@ -177,9 +182,26 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
   createdAt: string; editedAt: string | null; deleted: boolean;
   replyCount: number; lastReplyAt: string | null;
   mentions: string[];           // user ids
+  attachments: Attachment[];    // in upload order; [] when none (Slice 12)
   clientMsgId?: string;         // only on the author's own messages
 }
 ```
+
+`Attachment` (never a URL: open a file through `GET /api/attachments/:id/content`):
+```ts
+{ id: string; name: string; size: number; kind: "image" | "file"; contentType: string }
+```
+
+### 3.5b Files (Slice 12, ADR-0020)
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/channels/:id/attachments` | whoever can post in the channel or conversation | `{ name, size, contentType }` → **201** `{ attachment: Attachment & { status: "pending" }, upload: { url, method: "PUT" } }`. `url` is a signed Storage upload URL, valid for two hours and one object. Also sweeps up to 50 abandoned uploads | 400, 401, **403 `not_a_member`** (audited as `attachment.denied`), 404, 409 `limit_reached` (30 unattached uploads), 413 `file_too_large`, 429 | AC-55 |
+| `POST /api/attachments/:id/complete` | the uploader | — → 200 `{ attachment }` with `kind` and `contentType` from the bytes. Reads the first 32 bytes, checks the object exists at the declared size | 404 `attachment_not_found`, 409 `attachment_not_ready`, 422 `file_type_mismatch` (row and object removed) | AC-55, AC-56 |
+| `DELETE /api/attachments/:id` | the uploader | — → 204 (idempotent for the uploader's own unattached files); a file already on a message can't be removed | 403 `forbidden_role` (attached), 404 | AC-55 |
+| `GET /api/attachments/:id/content` | whoever can read the message | — → **302** to a signed Storage URL valid for **300 seconds**, with `Content-Disposition: attachment`; `Cache-Control: private, max-age=60`. The link is minted per request, so following it again renews it | 401, 404 `attachment_not_found` (audited as `attachment.denied` when the file exists) | AC-56, AC-57 |
+
+`DELETE /api/messages/:id` also deletes the message's files (rows at once, objects right after; AC-57).
 
 ### 3.5a Activity and mute (Slice 11, ADR-0019)
 
@@ -252,6 +274,7 @@ Server components use the same queries with the server client for the first rend
 | Reactions | none beyond 20 distinct emoji per message (`add_reaction`, 409 `limit_reached`; Q-S8-8) | `add_reaction` | 409 |
 | Direct messages | none beyond 8 people per conversation (`add_dm_participants`, 409 `limit_reached`) and the message limit above (Q-S9-18) | `start_dm`, `add_dm_participants` | 409 |
 | Invitations | 100 per workspace per hour | `create_invitation` | 429 |
+| Files | none beyond 10 per message, 25 MB per file (`file_too_large`, `too_many_files`) and 30 unattached uploads per person (`create_attachment`, 409 `limit_reached`; Q-S12-6); each upload is also a request to the Storage service | `create_attachment`, `post_message` | 413, 422, 409 |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 
 ---
