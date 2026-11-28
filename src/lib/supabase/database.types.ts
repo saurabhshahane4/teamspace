@@ -21,14 +21,14 @@ export type Database = {
                   ]
                 },"channel": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"deleted_at": string | null,"id": string,"last_seq": number,"name": string,"topic": string | null,"visibility": Database["public"]['Enums']["channel_visibility"],"workspace_id": string
+                    "created_at": string,"created_by": string | null,"deleted_at": string | null,"dm_key": string | null,"id": string,"kind": Database["public"]['Enums']["channel_kind"],"last_seq": number,"name": string,"topic": string | null,"visibility": Database["public"]['Enums']["channel_visibility"],"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"id"?: string,"last_seq"?: number,"name": string,"topic"?: string | null,"visibility": Database["public"]['Enums']["channel_visibility"],"workspace_id": string
+                    "created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"dm_key"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["channel_kind"],"last_seq"?: number,"name": string,"topic"?: string | null,"visibility": Database["public"]['Enums']["channel_visibility"],"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"id"?: string,"last_seq"?: number,"name"?: string,"topic"?: string | null,"visibility"?: Database["public"]['Enums']["channel_visibility"],"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"dm_key"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["channel_kind"],"last_seq"?: number,"name"?: string,"topic"?: string | null,"visibility"?: Database["public"]['Enums']["channel_visibility"],"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -373,6 +373,9 @@ isOneToOne: false
 "add_channel_member":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string,"p_user": string }; Returns: Json
                            },
+"add_dm_participants":
+{ Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string,"p_users": (string)[] }; Returns: Json
+                           },
 "add_reaction":
 { Args: { "p_actor": string,"p_emoji": string,"p_message": string,"p_request_id"?: string }; Returns: Json
                            },
@@ -393,6 +396,16 @@ isOneToOne: false
                            },
 "delete_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"dm_candidates":
+{ Args: { "prefix": string,"ws": string }; Returns: {
+              "avatar_color": number,"display_name": string,"id": string,"role": Database["public"]['Enums']["workspace_role"]
+            }[]
+                           },
+"dm_state":
+{ Args: { "ws": string }; Returns: {
+              "id": string,"kind": Database["public"]['Enums']["channel_kind"],"last_activity": string,"mention_count": number,"participants": Json,"unread_count": number
+            }[]
                            },
 "edit_message":
 { Args: { "p_actor": string,"p_body": string,"p_message": string }; Returns: Json
@@ -437,12 +450,15 @@ isOneToOne: false
               "id": string,"mention_count": number,"name": string,"unread_count": number,"visibility": Database["public"]['Enums']["channel_visibility"]
             }[]
                            },
+"start_dm":
+{ Args: { "p_actor": string,"p_request_id"?: string,"p_users": (string)[],"p_workspace": string }; Returns: Json
+                           },
 "update_channel_topic":
 { Args: { "p_actor": string,"p_channel": string,"p_topic": string }; Returns: Json
                            }
           }
           Enums: {
-            "audit_outcome": "allowed"|"denied","channel_visibility": "public"|"private","invitation_status": "pending"|"accepted"|"revoked"|"expired","join_request_status": "pending"|"approved"|"declined"|"expired"|"cancelled","workspace_role": "member"|"admin"|"guest"
+            "audit_outcome": "allowed"|"denied","channel_kind": "channel"|"dm"|"group_dm","channel_visibility": "public"|"private","invitation_status": "pending"|"accepted"|"revoked"|"expired","join_request_status": "pending"|"approved"|"declined"|"expired"|"cancelled","workspace_role": "member"|"admin"|"guest"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -558,7 +574,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "audit_outcome": ["allowed", "denied"],"channel_visibility": ["public", "private"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"join_request_status": ["pending", "approved", "declined", "expired", "cancelled"],"workspace_role": ["member", "admin", "guest"]
+            "audit_outcome": ["allowed", "denied"],"channel_kind": ["channel", "dm", "group_dm"],"channel_visibility": ["public", "private"],"invitation_status": ["pending", "accepted", "revoked", "expired"],"join_request_status": ["pending", "approved", "declined", "expired", "cancelled"],"workspace_role": ["member", "admin", "guest"]
           }
         }
 } as const

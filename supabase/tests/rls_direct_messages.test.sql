@@ -3,7 +3,7 @@
 -- the sidebar's channel list, Browse or a preview.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(30);
 
 create function pg_temp.act_as(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);

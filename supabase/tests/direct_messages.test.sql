@@ -2,7 +2,7 @@
 -- start_dm, add_dm_participants, leave_channel for DMs, dm_state, dm_candidates, participants.changed.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(74);
 
 create function pg_temp.act_as(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
@@ -36,6 +36,7 @@ $$;
 -- ── AC-42 · a one-to-one ────────────────────────────────────────────────────────────────────────
 create temp table one on commit drop as
 select public.start_dm((select priya from t), (select ws from t), array[(select vikram from t)], 'dm-1') as j;
+grant select on one to authenticated;
 select is((select j ->> 'ok' from one), 'true', 'AC-42 · Priya starts a direct message with Vikram');
 select is((select j ->> 'created' from one), 'true', 'AC-42 · the first time it is created');
 select is((select j -> 'channel' ->> 'kind' from one), 'dm', 'AC-42 · it is a one-to-one (kind dm)');

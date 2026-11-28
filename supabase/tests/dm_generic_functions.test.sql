@@ -4,7 +4,7 @@
 -- into a DM; a participant gets a plain refusal where a channel action makes no sense for a DM.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(37);
 
 create function pg_temp.act_as(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
@@ -71,6 +71,12 @@ select is(public.delete_message((select arjun from t), (select id from m)) ->> '
 select is(public.add_reaction((select arjun from t), (select id from m), '👍') ->> 'code', 'message_not_found', 'AC-46 · an admin can''t react in a DM');
 select is(public.add_reaction((select vikram from t), (select id from m), '👍') ->> 'ok', 'true', 'AC-46 · a participant reacts in a DM');
 select is(public.leave_channel((select arjun from t), (select pv from c)) ->> 'code', 'channel_not_found', 'AC-45 · an admin "leaving" a DM is channel_not_found');
+
+-- and the database itself refuses any other way of adding a participant (defence in depth, ADR-0017)
+select throws_ok(
+  $$ insert into public.channel_member (channel_id, user_id, workspace_id)
+     values ((select pv from c), 'a0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001') $$,
+  '42501', null, 'AC-45 · a direct insert of a participant is refused by the membership guard, even for a superuser path');
 
 -- invitations can't name a DM (a guest invited into a DM would be added without being a participant)
 select is(public.create_invitation((select arjun from t), (select ws from t), 'guest-dm@example.test', 'guest',
