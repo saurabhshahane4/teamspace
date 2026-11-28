@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { GET as getChannel, PATCH as patchChannel } from "@/app/api/channels/[id]/route";
 import { POST as joinChannel } from "@/app/api/channels/[id]/join/route";
 import { POST as joinRequest } from "@/app/api/channels/[id]/join-requests/route";
@@ -10,6 +10,7 @@ import { POST as postMessage } from "@/app/api/channels/[id]/messages/route";
 import { POST as addParticipants } from "@/app/api/channels/[id]/participants/route";
 import { POST as markRead } from "@/app/api/channels/[id]/read/route";
 import { POST as startDm } from "@/app/api/workspaces/[wsId]/dms/route";
+import type { Database } from "@/lib/supabase/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ACME, APP_URL, PRIYA, params, post, send, sessionFor } from "./support/http";
 import { createTestUser } from "./support/users";
@@ -24,7 +25,6 @@ const MEERA = "a0000000-0000-4000-8000-000000000003";
 const VIKRAM = "a0000000-0000-4000-8000-000000000004";
 
 const db = createServiceClient(); // test-only: members, roles and audit rows the API doesn't expose
-const made: string[] = [];
 let priya: string[];
 let arjun: string[];
 let meera: string[];
@@ -68,7 +68,7 @@ const say = (channelId: string, cookies: string[], body = "Hello") =>
     params({ id: channelId }),
   );
 const call = (
-  handler: (request: NextRequest, route: ReturnType<typeof params>) => Promise<Response>,
+  handler: (request: NextRequest, route: { params: Promise<{ id: string }> }) => Promise<Response>,
   channelId: string,
   cookies: string[],
   path: string,
@@ -94,19 +94,12 @@ beforeAll(async () => {
   ]);
 });
 
-afterAll(async () => {
-  // Under the channel caps and out of the seed users' sidebars for the next file.
-  if (made.length)
-    await db.from("channel").update({ deleted_at: new Date().toISOString() }).in("id", made);
-});
-
 describe("AC-42 · POST /api/workspaces/:wsId/dms", () => {
   it("AC-42 c1 · starts a direct message (201) and starting it again opens the same one (200)", async () => {
     const [a, b] = await Promise.all([member("dm-a"), member("dm-b")]);
     const first = await dms(a.cookies, [b.id]);
     expect(first.status).toBe(201);
     const created = await first.json();
-    made.push(created.id);
     expect(created).toMatchObject({ kind: "dm", membership: "member", name: "dm-b" });
     expect(created.participants).toHaveLength(2);
 
@@ -125,7 +118,6 @@ describe("AC-42 · POST /api/workspaces/:wsId/dms", () => {
     const [one, two] = await Promise.all([dms(a.cookies, [b.id]), dms(b.cookies, [a.id])]);
     expect([one.status, two.status].sort()).toEqual([200, 201]);
     const ids = [(await one.json()).id, (await two.json()).id];
-    made.push(ids[0]);
     expect(ids[0]).toBe(ids[1]);
     const { data } = await db
       .from("channel")
@@ -164,7 +156,6 @@ describe("AC-42 · POST /api/workspaces/:wsId/dms", () => {
     );
     expect(group.status).toBe(201);
     const body = await group.json();
-    made.push(body.id);
     expect(body).toMatchObject({ kind: "group_dm" });
     expect(body.participants).toHaveLength(3);
     // Starting a group with the same people makes another one (Q-S9-4).
@@ -173,7 +164,6 @@ describe("AC-42 · POST /api/workspaces/:wsId/dms", () => {
       others.slice(0, 2).map((p) => p.id),
     );
     expect(second.status).toBe(201);
-    made.push((await second.json()).id);
 
     const eight = await dms(
       owner.cookies,
@@ -181,7 +171,6 @@ describe("AC-42 · POST /api/workspaces/:wsId/dms", () => {
     );
     expect(eight.status).toBe(201);
     const full = await eight.json();
-    made.push(full.id);
     expect(full.participants).toHaveLength(8);
 
     const nine = await dms(owner.cookies, [...others.map((p) => p.id), PRIYA]);
@@ -197,7 +186,6 @@ describe("AC-44 · who may message whom", () => {
     // Priya shares #project-x with Meera.
     const response = await dms(priya, [MEERA]);
     expect(response.status).toBeLessThan(300);
-    made.push((await response.json()).id);
   });
 
   it("AC-44 c2 · a guest may message only people they share a channel with; anyone else is the AC-37 not found, audited", async () => {
@@ -242,7 +230,6 @@ describe("AC-43 · adding people, leaving", () => {
     const people = await Promise.all(Array.from({ length: 10 }, (_, n) => member(`dm-add-${n}`)));
     const [owner, second, third, ...rest] = people;
     const created = await (await dms(owner.cookies, [second.id, third.id])).json();
-    made.push(created.id);
 
     const added = await participants(
       created.id,
@@ -267,7 +254,6 @@ describe("AC-43 · adding people, leaving", () => {
       member("dm-ext-c"),
     ]);
     const created = await (await dms(a.cookies, [b.id])).json();
-    made.push(created.id);
     const response = await participants(created.id, a.cookies, [c.id]);
     expect(response.status).toBe(403);
     expect(await code(response)).toBe("forbidden_role");
@@ -277,7 +263,6 @@ describe("AC-43 · adding people, leaving", () => {
     const [a, b, c] = await Promise.all([member("dm-lv-a"), member("dm-lv-b"), member("dm-lv-c")]);
     const group = await (await dms(a.cookies, [b.id, c.id])).json();
     const pair = await (await dms(a.cookies, [b.id])).json();
-    made.push(group.id, pair.id);
 
     expect((await call(leaveChannel, group.id, c.cookies, "leave")).status).toBe(204);
     const still = await view(group.id, a.cookies);
@@ -309,7 +294,6 @@ describe("AC-45 · only participants", () => {
     ]);
     pair = (await (await dms(a.cookies, [b.id])).json()).id;
     group = (await (await dms(a.cookies, [b.id, c.id])).json()).id;
-    made.push(pair, group);
     expect((await say(pair, a.cookies, "private words")).status).toBe(201);
   });
 
@@ -358,9 +342,12 @@ describe("AC-45 · only participants", () => {
     expect(await code(response)).toBe("channel_not_found");
     const { data } = await db.from("channel_member").select("user_id").eq("channel_id", pair);
     expect(data?.map((row) => row.user_id).sort()).toEqual([a.id, b.id].sort());
-    expect(
-      (await audits("channel.admin_joined", ARJUN)).filter((row) => row.channel_id === pair),
-    ).toEqual([]);
+    // The refusal is audited as a denial; no join was ever logged as allowed.
+    const rows = (await audits("channel.admin_joined", ARJUN)).filter(
+      (row) => row.channel_id === pair,
+    );
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    expect(rows.every((row) => row.outcome === "denied")).toBe(true);
 
     const participant = await call(joinChannel, pair, a.cookies, "join");
     expect(participant.status).toBe(409);
@@ -406,7 +393,7 @@ describe("AC-45 · only participants", () => {
   it("AC-45 c9 · the sidebar reads (RLS) never list a DM as a channel, and an admin's reads show none of it", async () => {
     // Under the participant's own session: dm_state lists it, sidebar_state doesn't.
     const { createClient } = await import("@supabase/supabase-js");
-    const mine = createClient(
+    const mine = createClient<Database>(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       { auth: { persistSession: false } },

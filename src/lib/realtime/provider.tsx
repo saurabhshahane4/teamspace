@@ -28,6 +28,10 @@ import {
   typingTopic,
   userTopic,
 } from "@/lib/contracts/realtime";
+import {
+  parseParticipantsChanged,
+  type ParticipantsChanged,
+} from "@/lib/contracts/direct-messages";
 import { parseReactionChanged, type ReactionChanged } from "@/lib/contracts/reactions";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
@@ -149,21 +153,27 @@ export interface ChannelHandlers {
   onJoinRequestCreated?: (event: JoinRequestCreated) => void;
   /** A reaction on one of the channel's messages changed (AC-46): read that message's reactions. */
   onReactionChanged?: (event: ReactionChanged) => void;
+  /** Someone joined or left this direct message (AC-43): re-read the conversation. */
+  onParticipantsChanged?: (event: ParticipantsChanged) => void;
 }
 
 /**
  * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
- * `message.deleted`, `reaction.changed` and `join_request.created` (api.md §6). Clients only
+ * `message.deleted`, `reaction.changed`, `participants.changed` (direct messages) and
+ * `join_request.created` (api.md §6). Clients only
  * listen here; database triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted,join_request.created,reaction.changed",
+    "message.created,message.updated,message.deleted,join_request.created,reaction.changed,participants.changed",
     (event, payload) => {
       if (event === "reaction.changed") {
         const parsed = parseReactionChanged(payload);
         if (parsed) handlers.onReactionChanged?.(parsed);
+      } else if (event === "participants.changed") {
+        const parsed = parseParticipantsChanged(payload);
+        if (parsed) handlers.onParticipantsChanged?.(parsed);
       } else if (event === "join_request.created") {
         const parsed = parseJoinRequestCreated(payload);
         if (parsed) handlers.onJoinRequestCreated?.(parsed);

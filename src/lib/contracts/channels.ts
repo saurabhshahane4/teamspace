@@ -7,10 +7,30 @@ import { z } from "zod";
 export const ChannelVisibility = z.enum(["public", "private"]);
 export type ChannelVisibility = z.infer<typeof ChannelVisibility>;
 
+/** ADR-0017: a direct message is a channel with a kind; `dm` is one to one, `group_dm` 3 to 8. */
+export const ChannelKind = z.enum(["channel", "dm", "group_dm"]);
+export type ChannelKind = z.infer<typeof ChannelKind>;
+
+export const WorkspaceRole = z.enum(["member", "admin", "guest"]);
+
+/** A person in a direct message (ChannelView.participants, dm_state.participants). */
+export const DmParticipant = z.object({
+  id: z.uuid(),
+  displayName: z.string(),
+  avatarColor: z.number().int(),
+  role: WorkspaceRole,
+});
+export type DmParticipant = z.infer<typeof DmParticipant>;
+
 export const ChannelView = z.object({
   id: z.uuid(),
+  // For a direct message: the other participants' names (docs/api.md §3.3).
   name: z.string(),
   visibility: ChannelVisibility,
+  // A view from before Slice 9 has no kind: it is a channel.
+  kind: ChannelKind.default("channel"),
+  // Direct messages only: everyone in the conversation, the caller included (AC-45).
+  participants: z.array(DmParticipant).optional(),
   membership: z.enum(["member", "none"]),
   // Only when membership = "member", or public and the caller isn't a guest:
   topic: z.string().nullable().optional(),

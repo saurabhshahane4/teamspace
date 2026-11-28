@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { JoinRequestStatus } from "@/lib/contracts/channels";
+import type { ChannelKind, JoinRequestStatus } from "@/lib/contracts/channels";
+import { MAX_DM_PEOPLE } from "@/lib/contracts/direct-messages";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
 import type { ErrorCode } from "@/lib/contracts/errors";
 import type { Database } from "@/lib/supabase/database.types";
@@ -22,8 +23,8 @@ export type Decision =
   | { allowed: false; code: ErrorCode; workspaceId: string | null };
 
 export interface ChannelFacts {
-  /** null when the channel doesn't exist or is deleted. */
-  channel: { workspaceId: string; visibility: "public" | "private" } | null;
+  /** null when the channel doesn't exist or is deleted. `kind` is a channel when absent. */
+  channel: { workspaceId: string; visibility: "public" | "private"; kind?: ChannelKind } | null;
   isChannelMember: boolean;
   /** The actor's role in the channel's workspace; null when not a member of it. */
   role: WorkspaceRole | null;
@@ -32,9 +33,30 @@ export interface ChannelFacts {
 /** The decision for an action, from facts already loaded. Pure, so it's unit tested. */
 export function decide(action: Action, facts: ChannelFacts): Decision {
   if (!facts.channel) return { allowed: false, code: "channel_not_found", workspaceId: null };
-  const { workspaceId, visibility } = facts.channel;
+  const { workspaceId, visibility, kind = "channel" } = facts.channel;
   const allow: Decision = { allowed: true, workspaceId };
   const deny = (code: ErrorCode): Decision => ({ allowed: false, code, workspaceId });
+
+  // ADR-0017, AC-45: a direct message exists only for its participants, whatever their role.
+  // Admins get no override; there is no join, no member management, no topic and no requests.
+  if (kind !== "channel") {
+    if (facts.role === null || !facts.isChannelMember) return deny("channel_not_found");
+    switch (action) {
+      case "channel.post":
+      case "channel.read":
+      case "channel.mark_read":
+        return allow;
+      case "channel.join":
+      case "channel.request_join":
+        return deny("already_member");
+      case "channel.add_member":
+      case "channel.update_topic":
+        return deny("forbidden_role");
+      case "channel.leave":
+        // A group may be left; a one-to-one belongs to the pair (Q-S9-6).
+        return kind === "group_dm" ? allow : deny("forbidden_role");
+    }
+  }
 
   // Guests and outsiders may not learn a channel exists unless they're in it (ADR-0004 A12, AC-37).
   if (facts.role === null || (facts.role === "guest" && !facts.isChannelMember))
@@ -162,6 +184,8 @@ export function decideCreateChannel(workspaceId: string, role: WorkspaceRole | n
 export function canReadChannel(facts: ChannelFacts): boolean {
   if (!facts.channel) return false;
   if (facts.isChannelMember) return true;
+  // A direct message has no public branch (AC-45).
+  if ((facts.channel.kind ?? "channel") !== "channel") return false;
   return (
     facts.channel.visibility === "public" && (facts.role === "member" || facts.role === "admin")
   );
@@ -207,7 +231,7 @@ type Db = SupabaseClient<Database>;
 async function loadChannelFacts(db: Db, actorId: string, channelId: string): Promise<ChannelFacts> {
   const { data: channel, error } = await db
     .from("channel")
-    .select("workspace_id, visibility")
+    .select("workspace_id, visibility, kind")
     .eq("id", channelId)
     .is("deleted_at", null)
     .maybeSingle();
@@ -232,7 +256,11 @@ async function loadChannelFacts(db: Db, actorId: string, channelId: string): Pro
   if (workspaceMember.error) throw workspaceMember.error;
 
   return {
-    channel: { workspaceId: channel.workspace_id, visibility: channel.visibility },
+    channel: {
+      workspaceId: channel.workspace_id,
+      visibility: channel.visibility,
+      kind: channel.kind,
+    },
     isChannelMember: Boolean(member.data),
     role: workspaceMember.data?.role ?? null,
   };
@@ -351,6 +379,223 @@ export async function authorizeJoinRequest(
     channelId: request?.channel_id ?? null,
     requesterId: request?.requester_id ?? null,
   };
+}
+
+// ── Direct messages (Slice 9; AC-42 to AC-45; docs/plans/slice-9.md Q-S9-5, Q-S9-7) ──────────────
+
+/** A person as the DM rules see them: their role in the workspace, null when they aren't in it. */
+export interface DmPerson {
+  id: string;
+  role: WorkspaceRole | null;
+}
+
+/** An order-free key for two people, for the set of pairs who share a channel. */
+export function pairKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+/**
+ * `private.may_message`: both are in the workspace; members and admins may message each other;
+ * if either is a guest they must share a live channel (`shares`, a set of `pairKey`s).
+ */
+function mayMessage(a: DmPerson, b: DmPerson, shares: ReadonlySet<string>): boolean {
+  if (a.id === b.id || a.role === null || b.role === null) return false;
+  if (a.role !== "guest" && b.role !== "guest") return true;
+  return shares.has(pairKey(a.id, b.id));
+}
+
+const distinct = (ids: readonly string[]) => new Set(ids).size === ids.length;
+
+export interface StartDmFacts {
+  workspaceId: string;
+  actor: DmPerson;
+  /** The other people asked for, in the order given. */
+  targets: readonly DmPerson[];
+  shares: ReadonlySet<string>;
+}
+
+/**
+ * The decision for starting a direct message, in `start_dm`'s order: an outsider can't learn the
+ * workspace exists; 1 to 7 other people, each once; someone not in the workspace, or whom the
+ * caller may not message (for a group, any pair that includes a guest and shares no channel), is
+ * `channel_not_found`, the same answer as for an unknown conversation (AC-44, AC-37).
+ */
+export function decideStartDm(facts: StartDmFacts): Decision {
+  const { workspaceId, actor, targets, shares } = facts;
+  if (actor.role === null)
+    return { allowed: false, code: "workspace_not_found", workspaceId: null };
+  const deny = (code: ErrorCode): Decision => ({
+    allowed: false,
+    code,
+    workspaceId,
+  });
+  const ids = targets.map((t) => t.id);
+  if (ids.length < 1 || ids.length > MAX_DM_PEOPLE - 1 || !distinct(ids) || ids.includes(actor.id))
+    return deny("validation_failed");
+  if (targets.some((t) => t.role === null)) return deny("channel_not_found");
+  const people = [actor, ...targets];
+  for (const [i, a] of people.entries())
+    for (const b of people.slice(i + 1))
+      if (!mayMessage(a, b, shares)) return deny("channel_not_found");
+  return { allowed: true, workspaceId };
+}
+
+export interface AddParticipantsFacts {
+  /** null when the conversation doesn't exist or is deleted. */
+  channel: { workspaceId: string; kind: ChannelKind } | null;
+  actorIsParticipant: boolean;
+  actorRole: WorkspaceRole | null;
+  /** Everyone in the conversation now, the actor included. */
+  participants: readonly DmPerson[];
+  additions: readonly DmPerson[];
+  shares: ReadonlySet<string>;
+}
+
+/**
+ * The decision for adding people to a group, in `add_dm_participants`' order. Only a participant
+ * may know the conversation exists: an admin outside it is `channel_not_found` (AC-45). A
+ * one-to-one can't be extended (Q-S9-7); at most 8 people in all (AC-43).
+ */
+export function decideAddParticipants(facts: AddParticipantsFacts): Decision {
+  const { channel, participants, additions, shares } = facts;
+  if (!channel) return { allowed: false, code: "channel_not_found", workspaceId: null };
+  const { workspaceId } = channel;
+  const deny = (code: ErrorCode): Decision => ({
+    allowed: false,
+    code,
+    workspaceId,
+  });
+  if (channel.kind === "channel" || !facts.actorIsParticipant) return deny("channel_not_found");
+  if (channel.kind === "dm") return deny("forbidden_role");
+  const ids = additions.map((p) => p.id);
+  if (ids.length < 1 || ids.length > MAX_DM_PEOPLE - 1 || !distinct(ids))
+    return deny("validation_failed");
+  if (additions.some((p) => p.role === null)) return deny("channel_not_found");
+  const present = new Set(participants.map((p) => p.id));
+  if (ids.some((id) => present.has(id))) return deny("already_member");
+  const everyone = [...participants, ...additions];
+  for (const added of additions)
+    for (const other of everyone)
+      if (other.id !== added.id && !mayMessage(added, other, shares))
+        return deny("channel_not_found");
+  if (everyone.length > MAX_DM_PEOPLE) return deny("limit_reached");
+  return { allowed: true, workspaceId };
+}
+
+/**
+ * The pairs among `ids` who are members of a common live channel (`kind = 'channel'`) of the
+ * workspace, as `pairKey`s: what `private.may_message` asks for guests.
+ */
+async function loadShares(db: Db, workspaceId: string, ids: readonly string[]) {
+  const shares = new Set<string>();
+  const { data: members, error } = await db
+    .from("channel_member")
+    .select("channel_id, user_id")
+    .eq("workspace_id", workspaceId)
+    .in("user_id", [...ids]);
+  if (error) throw error;
+  const channelIds = [...new Set((members ?? []).map((m) => m.channel_id))];
+  if (channelIds.length === 0) return shares;
+  const { data: channels, error: channelError } = await db
+    .from("channel")
+    .select("id")
+    .in("id", channelIds)
+    .eq("kind", "channel")
+    .is("deleted_at", null);
+  if (channelError) throw channelError;
+  const live = new Set((channels ?? []).map((c) => c.id));
+  const byChannel = new Map<string, string[]>();
+  for (const m of members ?? [])
+    if (live.has(m.channel_id))
+      byChannel.set(m.channel_id, [...(byChannel.get(m.channel_id) ?? []), m.user_id]);
+  for (const users of byChannel.values())
+    for (const [i, a] of users.entries())
+      for (const b of users.slice(i + 1)) shares.add(pairKey(a, b));
+  return shares;
+}
+
+async function loadPeople(db: Db, workspaceId: string, ids: readonly string[]) {
+  const { data, error } = await db
+    .from("workspace_member")
+    .select("user_id, role")
+    .eq("workspace_id", workspaceId)
+    .in("user_id", [...ids]);
+  if (error) throw error;
+  const roles = new Map((data ?? []).map((row) => [row.user_id, row.role]));
+  return ids.map((id): DmPerson => ({ id, role: roles.get(id) ?? null }));
+}
+
+/** `authorize()` for starting a direct message (AC-42 to AC-44): loads roles and shared channels. */
+export async function authorizeStartDm(
+  db: Db,
+  actorId: string,
+  resource: { workspaceId: string; userIds: readonly string[] },
+): Promise<Decision> {
+  const people = await loadPeople(db, resource.workspaceId, [actorId, ...resource.userIds]);
+  const [actor, ...targets] = people;
+  const shares =
+    actor.role === null
+      ? new Set<string>()
+      : await loadShares(
+          db,
+          resource.workspaceId,
+          people.map((p) => p.id),
+        );
+  return decideStartDm({
+    workspaceId: resource.workspaceId,
+    actor,
+    targets,
+    shares,
+  });
+}
+
+/** `authorize()` for adding people to a group (AC-43): loads the conversation and who is in it. */
+export async function authorizeAddParticipants(
+  db: Db,
+  actorId: string,
+  resource: { channelId: string; userIds: readonly string[] },
+): Promise<Decision> {
+  const { data: channel, error } = await db
+    .from("channel")
+    .select("workspace_id, kind")
+    .eq("id", resource.channelId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw error;
+  if (!channel)
+    return decideAddParticipants({
+      channel: null,
+      actorIsParticipant: false,
+      actorRole: null,
+      participants: [],
+      additions: [],
+      shares: new Set(),
+    });
+  const { data: members, error: memberError } = await db
+    .from("channel_member")
+    .select("user_id")
+    .eq("channel_id", resource.channelId);
+  if (memberError) throw memberError;
+  const memberIds = (members ?? []).map((m) => m.user_id);
+  const everyone = await loadPeople(db, channel.workspace_id, [...memberIds, ...resource.userIds]);
+  const roleOf = (id: string) => everyone.find((p) => p.id === id)?.role ?? null;
+  const participants = memberIds.map((id): DmPerson => ({
+    id,
+    role: roleOf(id),
+  }));
+  const additions = resource.userIds.map((id): DmPerson => ({
+    id,
+    role: roleOf(id),
+  }));
+  const shares = await loadShares(db, channel.workspace_id, [...memberIds, ...resource.userIds]);
+  return decideAddParticipants({
+    channel: { workspaceId: channel.workspace_id, kind: channel.kind },
+    actorIsParticipant: memberIds.includes(actorId),
+    actorRole: roleOf(actorId),
+    participants,
+    additions,
+    shares,
+  });
 }
 
 /** `authorize()` for creating a channel in a workspace (AC-05). */
