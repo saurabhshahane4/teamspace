@@ -6,7 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
+import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
+import { ReactionsProvider, useReactionsStore } from "@/lib/reactions/provider";
+import { useDraft } from "@/lib/drafts/use-draft";
 import { useMentionCounts } from "@/lib/mentions/counts";
+import { useMarkReadShortcut } from "@/lib/shortcuts/provider";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
 import { type MembershipChanged, TYPING_EVENT } from "@/lib/contracts/realtime";
@@ -93,7 +97,14 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const unreads = useUnreadCounts();
   const [atBottom, setAtBottom] = useState(false);
   const [visible, setVisible] = useState(true);
-  const [draft, setDraft] = useState("");
+  // AC-62: unsent text lives in the browser (per user, workspace and channel), not in this screen.
+  const [draft, setDraft] = useDraft(draftKey(viewer.id, workspaceId, channelId));
+  const draftNow = useRef(draft);
+  useEffect(() => {
+    draftNow.current = draft;
+  });
+  /** The message being edited inline; ↑ in the empty composer picks the viewer's newest (AC-63). */
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -114,6 +125,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   );
   const access = view ? accessOf(view) : null;
   const isMember = access?.kind === "member";
+  // AC-46: reactions of the messages on screen; members react, previewers only look.
+  const reactions = useReactionsStore(viewer.id, isMember);
   /** SCR-04 "Public, not joined": a member or admin previews a public channel read-only. */
   const isPreview = !isMember && view?.visibility === "public" && access?.kind === "can-join";
 
@@ -270,6 +283,14 @@ export function ChannelScreen(props: ChannelScreenProps) {
     sendOnTopic,
   );
 
+  /** AC-63: ↑ in an empty composer edits the viewer's newest message here, if there is one. */
+  function editLast() {
+    const mine = rows.findLast(
+      (row) => row.author.id === viewer.id && row.status === undefined && !row.deleted,
+    );
+    if (mine) setEditingId(mine.id);
+  }
+
   function openThread(id: string) {
     // Native history keeps Next's search params in sync without a server round trip.
     window.history.pushState(null, "", `${pathname}?thread=${id}`);
@@ -292,6 +313,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
       // AC-36: a deleted parent with replies stays as a placeholder, so read it back.
       onDeleted: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
       // AC-33: someone asked to join; ids only, so the count and the list are re-read.
+      // AC-46: ids only, so that message's reactions are read again under RLS.
+      onReactionChanged: (event) => reactions.refresh(event.messageId),
       onJoinRequestCreated: () => {
         setRequestsVersion((v) => v + 1);
         void refreshView();
@@ -303,6 +326,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
         joinedBefore.current = true;
         setJoinedOnce(true);
         if (rejoin) {
+          reactions.refreshAll(); // reaction events missed while offline
           setCatchingUp(true);
           setThreadVersion((v) => v + 1); // the open thread may have missed replies
         }
@@ -426,6 +450,32 @@ export function ChannelScreen(props: ChannelScreenProps) {
       });
   }, [reading, newestSeq, channelId, unreads]);
 
+  // AC-63 (Q-S8-11): Esc marks the channel read up to its newest message, loading to the newest
+  // first when pages are pending, whether or not the end of the list is in view. The "New messages"
+  // line stays for the visit, as for any other read.
+  const markAllRead = useCallback(async (): Promise<boolean> => {
+    if (newerPending.current) await loadToNewest().catch(() => {});
+    const newest = rowsNow.current.reduce(
+      (max, row) =>
+        row.status === undefined && row.parentId === null ? Math.max(max, row.seq) : max,
+      view?.lastSeq ?? 0,
+    );
+    try {
+      const response = await fetch(`/api/channels/${channelId}/read`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seq: newest }),
+      });
+      if (!response.ok) return false;
+      marked.current = Math.max(marked.current, newest);
+      await unreads?.refresh();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [channelId, view?.lastSeq, loadToNewest, unreads]);
+  useMarkReadShortcut(isMember ? markAllRead : null);
+
   const firstUnreadId = (() => {
     if (visitLastReadSeq === null) return null;
     const settled = rows.filter((row) => row.status === undefined);
@@ -531,7 +581,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
       clientMsgId,
       status: "sending",
     };
-    setDraft("");
+    setDraft(EMPTY_DRAFT);
     setComposerError(null);
     setRows((current) => [...current, optimistic]);
     // Offline: the row stays "Sending" and is posted after reconnecting (hld §4.5).
@@ -565,7 +615,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
       if (code === "not_a_member" || code === "channel_not_found" || code === "message_too_long") {
         // Keep the unsent text in the composer (ADR-0004, AC-14 (1); AC-41 for a 413).
         setRows((current) => current.filter((r) => r.id !== row.id));
-        setDraft((current) => current || body);
+        if (draftNow.current.text === "") setDraft({ text: body, picks: [] });
         if (code === "message_too_long") setComposerError(ERRORS.message_too_long.message);
         else await refreshView();
         return;
@@ -661,71 +711,50 @@ export function ChannelScreen(props: ChannelScreenProps) {
         <ChannelNotFound />
       ) : (
         <MentionViewProvider viewerId={viewer.id} highlighted={highlighted} onSeen={markSeen}>
-          <div className="relative flex min-h-0 flex-1">
-            <div className="flex min-w-0 flex-1 flex-col">
-              {isMember || isPreview ? (
-                <MessageList
-                  channelName={view.name}
-                  rows={rows}
-                  live={live}
-                  viewerId={viewer.id}
-                  hasOlder={hasOlder}
-                  loadingOlder={loadingOlder}
-                  onLoadOlder={loadOlder}
-                  onEdit={edit}
-                  onDelete={remove}
-                  onRetry={retry}
-                  onOpenThread={openThread}
-                  firstUnreadId={firstUnreadId}
-                  hasNewer={hasNewer}
-                  loadingNewer={loadingNewer}
-                  onLoadNewer={loadNewer}
-                  onAtBottom={setAtBottom}
-                />
-              ) : (
-                <div className="flex-1" aria-hidden />
-              )}
-              {isMember && <TypingIndicator userIds={typists} />}
-              <div className="border-t border-ink-muted p-400">
-                {access.kind === "member" ? (
-                  <Composer
-                    channelId={channelId}
+          <ReactionsProvider value={reactions.value}>
+            <div className="relative flex min-h-0 flex-1">
+              <div className="flex min-w-0 flex-1 flex-col">
+                {isMember || isPreview ? (
+                  <MessageList
                     channelName={view.name}
-                    value={draft}
-                    onChange={(value) => {
-                      setDraft(value);
-                      setComposerError(null);
-                      onTyping(value);
-                    }}
-                    onSend={send}
-                    error={composerError}
+                    rows={rows}
+                    live={live}
+                    viewerId={viewer.id}
+                    hasOlder={hasOlder}
+                    loadingOlder={loadingOlder}
+                    onLoadOlder={loadOlder}
+                    editing={editingId}
+                    onEditingChange={setEditingId}
+                    onEdit={edit}
+                    onDelete={remove}
+                    onRetry={retry}
+                    onOpenThread={openThread}
+                    firstUnreadId={firstUnreadId}
+                    hasNewer={hasNewer}
+                    loadingNewer={loadingNewer}
+                    onLoadNewer={loadNewer}
+                    onAtBottom={setAtBottom}
                   />
                 ) : (
-                  <DisabledComposer
-                    access={access}
-                    joining={joining}
-                    error={joinError}
-                    onJoin={join}
-                    onRequest={requestJoin}
-                  />
+                  <div className="flex-1" aria-hidden />
                 )}
-              </div>
-            </div>
-            {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
-            {threadId && (isMember || isPreview) && (
-              <ThreadPanel
-                key={threadId}
-                workspaceId={workspaceId}
-                channelId={channelId}
-                channelName={view.name}
-                parentId={threadId}
-                viewer={viewer}
-                version={threadVersion}
-                reconnecting={reconnecting}
-                onClose={closeThread}
-                onTyping={onTyping}
-                disabledComposer={
-                  access.kind === "member" ? null : (
+                {isMember && <TypingIndicator userIds={typists} />}
+                <div className="border-t border-ink-muted p-400">
+                  {access.kind === "member" ? (
+                    <Composer
+                      channelId={channelId}
+                      channelName={view.name}
+                      draft={draft}
+                      onDraftChange={(next) => {
+                        setDraft(next);
+                        setComposerError(null);
+                        onTyping(next.text);
+                      }}
+                      onEditLast={editLast}
+                      onSend={send}
+                      error={composerError}
+                    />
+                  ) : (
                     <DisabledComposer
                       access={access}
                       joining={joining}
@@ -733,11 +762,37 @@ export function ChannelScreen(props: ChannelScreenProps) {
                       onJoin={join}
                       onRequest={requestJoin}
                     />
-                  )
-                }
-              />
-            )}
-          </div>
+                  )}
+                </div>
+              </div>
+              {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
+              {threadId && (isMember || isPreview) && (
+                <ThreadPanel
+                  key={threadId}
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  channelName={view.name}
+                  parentId={threadId}
+                  viewer={viewer}
+                  version={threadVersion}
+                  reconnecting={reconnecting}
+                  onClose={closeThread}
+                  onTyping={onTyping}
+                  disabledComposer={
+                    access.kind === "member" ? null : (
+                      <DisabledComposer
+                        access={access}
+                        joining={joining}
+                        error={joinError}
+                        onJoin={join}
+                        onRequest={requestJoin}
+                      />
+                    )
+                  }
+                />
+              )}
+            </div>
+          </ReactionsProvider>
         </MentionViewProvider>
       )}
     </div>

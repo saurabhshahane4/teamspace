@@ -74,6 +74,8 @@
 | Empty | No channels (new workspace, or left them all) | "You're not in any channels yet" with "Browse channels" and "Create a channel"; admins also see "Invite people" | AC-10, NEW |
 | Unread | New messages since last visit | Channel names bold, unread count; mention badge where mentioned | AC-23, AC-26 |
 | Offline | Connection lost | "Reconnecting…" banner across the top within 3 s; presence greyed; missed messages appear after reconnecting | NFR-Reconnect |
+| Draft | Unsent text in a channel's composer or one of its threads | A small pencil after the channel name (hidden text "(draft)"), also while typing; gone when the text is sent or cleared (Slice 8, Q-S8-14) | AC-62 |
+| Keyboard | Alt+↓ / Alt+↑ | Focus moves to the next or previous sidebar item (channels, Browse, Invite), wrapping at the ends; Enter opens it (Q-S8-10) | AC-63 |
 
 **Role variants**
 
@@ -83,7 +85,7 @@
 | Admin | Also shows "Invite people" |
 | Guest | Only invited channels; no "+", "Browse channels" or "Invite people"; "Guest" label by their name |
 
-- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27
+- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63
 - **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state
 - **Responsive:** tablet → sidebar collapses to a rail with icons and badges; narrow → sidebar behind a menu button, main area full width.
 
@@ -131,6 +133,12 @@
 | **Non-member, private** | Opened by link without membership | Name and lock only, **no messages**; composer disabled: "You're not a member of #[channel]"; "Request to join" | AC-07, AC-14 (1) |
 | **Request pending** | After "Request to join" | As above; button reads "Request pending" (disabled) | AC-32 |
 | **Request declined** | Next visit after a decline | As non-member, with "Your request wasn't approved"; "Request to join" returns after 7 days | AC-33 |
+| With reactions | A message has reactions | Chips under the text, oldest reaction first: emoji and count; yours is highlighted (accent border and tint, `aria-pressed`); a chip is a toggle. Hover or keyboard focus on a chip shows who reacted (up to 10 names, then "and n more") in a tooltip; the chip's accessible name carries the same ("👍 2: Priya, you") | AC-46 |
+| Reacting | Member hovers or focuses a message | "Add reaction" in the hover actions opens a 12-emoji picker (a small popover: arrows or Tab, Enter picks, Esc closes). A non-member (preview) sees chips but no picker and chips don't toggle | AC-46 |
+| Formatted | A message uses the formatting subset | Bold, italic, strike, inline code (`code` type, `ink-muted` tint), fenced code blocks (scroll sideways, never wrap), quotes (left rule), bulleted and numbered lists, links in `link` colour that open in a new tab; anything else shows as typed | AC-47 |
+| Draft restored | Opened with unsent text kept | The composer holds the text (and the mentions picked); Send is enabled | AC-62 |
+| Shortcuts | `?` outside a text field | A dialog lists every shortcut (Modal default); Esc closes it | AC-63 |
+| Quick switcher | Ctrl/⌘+K | A dialog with a search field and a list of the channels in the sidebar; type to filter, ↑/↓ to move, Enter opens, Esc closes. Minimal until Slice 10 (Q-S8-9) | AC-63 |
 | Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
 
 **Request states in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, D-2). All three are the Composer's *disabled-with-reason* variant (handoff §2): one bordered box (`border-ink-muted`, `radius-md`, `space-300` padding) in the composer's place, with the reason (`body-strong`, `ink`), an optional detail line (`small`, `ink-muted`) and at most one button on the right (it wraps below the text at narrow widths). No new components.
@@ -157,7 +165,7 @@
 | Guest (invited) | Same as member inside invited channels; guests can post (AC-14 (4)) |
 | Guest (not invited) | Not found state, public or private (AC-37); never sees a preview |
 
-- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41
+- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-62, AC-63
 - **Components:** channel-header, message-row, composer, avatar, typing-indicator, divider, button, modal, empty-state, toast
 - **Responsive:** narrow → header collapses to name + overflow menu; composer fixed at the bottom; hover actions move to a long-press menu.
 
@@ -176,8 +184,9 @@
 | Parent deleted | Parent removed after replies | "The original message was deleted"; replies stay | AC-36 |
 | Non-member | User can't post in the channel | Composer disabled with the same reason as SCR-04 | AC-14 (1), AC-21 |
 | Mention target | Opened from a mention | Mentioned reply highlighted | AC-22 |
+| Reactions, formatting, draft | As SCR-04 | The parent and replies show reactions and formatting as in SCR-04; the thread composer keeps its own draft (per thread); ↑ in the empty composer edits your newest reply | AC-46, AC-47, AC-62, AC-63 |
 
-- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36
+- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-62, AC-63
 - **Components:** thread-panel, message-row, composer, avatar, empty-state
 - **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button.
 

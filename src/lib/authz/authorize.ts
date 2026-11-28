@@ -113,6 +113,39 @@ export function decideJoinRequest(
   return { allowed: true, workspaceId };
 }
 
+/** Reaction actions (AC-46): anyone who can post where the message is (slice-8.md Q-S8-2). */
+export type ReactionAction = "reaction.add" | "reaction.remove";
+
+export interface ReactionFacts {
+  /** null when the message doesn't exist. */
+  message: { deleted: boolean } | null;
+  /** The message's channel's workspace; null when there's no message or channel. */
+  workspaceId: string | null;
+  /** The actor's role in that workspace; null when not a member of it. */
+  role: WorkspaceRole | null;
+  canReadChannel: boolean;
+  isChannelMember: boolean;
+}
+
+/**
+ * The decision for adding or removing a reaction, in `add_reaction`'s order: a caller who can't
+ * read the channel may not learn the message exists (AC-37), a deleted message is gone (Q-S8-7),
+ * then channel members only (a member or admin reading a public channel gets `not_a_member`). A
+ * denial names the workspace only for its own members, so the audit row has somewhere to go.
+ */
+export function decideReaction(_action: ReactionAction, facts: ReactionFacts): Decision {
+  const deny = (code: ErrorCode): Decision => ({
+    allowed: false,
+    code,
+    workspaceId: facts.role ? facts.workspaceId : null,
+  });
+  if (!facts.message || !facts.canReadChannel || !facts.workspaceId)
+    return deny("message_not_found");
+  if (facts.message.deleted) return deny("message_not_found");
+  if (!facts.isChannelMember) return deny("not_a_member");
+  return { allowed: true, workspaceId: facts.workspaceId };
+}
+
 /**
  * AC-05 · PRD §2.2 "Create a channel": members and admins of the workspace; guests can't (Q1).
  * An outsider gets no workspace id, so nothing is audited against a workspace they aren't in.
@@ -243,6 +276,44 @@ export async function authorizeMessage(
     canReadChannel: canReadChannel(facts),
     workspaceId: facts.channel?.workspaceId ?? null,
   });
+}
+
+/** `authorize()` for a reaction: loads the message and its channel's facts, then decides. */
+export async function authorizeReaction(
+  db: Db,
+  actorId: string,
+  action: ReactionAction,
+  resource: { messageId: string },
+): Promise<Decision & { channelId: string | null }> {
+  const { data: message, error } = await db
+    .from("message")
+    .select("channel_id, deleted_at")
+    .eq("id", resource.messageId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!message)
+    return {
+      ...decideReaction(action, {
+        message: null,
+        workspaceId: null,
+        role: null,
+        canReadChannel: false,
+        isChannelMember: false,
+      }),
+      channelId: null,
+    };
+
+  const facts = await loadChannelFacts(db, actorId, message.channel_id);
+  return {
+    ...decideReaction(action, {
+      message: { deleted: message.deleted_at !== null },
+      workspaceId: facts.channel?.workspaceId ?? null,
+      role: facts.role,
+      canReadChannel: canReadChannel(facts),
+      isChannelMember: facts.isChannelMember,
+    }),
+    channelId: message.channel_id,
+  };
 }
 
 /**

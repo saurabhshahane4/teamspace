@@ -3,6 +3,8 @@
 import { ArrowLeft, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
+import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
+import { useDraft } from "@/lib/drafts/use-draft";
 import type { Message } from "@/lib/contracts/messages";
 import { applyChange, type Row } from "@/lib/messages/apply";
 import { messageById, threadReplies } from "@/lib/messages/read";
@@ -41,7 +43,12 @@ export function ThreadPanel(props: ThreadPanelProps) {
   const [load, setLoad] = useState<Load>("loading");
   const [parent, setParent] = useState<Message | null>(null);
   const [replies, setReplies] = useState<Row[]>([]);
-  const [draft, setDraft] = useState("");
+  // AC-62: the thread's own draft, kept in the browser per user, workspace, channel and thread.
+  const [draft, setDraft] = useDraft(draftKey(viewer.id, workspaceId, channelId, parentId));
+  const draftNow = useRef(draft);
+  useEffect(() => {
+    draftNow.current = draft;
+  });
   const [composerError, setComposerError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Row | null>(null);
@@ -116,11 +123,19 @@ export function ThreadPanel(props: ThreadPanelProps) {
       clientMsgId,
       status: "sending",
     };
-    setDraft("");
+    setDraft(EMPTY_DRAFT);
     setComposerError(null);
     setReplies((current) => [...current, optimistic]);
     if (reconnecting) queued.current.push(optimistic);
     else void deliver(optimistic);
+  }
+
+  /** AC-63: ↑ in an empty thread composer edits the viewer's newest reply, if there is one. */
+  function editLast() {
+    const mine = replies.findLast(
+      (row) => row.author.id === viewer.id && row.status === undefined && !row.deleted,
+    );
+    if (mine) setEditing(mine.id);
   }
 
   /** AC-31: Retry resends the same body and clientMsgId. */
@@ -155,7 +170,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
       ) {
         // Keep the unsent text (ADR-0004; AC-41), with the reason under the composer.
         setReplies((current) => current.filter((r) => r.id !== row.id));
-        setDraft((current) => current || body);
+        if (draftNow.current.text === "") setDraft({ text: body, picks: [] });
         setComposerError(ERRORS[code].message);
         if (code === "invalid_parent") void read(false);
         return;
@@ -310,12 +325,13 @@ export function ThreadPanel(props: ThreadPanelProps) {
             label="Reply"
             placeholder="Reply…"
             channelName={channelName}
-            value={draft}
-            onChange={(value) => {
-              setDraft(value);
+            draft={draft}
+            onDraftChange={(next) => {
+              setDraft(next);
               setComposerError(null);
-              props.onTyping?.(value);
+              props.onTyping?.(next.text);
             }}
+            onEditLast={editLast}
             onSend={send}
             error={composerError}
           />

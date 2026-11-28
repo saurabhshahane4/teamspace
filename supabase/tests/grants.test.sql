@@ -2,13 +2,13 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(93);
+select plan(101);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
-        'invitation', 'invitation_channel', 'message_mention', 'join_request'],
-  'Slice 0–7 tables exist in public'
+        'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction'],
+  'Slice 0–8 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -183,6 +183,26 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
   from (values
     ('request_join', array['uuid', 'uuid', 'text']),
     ('decide_join_request', array['uuid', 'uuid', 'boolean', 'text'])
+  ) as f(name, args);
+
+-- Slice 8 (AC-46): reaction is read-only for authenticated, nothing for anon; the write functions
+-- are service_role only
+select table_privs_are('public', 'reaction', 'authenticated', array['SELECT'],
+  'AC-46 · authenticated holds SELECT only on reaction');
+select table_privs_are('public', 'reaction', 'anon', array[]::text[],
+  'AC-46 · anon holds no privileges on reaction');
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-46 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('add_reaction', array['uuid', 'uuid', 'text', 'text']),
+    ('remove_reaction', array['uuid', 'uuid', 'text'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('service_role can execute %s', f.name))
+  from (values
+    ('add_reaction', array['uuid', 'uuid', 'text', 'text']),
+    ('remove_reaction', array['uuid', 'uuid', 'text'])
   ) as f(name, args);
 
 select * from finish();

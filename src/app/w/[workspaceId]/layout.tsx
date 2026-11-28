@@ -1,5 +1,6 @@
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
 import { PresenceProvider } from "@/lib/presence/provider";
+import { ShortcutsProvider } from "@/lib/shortcuts/provider";
 import { createClient } from "@/lib/supabase/server";
 
 // Every workspace page (SCR-02, SCR-04, SCR-12, SCR-13). Opening a workspace other than the last
@@ -32,17 +33,20 @@ export default async function WorkspaceLayout({
       }}
     >
       {!opened && <OpenWorkspace workspaceId={workspaceId} />}
-      {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
+      {/* AC-63: the shortcut framework and its dialogs; AC-62: who the sidebar's draft marks are for. */}
+      <ShortcutsProvider userId={auth.user.id} workspaceId={workspaceId}>
+        {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
           backdrop and a rounded window holding the page's sidebar and main area. On narrow
           screens the window fills the screen. */}
-      <div className="flex h-dvh flex-col bg-chrome">
-        <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
-          <span className="body-strong text-sidebar-strong">teamspace</span>
+        <div className="flex h-dvh flex-col bg-chrome">
+          <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
+            <span className="body-strong text-sidebar-strong">teamspace</span>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
+            {children}
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
-          {children}
-        </div>
-      </div>
+      </ShortcutsProvider>
     </PresenceProvider>
   );
 }

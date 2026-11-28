@@ -174,6 +174,10 @@ These are behaviours a static screen can't show.
 - **Mentions:** typing @ lists channel members only; a picked person is stored as a mention, not plain text. Messages that mention you get the yellow row treatment until viewed (AC-22, AC-23).
 - **Typing indicator** shows others typing in the same channel and clears a few seconds after they stop.
 - **Offline:** an inverted banner reads "Reconnecting…", presence greys out, and messages queue until reconnect.
+- **Reactions (AC-46):** a chip toggles on click or Enter/Space; the optimistic count changes at once and reverts if the request fails. The who-list shows on hover and on keyboard focus. Others see the change within 1 second; no sound or animation.
+- **Formatting (AC-47):** the subset is `*bold*`, `_italic_`, `~strike~`, `` `code` ``, fenced blocks, `>` quotes, `-` and `1.` lists and http(s) links (new tab). It is built from elements, never HTML; unmatched markers stay as typed.
+- **Drafts (AC-62):** the composer keeps unsent text per channel and per thread in the browser, through navigation and reload; the sidebar shows a pencil for a channel with a draft.
+- **Shortcuts (AC-63):** Ctrl/⌘+K quick switcher, ↑ in an empty composer edits your last message, Esc marks the channel read ("Marked as read" is announced), Alt+↑/↓ moves through sidebar items, `?` lists them. Single-key shortcuts never fire while typing in a field.
 - **Toasts** confirm completed actions in the past tense and disappear after about 3.5 seconds.
 
 ---

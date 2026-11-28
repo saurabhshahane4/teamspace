@@ -8,8 +8,8 @@ import {
   insertMention,
   mentionQuery,
   type MentionQuery,
-  type Pick,
 } from "@/lib/messages/compose";
+import type { Draft } from "@/lib/drafts/store";
 import { composerLimit } from "@/lib/messages/limit";
 import { useSupabase } from "@/lib/realtime/provider";
 import { Avatar } from "./message-list";
@@ -17,9 +17,14 @@ import { Avatar } from "./message-list";
 interface ComposerProps {
   channelId: string;
   channelName: string;
-  /** The draft lives with the channel screen, so unsent text survives a 403 (ADR-0004). */
-  value: string;
-  onChange: (value: string) => void;
+  /**
+   * The unsent text and the mentions picked in it (AC-62). It lives in the browser's draft store,
+   * so it survives switching conversations, a reload and a refused send (ADR-0004).
+   */
+  draft: Draft;
+  onDraftChange: (draft: Draft) => void;
+  /** ↑ in an empty composer: edit your last message (AC-63, Q-S8-17). */
+  onEditLast?: () => void;
   /** The stored body: picked mentions are `<@id>` tokens (ADR-0007). */
   onSend: (body: string) => void;
   /** Why the last send came back (a 413 from a client that skipped the check, AC-41). */
@@ -43,9 +48,10 @@ interface Candidate {
  * MentionMenu (AC-22): channel members only, from `mention_candidates` under RLS (AC-21).
  */
 export function Composer(props: ComposerProps) {
-  const { channelId, channelName, value, onChange, onSend, error, ...field } = props;
+  const { channelId, channelName, draft, onDraftChange, onEditLast, onSend, error, ...field } =
+    props;
   const supabase = useSupabase();
-  const [picks, setPicks] = useState<Pick[]>([]);
+  const { text: value, picks } = draft;
   const area = useRef<HTMLTextAreaElement>(null);
   const caretAfterPick = useRef<number | null>(null);
   const [query, setQuery] = useState<MentionQuery | null>(null);
@@ -96,17 +102,21 @@ export function Composer(props: ComposerProps) {
     const el = area.current;
     if (!query || !el) return;
     const next = insertMention(value, query, el.selectionStart, person.display_name);
-    setPicks((current) => [...current, { id: person.id, name: person.display_name }]);
     caretAfterPick.current = next.caret;
     setQuery(null);
-    onChange(next.value);
+    onDraftChange({
+      text: next.value,
+      picks: [
+        ...picks.filter((existing) => existing.id !== person.id),
+        { id: person.id, name: person.display_name },
+      ],
+    });
   }
 
   function send() {
     const text = value.trim();
     if (!text || limit.over) return;
     onSend(encodeMentions(text, picks));
-    setPicks([]);
     setQuery(null);
   }
 
@@ -132,6 +142,21 @@ export function Composer(props: ComposerProps) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
+      return;
+    }
+    // AC-63: ↑ in an empty composer edits your last message (a mention menu keeps its own arrows).
+    if (
+      event.key === "ArrowUp" &&
+      onEditLast &&
+      value === "" &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      onEditLast();
     }
   }
 
@@ -185,7 +210,7 @@ export function Composer(props: ComposerProps) {
         value={value}
         placeholder={field.placeholder ?? `Message #${channelName}`}
         onChange={(event) => {
-          onChange(event.target.value);
+          onDraftChange({ text: event.target.value, picks });
           track(event.target.value, event.target.selectionStart);
         }}
         onSelect={(event) => {

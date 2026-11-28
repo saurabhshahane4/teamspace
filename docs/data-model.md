@@ -152,6 +152,18 @@ Leaving deletes the row. Messages keep `author_id` (AC-15).
 
 Index: `(user_id) where seen_at is null` for the badge count.
 
+### 4.7a `reaction`
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `message_id` | uuid | PK part, `references message on delete cascade` | AC-46 |
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-46 |
+| `emoji` | text | PK part, 1 to 32 characters (the API checks it is one emoji, Q-S8-3) | AC-46 |
+| `channel_id` | uuid | not null, `references channel on delete cascade`; copied from the message so RLS is one helper call (as `message_mention`) | AC-46 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+Index: `(message_id)` for the per-message read. Counts are computed on read; there's no counter column. Rows of a soft-deleted message stay but nothing shows them (Q-S8-7).
+
 ### 4.8 `message_revision`
 
 | Column | Type | Rules |
@@ -225,6 +237,8 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count` | Author | — | AC-18, AC-36 |
 | `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, least(seq, channel.last_seq))`: only forward, never past the channel's counter (Q-S6-3) | Member; `seq >= 0` | — (denials audited by the route handler as `channel.read_denied`, Q-S6-4) | AC-27 |
 | `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
+| `add_reaction(actor, message, emoji, request_id)` | Inserts the reaction (idempotent: `changed: false` when it exists) | Message exists and isn't deleted and the actor can read its channel (else `message_not_found`); actor is a channel member (`not_a_member`); emoji 1–32 characters (`validation_failed`); ≤ 20 distinct emoji on the message (`limit_reached`) | — (denials audited by the route handler as `reaction.denied`, Q-S8-6) | AC-46 |
+| `remove_reaction(actor, message, emoji)` | Deletes the actor's own reaction (idempotent) | Same visibility and membership checks | — | AC-46 |
 | `request_join(actor, channel, request_id)` | Creates pending request | Workspace role member or admin (not guest: `channel_not_found`); private channel (`forbidden_role`); not a member; no pending request; last decline ≥ 7 days ago (`request_cooldown` + `retryAfter`); ≤ 10 requests per user per hour (`rate_limited` + `retryAfter`) | `join_request.created` | AC-32, AC-33 |
 | `decide_join_request(actor, request, approve, request_id)` | Approves (adds member through `add_channel_member`) or declines | Actor is a channel member and not a guest; request still pending (`join_request_not_found`) and not expired (`join_request_expired`) | `join_request.approved` / `declined` (+ `channel.member_added`) | AC-33, AC-34, AC-14 (5) |
 | `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel | `invitation.created` | RULE-2, AC-28, AC-29 |
@@ -264,6 +278,7 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `message` | `private.can_read_channel(channel_id)` | **AC-14**, AC-21, RULE-4 |
 | `message_mention` | `user_id = auth.uid() and private.can_read_channel(channel_id)` | AC-23 |
 | `message_revision` | never | ADR-0007 |
+| `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
 | `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
 | `audit_event` | never | ADR-0005 |
@@ -308,6 +323,7 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `channel_member` insert / delete | `membership.changed` | `user:{user_id}` | `channelId, change: added \| removed` |
 | `channel_member` update of `last_read_seq` | `read_state.updated` | `user:{user_id}` | `channelId, lastReadSeq` |
 | `message_mention` insert | `mention.created` | `user:{user_id}` | `messageId, channelId` |
+| `reaction` insert / delete | `reaction.changed` | `channel:{channel_id}` | `messageId` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
@@ -327,6 +343,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | 0006 | `realtime` | topic policies, broadcast triggers |
 | 0007 | `join_requests` | table, RLS, functions, triggers (lazy expiry, no job: Q-S7-9) |
 | 0008 | `invitations` | tables, RLS, column grants, functions |
+| R2-8 | `slice8_reactions` | `reaction`, RLS, `add_reaction` / `remove_reaction`, `reaction.changed` trigger (Release 2, Slice 8) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 
