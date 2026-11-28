@@ -125,6 +125,15 @@ Seed users (data-model §9) × tables × operations. For each cell the test asse
 | A member who left the private channel | found | **not found** from the moment they leave | not found | — | — | never |
 | Anonymous | cannot execute the function | | | | | |
 
+**Activity and notifications (Slice 11, AC-51 to AC-54).** `activity_feed` is `security invoker`, so its matrix is the `message` policy's, tested in `activity.test.sql`; the three new tables are `rls_notifications.test.sql`:
+
+| Caller | Mentions, replies and conversation messages they are part of | Items of a private channel they were removed from, or never joined | A conversation they're not in | Another person's mutes and read marks | Another person's do-not-disturb |
+|---|---|---|---|---|---|
+| Member | listed | **not listed**, count included | not listed | none | seen (teammates) |
+| **Admin, not a member** | listed if part of them | **not listed** (no override) | **not listed** | none | seen |
+| Invited guest | only in their invited channels and conversations | not listed | not listed | none | only for people they share a channel with |
+| Outsider to the workspace | nothing | nothing | nothing | none | none |
+
 ### 5.4 AC-14 test map
 
 | Condition | Layer | Test |

@@ -174,6 +174,31 @@ sequenceDiagram
 
 The server component reads `last_read_seq`. If unreads exist it loads 25 messages before and 25 after it, and the client draws "New messages" above the first `seq > last_read_seq`, keeping that position for the visit. Once the newest message is in view, the client calls `POST /read {seq}`. A trigger sends `read_state.updated` to `user:{id}` and every tab clears the count.
 
+### 4.7 A mention reaches an open tab as a browser notification (AC-51 to AC-54, ADR-0019)
+
+```mermaid
+sequenceDiagram
+  participant A as Author's browser
+  participant API as /api
+  participant DB as Postgres
+  participant RT as Realtime user:{id}
+  participant T1 as Recipient tab 1
+  participant T2 as Recipient tab 2
+  A->>API: POST /messages (text with <@id>)
+  API->>DB: post_message (rows, mention)
+  DB-->>RT: mention.created {messageId, channelId} (ids only)
+  RT-->>T1: event
+  RT-->>T2: event
+  T1->>T1: decide: opted in, unfocused, no DND, not own, not muted unless mention
+  T2->>T2: the same decision
+  T1->>DB: select message, author, channel (as the person, RLS)
+  T1->>T1: Web Locks notify:<messageId>, ifAvailable: wins
+  T2->>T2: lock taken: stays quiet
+  T1->>T1: new Notification(title, plain body, tag = messageId)
+```
+
+The same events (and `activity.created`, `activity.read`, `read_state.updated`) make every tab re-read `activity_unread_count` under RLS, so the sidebar's Activity count and the open Activity list follow. Only one subscription to `user:{id}` exists per browser tab (the workspace layout owns it). A person removed from a private channel gets an id they can't read: the read returns no row and nothing is shown.
+
 ---
 
 ## 5. Deployment view

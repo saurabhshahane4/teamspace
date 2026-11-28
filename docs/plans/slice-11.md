@@ -64,11 +64,11 @@ pgTAP (written first): `supabase/tests/activity.test.sql`, `activity_events.test
 
 | Method · Path | Does | Handler order |
 |---|---|---|
-| `POST /api/activity/read` | `{ messageIds }` (1 to 100) → 204: marks those items read for the caller | `requireUser` → Zod → `mark_activity_read` (there is nothing to authorize: it only touches the caller's own rows and ignores what they can't read, as `POST /api/mentions/seen`) |
+| `POST /api/activity/read` | `{ messageIds }` (1 to 100) → 204: marks those items read for the caller | `requireUser` → Zod → `decideOwnState` (always allowed for a signed-in caller: it only touches the caller's own rows and ignores what they can't read, as `POST /api/mentions/seen`) → `mark_activity_read` |
 | `PUT /api/channels/:id/mute` | → 204, idempotent | `requireUser` → Zod → `authorize("channel.mute")` → on deny `writeAudit("channel.mute_denied")` + `apiError` → `set_channel_mute` |
 | `DELETE /api/channels/:id/mute` | → 204, idempotent | same |
-| `PUT /api/me/dnd` | `{ until: ISO time \| null }` → 200 `{ until }` | `requireUser` → Zod (a past or more than 72 hours away is `validation_failed`) → `set_dnd` |
-| `DELETE /api/me/dnd` | → 204 | `requireUser` → `clear_dnd` |
+| `PUT /api/me/dnd` | `{ until: ISO time \| null }` → 200 `{ until }` | `requireUser` → Zod → `decideOwnState` → `checkDndUntil` (a past time or one more than 72 hours away is `validation_failed`) → `set_dnd` |
+| `DELETE /api/me/dnd` | → 204 | `requireUser` → `decideOwnState` → `clear_dnd` |
 
 ### 3.3 Client logic
 
@@ -152,6 +152,21 @@ The owner delegated these: **decided by Claude on the owner's behalf, 2026-11-29
 
 ---
 
-## 7. After this slice
+## 7. Results (local, 2026-11-29, owner's Mac; CI is blocked by GitHub billing)
+
+| Command | Result |
+|---|---|
+| `pnpm lint && pnpm typecheck` | green |
+| `pnpm test` | 47 files, 462 tests passed |
+| `supabase db reset` then `supabase test db` | 48 files, 981 tests passed (the suite assumes the pristine seed: run it straight after a reset, as the other files do) |
+| `pnpm test:integration` | 16 files, 181 tests passed |
+| `pnpm db:check-rls` | passed |
+| `pnpm trace` | green; AC-51 45 tests, AC-52 23, AC-53 31, AC-54 42 |
+| `pnpm exec playwright test e2e/activity-notifications.spec.ts --workers=2` on a production build | 18 of 18 passed (axe at 360 and 1280 px included) |
+| the whole e2e suite, 193 tests, `--workers=2` | two full runs each ended with 10 failures (182 and 178 passed), a different set each time, none in a file that failed in both runs; every failing file passed when re-run alone with `--workers=1` (shortcuts 11, threads 7, formatting 6, members 8, reconnect 4, messages 9, private-channel 8, unreads 7, mentions 7). Causes seen: the local Auth limit (30 password sign-ins per 5 minutes, "Received /sign-in" after a slow sign-in), seed users shared between parallel workers, and, once, the 200-channel cap reached by many earlier runs (409 `limit_reached` on `POST /channels`, fixed by `supabase db reset`) |
+
+Not done here: the keyboard and VoiceOver pass, a notification check in real Chrome, Firefox and Safari (the tests replace `window.Notification`; focus-on-click and OS settings need a person), a staging smoke test.
+
+## 8. After this slice
 
 Slice 14 (settings, AC-67) can list muted channels and add DND schedules and per-kind notification choices on the same tables; the opt-in moves to the Notifications tab. Web Push could be added later with its own ADR superseding ADR-0019's "closed tabs get nothing".

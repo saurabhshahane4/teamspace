@@ -148,16 +148,20 @@ test.describe("activity view @smoke", () => {
   test("AC-51 · Activity has no serious accessibility violations at 360 and 1280 px (list and empty)", async ({
     browser,
   }) => {
-    for (const width of [360, 1280]) {
-      const { a, b, channel } = await pair(browser, { width, recorder: true });
-      await b.page.goto(activityPath);
-      await expect(b.page.getByText("You're all caught up.")).toBeVisible();
+    const { a, b, channel } = await pair(browser, { recorder: true });
+    await b.page.goto(activityPath);
+    await expect(b.page.getByText("You're all caught up.")).toBeVisible();
+    await expect(b.page.getByRole("region", { name: "Notifications" })).toBeVisible();
+    for (const width of [1280, 360]) {
+      await b.page.setViewportSize({ width, height: 800 });
       await expectNoSeriousA11yViolations(b.page);
-      await postMessage(a.page, channel.id, `${mention(b.user)} axe ${stamp()}`);
-      await expect(activityList(b.page).locator("[data-activity-item]")).toHaveCount(1, {
-        timeout: 10_000,
-      });
-      await expect(b.page.getByRole("region", { name: "Notifications" })).toBeVisible();
+    }
+    await postMessage(a.page, channel.id, `${mention(b.user)} axe ${stamp()}`);
+    await expect(activityList(b.page).locator("[data-activity-item]")).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    for (const width of [360, 1280]) {
+      await b.page.setViewportSize({ width, height: 800 });
       await expectNoSeriousA11yViolations(b.page);
     }
   });
@@ -213,30 +217,32 @@ test.describe("mute @smoke", () => {
   test("AC-53 · a muted conversation is quiet too, and the header button is axe-clean at 360 and 1280 px", async ({
     browser,
   }) => {
-    for (const width of [360, 1280]) {
-      const { a, b, channel } = await pair(browser, { width });
-      await b.page.goto(channelPath(channel.id));
-      await live(b.page);
-      await b.page.getByRole("button", { name: "Mute", exact: true }).click();
-      await expect(b.page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+    const { a, b, channel } = await pair(browser);
+    await b.page.goto(channelPath(channel.id));
+    await live(b.page);
+    await b.page.getByRole("button", { name: "Mute", exact: true }).click();
+    await expect(b.page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+    for (const width of [1280, 360]) {
+      await b.page.setViewportSize({ width, height: 800 });
       await expectNoSeriousA11yViolations(b.page);
-
-      const started = await api(a.page, `/api/workspaces/${WORKSPACE}/dms`, {
-        userIds: [b.user.id],
-      });
-      const dm = (await started.json()) as { id: string };
-      await b.page.goto(channelPath(dm.id));
-      await live(b.page);
-      await b.page.getByRole("button", { name: "Mute", exact: true }).click();
-      await expect(b.page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
-      await b.page.goto(channelPath(channel.id));
-      await live(b.page);
-      await postMessage(a.page, dm.id, `quiet ${stamp()}`);
-      await b.page.waitForTimeout(1_500);
-      const link = b.page.locator(`a[data-sidebar-item][href$="/c/${dm.id}"]`).first();
-      await expect(link).toHaveAttribute("data-muted", "true");
-      await expect(link).not.toHaveAttribute("data-unread", "true");
     }
+
+    const started = await api(a.page, `/api/workspaces/${WORKSPACE}/dms`, {
+      userIds: [b.user.id],
+    });
+    const dm = (await started.json()) as { id: string };
+    await b.page.setViewportSize({ width: 1280, height: 800 });
+    await b.page.goto(channelPath(dm.id));
+    await live(b.page);
+    await b.page.getByRole("button", { name: "Mute", exact: true }).click();
+    await expect(b.page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+    await b.page.goto(channelPath(channel.id));
+    await live(b.page);
+    await postMessage(a.page, dm.id, `quiet ${stamp()}`);
+    await b.page.waitForTimeout(1_500);
+    const link = b.page.locator(`a[data-sidebar-item][href$="/c/${dm.id}"]`).first();
+    await expect(link).toHaveAttribute("data-muted", "true");
+    await expect(link).not.toHaveAttribute("data-unread", "true");
   });
 });
 
@@ -321,14 +327,15 @@ test.describe("do not disturb @smoke", () => {
   test("AC-54 · the profile dialog with Do not disturb and the switch is axe-clean at 360 and 1280 px", async ({
     browser,
   }) => {
-    for (const width of [360, 1280]) {
-      const { a } = await pair(browser, { width });
-      await a.page.goto(`/w/${WORKSPACE}`);
-      await profileButton(a.page).click();
-      const dialog = a.page.getByRole("dialog", { name: "Profile" });
-      await dialog.getByRole("button", { name: "30 minutes" }).click();
-      await expect(dialog.getByRole("button", { name: "Turn off" })).toBeVisible();
-      await expectNoSeriousA11yViolations(a.page);
+    const { page } = await person(browser, "dnd");
+    await page.goto(`/w/${WORKSPACE}`);
+    await profileButton(page).click();
+    const dialog = page.getByRole("dialog", { name: "Profile" });
+    await dialog.getByRole("button", { name: "30 minutes" }).click();
+    await expect(dialog.getByRole("button", { name: "Turn off" })).toBeVisible();
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectNoSeriousA11yViolations(page);
     }
   });
 });
@@ -539,19 +546,22 @@ test.describe("browser notifications @smoke", () => {
   test("AC-52 · the notification prompt and switch have no serious accessibility violations at 360 and 1280 px", async ({
     browser,
   }) => {
+    const { page } = await person(browser, "cat", { recorder: true, permission: "granted" });
+    await page.goto(`/w/${WORKSPACE}`);
+    await expect(page.getByRole("region", { name: "Notifications" })).toBeVisible();
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectNoSeriousA11yViolations(page);
+    }
+    await page
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("button", { name: "Turn on" })
+      .click();
+    await page.goto(activityPath);
+    await expect(page.getByRole("switch", { name: /Notify me/ })).toBeChecked();
     for (const width of [360, 1280]) {
-      const { b } = await pair(browser, { width, recorder: true, permission: "granted" });
-      await b.page.goto(`/w/${WORKSPACE}`);
-      await expect(b.page.getByRole("region", { name: "Notifications" })).toBeVisible();
-      await expectNoSeriousA11yViolations(b.page);
-      await b.page
-        .getByRole("region", { name: "Notifications" })
-        .getByRole("button", { name: "Turn on" })
-        .click();
-      await b.page.goto(activityPath);
-      await expect(b.page.getByRole("switch", { name: /Notify me/ })).toBeVisible();
-      await expect(b.page.getByRole("switch", { name: /Notify me/ })).toBeChecked();
-      await expectNoSeriousA11yViolations(b.page);
+      await page.setViewportSize({ width, height: 800 });
+      await expectNoSeriousA11yViolations(page);
     }
   });
 });
