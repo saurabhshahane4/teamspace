@@ -3,11 +3,10 @@ import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn } from "./support/auth";
 import {
   api,
+  addMember,
   channelPath,
   live,
-  messages,
   postMessage,
-  row,
   stamp,
   userWithChannels,
   WORKSPACE,
@@ -18,6 +17,10 @@ import { signInAs } from "./support/join-requests";
 // Slice 9 · direct messages (docs/plans/slice-9.md §3.4; AC-42 to AC-45). Each test makes its own
 // users: the seed users share the posting rate limit and read state across workers.
 
+/** SCR-09 names the list after the people: "Messages in Priya" (a channel is "Messages in #name"). */
+const list = (page: Page) => page.getByRole("region", { name: /^Messages in / });
+const row = (page: Page, text: string) =>
+  list(page).locator("[data-message-id]", { hasText: text });
 const dmNav = (page: Page) => page.getByRole("navigation", { name: "Direct messages" }).first();
 const dmLink = (page: Page, name: string) => dmNav(page).getByRole("link", { name });
 const newMessage = (page: Page) => page.getByRole("button", { name: "New message" });
@@ -99,6 +102,35 @@ test.describe("direct messages @smoke", () => {
     await expect(row(a.page, first)).toBeVisible();
   });
 
+  test("AC-42 · Message on the members list starts the one-to-one, and the same button opens it again", async ({
+    browser,
+  }) => {
+    // Until Slice 13 adds a profile card, the members list is where a person is picked (Q-S9-10).
+    const a = await livePage(browser, "dmu");
+    const b = createUser("dmv", WORKSPACE);
+    await addMember(a.page, a.channel.id, b.id);
+    const open = async () => {
+      await a.page.goto(channelPath(a.channel.id));
+      await live(a.page);
+      await a.page.getByRole("button", { name: "2 members" }).click();
+      await a.page
+        .getByRole("dialog")
+        .getByRole("button", { name: `Message ${b.name}` })
+        .click();
+      await expect(a.page.getByRole("heading", { level: 1 })).toHaveText(b.name);
+      return a.page.url();
+    };
+    const first = await open();
+    expect(first).not.toContain(a.channel.id);
+    expect(await open()).toBe(first);
+    // Not offered for yourself.
+    await a.page.goto(channelPath(a.channel.id));
+    await a.page.getByRole("button", { name: "2 members" }).click();
+    await expect(
+      a.page.getByRole("dialog").getByRole("button", { name: `Message ${a.user.name}` }),
+    ).toHaveCount(0);
+  });
+
   test("AC-45 · mentions in a DM raise the badge in the section, and only participants can be mentioned", async ({
     browser,
   }) => {
@@ -168,13 +200,14 @@ test.describe("direct messages @smoke", () => {
     await expect(dPage).toHaveURL(new RegExp(`/w/${WORKSPACE}$`), { timeout: 10_000 });
     await expect(a.page.getByRole("button", { name: "3 people" })).toBeVisible({ timeout: 5_000 });
     // It stays for the others.
-    await expect(messages(a.page)).toBeVisible();
+    await expect(list(a.page)).toBeVisible();
   });
 
   test("AC-44 · the dialog offers a guest only people they share a channel with, and never a guest a member doesn't share with", async ({
     browser,
   }) => {
-    // Meera (guest) shares #project-x with Priya only.
+    // Meera (guest) shares #project-x with Priya (and whoever else other tests put there), but
+    // nothing with Vikram or Arjun, so they are never offered.
     const context = await browser.newContext();
     const meera = await context.newPage();
     await signIn(meera, "meera@acme.test");
@@ -183,8 +216,8 @@ test.describe("direct messages @smoke", () => {
     await to.fill("");
     await to.press("ArrowDown");
     const options = dialog(meera, "New message").getByRole("option");
-    await expect(options).toHaveCount(1);
-    await expect(options.first()).toHaveText(/Priya/);
+    await expect(options.filter({ hasText: "Priya" })).toHaveCount(1);
+    await expect(options.filter({ hasText: /Vikram|Arjun/ })).toHaveCount(0);
     await to.fill("Vikram");
     await expect(dialog(meera, "New message")).toContainText("No one by that name");
 
@@ -215,7 +248,7 @@ test.describe("direct messages @smoke", () => {
     await expect(arjun.getByText(a.user.name)).toHaveCount(0);
     expect(await arjun.content()).not.toContain(secret);
     // Not in his sidebar either.
-    await expect(dmNav(arjun).getByRole("link")).toHaveCount(0);
+    await expect(dmNav(arjun).getByRole("link", { name: a.user.name })).toHaveCount(0);
     // And a direct API call is refused the same way.
     const attempt = await api(arjun, `/api/channels/${dm.id}/messages`, {
       body: "admin override?",
@@ -239,7 +272,7 @@ test.describe("direct messages @smoke", () => {
 
       // The New message dialog, with someone chosen.
       await a.page.goto(`/w/${WORKSPACE}`);
-      if (width < 768) await a.page.getByText("Channels", { exact: true }).first().click();
+      if (width < 768) await a.page.locator("summary", { hasText: "Channels" }).click();
       await newMessage(a.page).click();
       await dialog(a.page, "New message").getByRole("combobox", { name: "To" }).fill(b.name);
       await expect(

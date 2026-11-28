@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { InviteDialog, type PendingInvitation } from "@/components/invite/invite-dialog";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
+import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
 
@@ -30,12 +31,14 @@ export default async function InvitePage({ params }: PageProps<"/w/[workspaceId]
   if (!member) redirect("/");
   if (member.role !== "admin") redirect(`/w/${workspaceId}`);
 
-  const [sidebar, channels, invitations] = await Promise.all([
+  const [sidebar, dms, channels, invitations] = await Promise.all([
     supabase.rpc("sidebar_state", { ws: workspaceId }),
+    readDms(supabase, workspaceId),
     supabase
       .from("channel")
       .select("id, name, visibility")
       .eq("workspace_id", workspaceId)
+      .eq("kind", "channel")
       .is("deleted_at", null)
       .order("name"),
     supabase
@@ -59,6 +62,7 @@ export default async function InvitePage({ params }: PageProps<"/w/[workspaceId]
 
   const nav = {
     workspaceId,
+    dms,
     channels: (sidebar.data ?? []).map(({ id, name, visibility, mention_count, unread_count }) => ({
       id,
       name,

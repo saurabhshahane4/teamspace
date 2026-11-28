@@ -139,6 +139,36 @@ export function MembersDialog(props: MembersDialogProps) {
     }
   }
 
+  /**
+   * AC-42: "Message" on a row starts, or opens, the one-to-one with that person. It stands in for
+   * a profile card until Slice 13; everyone listed shares this channel with the viewer, so the
+   * server always allows it (AC-44).
+   */
+  async function message(person: Person) {
+    setToast(null);
+    try {
+      const response = await fetch(`/api/workspaces/${workspaceId}/dms`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userIds: [person.id] }),
+      });
+      if (response.ok) {
+        const conversation = (await response.json()) as { id: string };
+        onClose();
+        router.push(`/w/${workspaceId}/c/${conversation.id}`);
+        router.refresh();
+        return;
+      }
+      setToast(
+        response.status === 404
+          ? "You can't message that person."
+          : `Couldn't start a conversation with ${person.displayName}. Try again.`,
+      );
+    } catch {
+      setToast(`Couldn't start a conversation with ${person.displayName}. Try again.`);
+    }
+  }
+
   async function leave() {
     setToast(null);
     try {
@@ -258,7 +288,12 @@ export function MembersDialog(props: MembersDialogProps) {
                   </button>
                 </div>
               ))}
-            <MemberList members={members} onRetry={loadMembers} />
+            <MemberList
+              members={members}
+              onRetry={loadMembers}
+              viewerId={viewer.id}
+              onMessage={message}
+            />
           </div>
         ) : (
           <div
@@ -300,7 +335,17 @@ export function MembersDialog(props: MembersDialogProps) {
   );
 }
 
-function MemberList({ members, onRetry }: { members: Members; onRetry: () => void }) {
+function MemberList({
+  members,
+  onRetry,
+  viewerId,
+  onMessage,
+}: {
+  members: Members;
+  onRetry: () => void;
+  viewerId: string;
+  onMessage: (person: Person) => void;
+}) {
   if (members.kind === "loading") {
     return (
       <ul aria-label="Members" aria-busy className="flex flex-col gap-200">
@@ -333,6 +378,16 @@ function MemberList({ members, onRetry }: { members: Members; onRetry: () => voi
             <span className="small rounded-sm border border-ink-muted px-100 text-ink-muted">
               Guest
             </span>
+          )}
+          {person.id !== viewerId && (
+            <button
+              type="button"
+              aria-label={`Message ${person.displayName}`}
+              onClick={() => onMessage(person)}
+              className="small ml-auto shrink-0 rounded-sm px-100 text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            >
+              Message
+            </button>
           )}
         </li>
       ))}

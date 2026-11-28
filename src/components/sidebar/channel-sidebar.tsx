@@ -2,6 +2,8 @@ import { Compass, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ChannelLink } from "./channel-link";
+import { NewMessageButton } from "@/components/dm/new-message";
+import type { SidebarDm } from "@/lib/sidebar/read";
 import { CreateChannelButton } from "./create-channel-button";
 
 export interface SidebarChannel {
@@ -17,6 +19,8 @@ export interface SidebarChannel {
 interface ChannelSidebarProps {
   workspaceId: string;
   channels: SidebarChannel[];
+  /** The caller's direct messages, newest activity first (`dm_state`; SCR-02 "Direct messages"). */
+  dms?: SidebarDm[];
   /** null on pages that aren't a channel (Browse, the workspace home). */
   activeChannelId: string | null;
   /** Marks "Browse channels" as the current page; defaults to `activeChannelId === null`. */
@@ -40,6 +44,7 @@ interface ChannelSidebarProps {
 export function ChannelList({
   workspaceId,
   channels,
+  dms = [],
   activeChannelId,
   browseActive = activeChannelId === null,
   canBrowse,
@@ -47,53 +52,83 @@ export function ChannelList({
   inviteActive = false,
 }: ChannelSidebarProps) {
   return (
-    <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
-      <div className="flex items-center justify-between gap-100 px-200">
-        <h2 className="small text-sidebar-text">Channels</h2>
-        {canBrowse && <CreateChannelButton workspaceId={workspaceId} variant="icon" />}
-      </div>
-      {channels.length === 0 ? (
-        <p className="small px-200 text-sidebar-text">You&apos;re not in any channels yet.</p>
-      ) : (
-        <ul className="flex flex-col">
-          {channels.map((channel) => (
-            <li key={channel.id}>
-              <ChannelLink
-                href={`/w/${workspaceId}/c/${channel.id}`}
-                name={channel.name}
-                visibility={channel.visibility}
-                channelId={channel.id}
-                active={channel.id === activeChannelId}
-                unreadCount={channel.unreadCount ?? 0}
-                mentionCount={channel.mentionCount ?? 0}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {canBrowse && (
-        <Link
-          href={`/w/${workspaceId}/browse`}
-          data-sidebar-item
-          aria-current={browseActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
-        >
-          <Compass aria-hidden size={14} className="shrink-0" />
-          Browse channels
-        </Link>
-      )}
-      {canInvite && (
-        <Link
-          href={`/w/${workspaceId}/invite`}
-          data-sidebar-item
-          aria-current={inviteActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
-        >
-          <UserPlus aria-hidden size={14} className="shrink-0" />
-          Invite people
-        </Link>
-      )}
-    </nav>
+    <>
+      <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
+        <div className="flex items-center justify-between gap-100 px-200">
+          <h2 className="small text-sidebar-text">Channels</h2>
+          {canBrowse && <CreateChannelButton workspaceId={workspaceId} variant="icon" />}
+        </div>
+        {channels.length === 0 ? (
+          <p className="small px-200 text-sidebar-text">You&apos;re not in any channels yet.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {channels.map((channel) => (
+              <li key={channel.id}>
+                <ChannelLink
+                  href={`/w/${workspaceId}/c/${channel.id}`}
+                  name={channel.name}
+                  visibility={channel.visibility}
+                  channelId={channel.id}
+                  active={channel.id === activeChannelId}
+                  unreadCount={channel.unreadCount ?? 0}
+                  mentionCount={channel.mentionCount ?? 0}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {canBrowse && (
+          <Link
+            href={`/w/${workspaceId}/browse`}
+            data-sidebar-item
+            aria-current={browseActive ? "page" : undefined}
+            className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+          >
+            <Compass aria-hidden size={14} className="shrink-0" />
+            Browse channels
+          </Link>
+        )}
+        {canInvite && (
+          <Link
+            href={`/w/${workspaceId}/invite`}
+            data-sidebar-item
+            aria-current={inviteActive ? "page" : undefined}
+            className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+          >
+            <UserPlus aria-hidden size={14} className="shrink-0" />
+            Invite people
+          </Link>
+        )}
+      </nav>
+      {/* Slice 9 (SCR-02, AC-45): the caller's direct messages, with the same unread and mention
+          counts as channels. Everyone has this section, guests included. */}
+      <nav aria-label="Direct messages" className="flex flex-col gap-100 p-300 pt-0">
+        <div className="flex items-center justify-between gap-100 px-200">
+          <h2 className="small text-sidebar-text">Direct messages</h2>
+          <NewMessageButton workspaceId={workspaceId} />
+        </div>
+        {dms.length === 0 ? (
+          <p className="small px-200 text-sidebar-text">No direct messages yet</p>
+        ) : (
+          <ul className="flex flex-col">
+            {dms.map((dm) => (
+              <li key={dm.id}>
+                <ChannelLink
+                  href={`/w/${workspaceId}/c/${dm.id}`}
+                  name={dm.title}
+                  visibility="private"
+                  kind={dm.kind}
+                  channelId={dm.id}
+                  active={dm.id === activeChannelId}
+                  unreadCount={dm.unreadCount}
+                  mentionCount={dm.mentionCount}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </nav>
+    </>
   );
 }
 

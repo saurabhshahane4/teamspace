@@ -52,7 +52,7 @@ export function UnreadCountsProvider({
   viewerId: string;
   /** The channel screen's channel; its topic is listened to there, not here. */
   openChannelId: string | null;
-  /** `sidebar_state.unread_count` per listed channel. */
+  /** `sidebar_state.unread_count` per listed channel and `dm_state.unread_count` per conversation. */
   initial: Record<string, number>;
   children: ReactNode;
 }) {
@@ -64,9 +64,14 @@ export function UnreadCountsProvider({
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
-    const { data, error } = await supabase.rpc("sidebar_state", { ws: workspaceId });
-    if (error || request !== latest.current) return;
-    const next = fromServer(Object.fromEntries((data ?? []).map((r) => [r.id, r.unread_count])));
+    // Channels and direct messages count the same way (AC-26, AC-45): two reads under RLS.
+    const [channels, dms] = await Promise.all([
+      supabase.rpc("sidebar_state", { ws: workspaceId }),
+      supabase.rpc("dm_state", { ws: workspaceId }),
+    ]);
+    if (channels.error || dms.error || request !== latest.current) return;
+    const rows = [...(channels.data ?? []), ...(dms.data ?? [])];
+    const next = fromServer(Object.fromEntries(rows.map((r) => [r.id, r.unread_count])));
     counted.current = next;
     setCounts(next);
   }, [supabase, workspaceId]);

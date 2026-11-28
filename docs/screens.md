@@ -264,7 +264,7 @@
 | State | When | What the user sees | AC |
 |---|---|---|---|
 | Default | A participant opens a conversation | As SCR-04 default with the DM header | AC-42, AC-45 |
-| Empty | No messages yet | "No messages yet. Say hello to [names]." Composer enabled | NEW |
+| Empty | No messages yet | "No messages yet. Start the conversation." (as SCR-04). Composer enabled | NEW |
 | Existing | "Message" for someone they already have a one-to-one with | That conversation opens; no second one is made | AC-42 |
 | New message: nobody found | The search matches nobody | "No one by that name" (people they may not message never appear) | AC-44 |
 | New message: sending | "Message" or "Start group" clicked | Button shows the spinner and is disabled | NEW |

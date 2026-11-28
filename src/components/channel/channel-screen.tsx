@@ -1,9 +1,10 @@
 "use client";
 
-import { Hash, Lock } from "lucide-react";
+import { Hash, Lock, User, Users } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { DmParticipantsDialog } from "@/components/dm/participants-dialog";
 import { accessOf } from "@/lib/channels/access";
 import { ChannelView } from "@/lib/contracts/channels";
 import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
@@ -109,6 +110,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
+  /** SCR-09: the participants dialog of a direct message (AC-43). */
+  const [participantsOpen, setParticipantsOpen] = useState(false);
   /** Bumped by join_request.created, so an open SCR-06 re-reads its Requests (AC-33). */
   const [requestsVersion, setRequestsVersion] = useState(0);
   // SCR-05 is addressed as ?thread=<messageId>, so it survives a reload (docs/plans/slice-5.md §2).
@@ -124,6 +127,9 @@ export function ChannelScreen(props: ChannelScreenProps) {
     () => new Set(initialMentions.map((mention) => mention.id)),
   );
   const access = view ? accessOf(view) : null;
+  /** A direct message (ADR-0017): the same page, with its people for a header (SCR-09). */
+  const kind = view?.kind ?? "channel";
+  const isDm = kind !== "channel";
   const isMember = access?.kind === "member";
   // AC-46: reactions of the messages on screen; members react, previewers only look.
   const reactions = useReactionsStore(viewer.id, isMember);
@@ -319,6 +325,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
         setRequestsVersion((v) => v + 1);
         void refreshView();
       },
+      // AC-43: someone joined or left this conversation; ids only, so the view is read again.
+      onParticipantsChanged: () => void refreshView(),
       onJoined: () => {
         // The first join catches up silently (changes between the page render and the join);
         // a rejoin keeps the banner until the missed changes are applied.
@@ -638,7 +646,30 @@ export function ChannelScreen(props: ChannelScreenProps) {
         )}
       </div>
       <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
-        {view ? (
+        {view && isDm ? (
+          <div className="flex min-w-0 items-center gap-300">
+            <div className="flex min-w-0 items-center gap-100">
+              <span
+                role="img"
+                aria-label={kind === "dm" ? "Direct message" : "Group conversation"}
+                className="text-ink-muted"
+              >
+                {kind === "dm" ? <User aria-hidden size={16} /> : <Users aria-hidden size={16} />}
+              </span>
+              <h1 className="title truncate">{view.name}</h1>
+            </div>
+            {view.participants && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setParticipantsOpen(true)}
+                className="small shrink-0 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              >
+                {view.participants.length} people
+              </button>
+            )}
+          </div>
+        ) : view ? (
           <div className="flex min-w-0 items-center gap-300">
             <div className="flex min-w-0 items-center gap-100">
               <span
@@ -695,7 +726,17 @@ export function ChannelScreen(props: ChannelScreenProps) {
         )}
         <ProfileMenu />
       </header>
-      {view && view.memberCount !== undefined && (
+      {view && isDm && (
+        <DmParticipantsDialog
+          workspaceId={workspaceId}
+          view={view}
+          viewerId={viewer.id}
+          open={participantsOpen}
+          onClose={() => setParticipantsOpen(false)}
+          onViewChange={setView}
+        />
+      )}
+      {view && !isDm && view.memberCount !== undefined && (
         <MembersDialog
           workspaceId={workspaceId}
           view={view}
@@ -717,6 +758,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                 {isMember || isPreview ? (
                   <MessageList
                     channelName={view.name}
+                    kind={kind}
                     rows={rows}
                     live={live}
                     viewerId={viewer.id}
@@ -744,6 +786,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                     <Composer
                       channelId={channelId}
                       channelName={view.name}
+                      kind={kind}
                       draft={draft}
                       onDraftChange={(next) => {
                         setDraft(next);
@@ -772,6 +815,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                   workspaceId={workspaceId}
                   channelId={channelId}
                   channelName={view.name}
+                  kind={kind}
                   parentId={threadId}
                   viewer={viewer}
                   version={threadVersion}

@@ -3,6 +3,8 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { declinedDetail, type ChannelAccess } from "@/lib/channels/access";
+import { conversationLabel } from "@/lib/channels/label";
+import type { ChannelKind } from "@/lib/contracts/channels";
 import {
   encodeMentions,
   insertMention,
@@ -17,6 +19,8 @@ import { Avatar } from "./message-list";
 interface ComposerProps {
   channelId: string;
   channelName: string;
+  /** A direct message reads "Message Priya", a channel "Message #general" (SCR-09). */
+  kind?: ChannelKind;
   /**
    * The unsent text and the mentions picked in it (AC-62). It lives in the browser's draft store,
    * so it survives switching conversations, a reload and a refused send (ADR-0004).
@@ -48,8 +52,17 @@ interface Candidate {
  * MentionMenu (AC-22): channel members only, from `mention_candidates` under RLS (AC-21).
  */
 export function Composer(props: ComposerProps) {
-  const { channelId, channelName, draft, onDraftChange, onEditLast, onSend, error, ...field } =
-    props;
+  const {
+    channelId,
+    channelName,
+    kind = "channel",
+    draft,
+    onDraftChange,
+    onEditLast,
+    onSend,
+    error,
+    ...field
+  } = props;
   const supabase = useSupabase();
   const { text: value, picks } = draft;
   const area = useRef<HTMLTextAreaElement>(null);
@@ -201,14 +214,14 @@ export function Composer(props: ComposerProps) {
         </div>
       )}
       <label htmlFor={id} className="sr-only">
-        {field.label ?? `Message #${channelName}`}
+        {field.label ?? `Message ${conversationLabel(kind, channelName)}`}
       </label>
       <textarea
         ref={area}
         id={id}
         rows={2}
         value={value}
-        placeholder={field.placeholder ?? `Message #${channelName}`}
+        placeholder={field.placeholder ?? `Message ${conversationLabel(kind, channelName)}`}
         onChange={(event) => {
           onDraftChange({ text: event.target.value, picks });
           track(event.target.value, event.target.selectionStart);

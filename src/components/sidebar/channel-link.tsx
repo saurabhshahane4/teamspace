@@ -1,8 +1,8 @@
 "use client";
 
-import { Hash, Lock, Pencil } from "lucide-react";
+import { Hash, Lock, Pencil, User, Users } from "lucide-react";
 import Link from "next/link";
-import type { ChannelVisibility } from "@/lib/contracts/channels";
+import type { ChannelKind, ChannelVisibility } from "@/lib/contracts/channels";
 import { draftKey } from "@/lib/drafts/store";
 import { useHasDraft } from "@/lib/drafts/use-draft";
 import { MentionBadge } from "@/lib/mentions/counts";
@@ -19,6 +19,7 @@ export function ChannelLink({
   href,
   name,
   visibility,
+  kind = "channel",
   channelId,
   active,
   unreadCount,
@@ -27,6 +28,8 @@ export function ChannelLink({
   href: string;
   name: string;
   visibility: ChannelVisibility;
+  /** A direct message shows the people's names with a person or people icon (SCR-02). */
+  kind?: ChannelKind;
   channelId: string;
   active: boolean;
   unreadCount: number;
@@ -34,7 +37,8 @@ export function ChannelLink({
 }) {
   const live = useUnreadCounts();
   const unread = live ? (live.counts[channelId]?.count ?? unreadCount) : unreadCount;
-  const Icon = visibility === "private" ? Lock : Hash;
+  const Icon =
+    kind === "dm" ? User : kind === "group_dm" ? Users : visibility === "private" ? Lock : Hash;
   // AC-62: the draft store is per user and workspace; without a workspace page there are no marks.
   const scope = useShortcuts();
   const draft = useHasDraft(scope ? draftKey(scope.userId, scope.workspaceId, channelId) : "-");
@@ -50,7 +54,8 @@ export function ChannelLink({
       <span data-channel-name className={`truncate ${unread > 0 ? "body-strong" : ""}`}>
         {name}
       </span>
-      {visibility === "private" && <span className="sr-only">(private)</span>}
+      {kind === "channel" && visibility === "private" && <span className="sr-only">(private)</span>}
+      {kind === "group_dm" && <span className="sr-only">(group)</span>}
       {draft && (
         <span data-draft className="shrink-0 text-ink-muted">
           <Pencil aria-hidden size={12} />
