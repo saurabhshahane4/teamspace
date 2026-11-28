@@ -1,8 +1,8 @@
 # Infrastructure
 
-How teamspace runs in each environment. Decisions: ADR-0013 (hosting), ADR-0002 (stack). Flows: `docs/hld.md` §5.
+How teamspace runs in each environment. Decisions: ADR-0016 (app on AWS Lightsail), ADR-0013 (environments, Supabase, migrations), ADR-0002 (stack). Flows: `docs/hld.md` §5.
 
-**No secret values in this repo.** This file lists variable *names*; values live in Vercel, Supabase and GitHub settings.
+**No secret values in this repo.** This file lists variable *names*; values live in Supabase, AWS Lightsail and GitHub settings.
 
 ## Environments
 
@@ -10,43 +10,70 @@ How teamspace runs in each environment. Decisions: ADR-0013 (hosting), ADR-0002 
 |---|---|---|---|
 | local | `pnpm dev` | `supabase start` (Docker) | — |
 | CI | GitHub Actions | `supabase start` in the runner | every PR (`.github/workflows/ci.yml`) |
-| staging | Vercel project `teamspace-staging` | Supabase project `teamspace-staging` | every green CI run on `main` (`.github/workflows/deploy-staging.yml`) |
-| production | Vercel project `teamspace` | Supabase project `teamspace-prod` (paid plan, PITR) | manual promotion, Week 6 |
+| staging (learners use this) | Lightsail container service `teamspace-staging`, Micro, 1 node (about $10/month) | Supabase project `teamspace-staging` (Free plan is enough) | every green CI run on `main`, or by hand (`.github/workflows/deploy-staging.yml`) |
+| production | Lightsail container service `teamspace-prod`, sized from the load test | Supabase project `teamspace-prod` (paid plan, PITR) | manual promotion, Week 6 |
 
-Supabase and Vercel regions must match. Record the chosen region here when the projects are created.
+Lightsail and Supabase regions must match. Record the chosen region here when the projects are created: **region: _not chosen yet_**.
+
+## The image
+
+`infra/Dockerfile` builds the app with `output: "standalone"` (`next.config.ts`) into one Node container on port 3000. Build and run it locally against the local stack:
+
+```bash
+docker build -f infra/Dockerfile \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL=http://host.docker.internal:54321 \
+  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key from scripts/local-supabase-env.sh> \
+  --build-arg NEXT_PUBLIC_APP_URL=http://localhost:3100 \
+  -t teamspace:local .
+docker run --rm -p 3100:3000 --env-file <(bash scripts/local-supabase-env.sh --server | sed 's/127.0.0.1/host.docker.internal/') \
+  -e NEXT_PUBLIC_APP_URL=http://localhost:3100 teamspace:local
+curl localhost:3100/api/health      # {"ok":true,"db":"up"}
+```
+
+`host.docker.internal` lets the server inside the container reach the local stack. The browser can't resolve that name, so live updates don't work in this local container check. Use `pnpm dev` to try the app locally.
 
 ## Environment variables
 
+`NEXT_PUBLIC_*` values are inlined by `next build`, so they're **build arguments** of the image and are also set on the container. Server-only values are set **only on the Lightsail deployment**, never in the image (ADR-0016).
+
 | Name | Where set | Exposed to browser | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Vercel, `.env.local` | yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Vercel, `.env.local` | yes | Public anon key (safe: RLS + no write grants) |
-| `NEXT_PUBLIC_APP_URL` | Vercel, `.env.local` | yes | Base URL for invitation links and `Origin` checks |
-| `SUPABASE_SERVICE_ROLE_KEY` | Vercel, `.env.local` | **no** | Server-only; used only by `src/lib/supabase/service.ts` |
-| `EMAIL_PROVIDER` | Vercel, `.env.local` | no | `resend` or `postmark`; `smtp` locally and in CI (the Supabase mail catcher) |
-| `EMAIL_API_KEY` | Vercel | no | Email provider key |
-| `EMAIL_FROM` | Vercel | no | Sender address for invitations |
-| `EMAIL_SMTP_URL` | `.env.local`, CI | no | With `EMAIL_PROVIDER=smtp`: `smtp://127.0.0.1:54325` (local mail catcher); not used on Vercel |
+| `NEXT_PUBLIC_SUPABASE_URL` | image build arg + Lightsail, `.env.local` | yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | image build arg + Lightsail, `.env.local` | yes | Public anon key (safe: RLS + no write grants) |
+| `NEXT_PUBLIC_APP_URL` | image build arg + Lightsail, `.env.local` | yes | Base URL for invitation links and `Origin` checks |
+| `SUPABASE_SERVICE_ROLE_KEY` | Lightsail, `.env.local` | **no** | Server-only; used only by `src/lib/supabase/service.ts` |
+| `EMAIL_PROVIDER` | Lightsail, `.env.local` | no | `resend` or `postmark`; `smtp` locally and in CI (the Supabase mail catcher). Empty: invitations are saved, not emailed |
+| `EMAIL_API_KEY` | Lightsail | no | Email provider key |
+| `EMAIL_FROM` | Lightsail | no | Sender address for invitations |
+| `EMAIL_SMTP_URL` | `.env.local`, CI | no | With `EMAIL_PROVIDER=smtp`: `smtp://127.0.0.1:54325` (local mail catcher); not used on Lightsail |
+| `STAGING_DEMO_PASSWORD` | your shell, from your password manager | no | Only for `scripts/staging-users.sh`; never stored anywhere else |
 
-## GitHub secrets and variables (environment `staging`)
+## GitHub settings (environment `staging`)
+
+`deploy-staging.yml` checks these first and names any that are missing.
 
 | Name | Kind | Purpose |
 |---|---|---|
 | `SUPABASE_ACCESS_TOKEN` | secret | Supabase CLI auth |
 | `SUPABASE_STAGING_PROJECT_REF` | secret | Staging project id |
 | `SUPABASE_STAGING_DB_PASSWORD` | secret | For `supabase db push` |
-| `VERCEL_TOKEN` | secret | Vercel CLI auth |
-| `VERCEL_ORG_ID` | secret | Vercel team |
-| `VERCEL_STAGING_PROJECT_ID` | secret | Staging Vercel project |
-| `STAGING_URL` | variable | Base URL for the smoke check |
+| `SUPABASE_STAGING_SERVICE_ROLE_KEY` | secret | Set on the Lightsail deployment as `SUPABASE_SERVICE_ROLE_KEY` |
+| `EMAIL_API_KEY` | secret (optional) | Set on the Lightsail deployment |
+| `AWS_REGION` | variable | e.g. `ap-south-1`; the same region as the Supabase project |
+| `AWS_DEPLOY_ROLE_ARN` | variable | IAM role GitHub assumes through OIDC (below) |
+| `LIGHTSAIL_SERVICE` | variable | `teamspace-staging` |
+| `STAGING_URL` | variable | The service's public URL, no trailing slash; also `NEXT_PUBLIC_APP_URL` |
+| `STAGING_SUPABASE_URL` | variable | Staging `NEXT_PUBLIC_SUPABASE_URL` |
+| `STAGING_SUPABASE_ANON_KEY` | variable | Staging `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public by design) |
+| `EMAIL_PROVIDER`, `EMAIL_FROM` | variables (optional) | Leave empty to skip email |
 
 ## Supabase project settings (each hosted project)
 
-- **Auth:** email provider on; minimum password length 10; leaked-password protection on (paid plans); email confirmation on; site URL and redirect URLs set to the app URL; custom SMTP with the email provider.
+- **Auth:** email provider on; minimum password length 10; leaked-password protection on (paid plans); site URL and redirect URLs set to the app URL. Email confirmation on, with custom SMTP from the email provider. Without an email provider (the free learner setup), learners use the demo users from `scripts/staging-users.sh`, which are created already confirmed.
 - **API:** Data API exposes `public` only (the `private` schema stays unexposed).
 - **Realtime:** private channels only ("Allow public access" off).
 - **Database:** `pg_cron` enabled (join-request and invitation expiry jobs).
-- Note the plan's Realtime quotas (concurrent connections, messages per second, channels per client) here and in `docs/hld.md` §6.
+- Note the plan's Realtime quotas (concurrent connections, messages per second, channels per client) here and in `docs/hld.md` §6. Free plan: check the current numbers on Supabase's pricing page. A Free project pauses after a week with no activity; restore it from the dashboard before a session.
 
 ## First-time setup
 
@@ -56,17 +83,36 @@ cp .env.example .env.local          # fill from `supabase status`
 supabase start
 supabase db reset
 pnpm dev
-
-# Staging (once)
-supabase link --project-ref <staging-ref>
-supabase db push
-# then set the Vercel and GitHub variables above
 ```
+
+### Staging on AWS (once, by the owner)
+
+1. **Supabase:** create the `teamspace-staging` project in your chosen region, apply the settings above, then from this repo:
+   ```bash
+   supabase link --project-ref <staging-ref>
+   supabase db push
+   ```
+2. **Lightsail:** in the same region, create a container service named `teamspace-staging`, power **Micro**, scale **1**, with no deployment yet. Copy its public URL (`https://teamspace-staging.<id>.<region>.cs.amazonlightsail.com`) into `STAGING_URL` and into Supabase Auth's site URL and redirect URLs.
+3. **AWS sign-in for GitHub (OIDC):** in IAM, add the identity provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`). Create a role whose trust policy allows only this repository's `staging` environment (`repo:<owner>/<repo>:environment:staging`), with a policy allowing only `lightsail:*ContainerService*` and `lightsail:*ContainerImage*` (resource `*`, because Lightsail can't scope the registry login to one service). The trust policy keeps it to this repository. Put its ARN in `AWS_DEPLOY_ROLE_ARN`.
+4. **GitHub:** create the environment `staging` and add every secret and variable in the table above.
+5. **Deploy:** run "Deploy staging" from the Actions tab (or merge to `main`). It applies migrations, builds and pushes the image, deploys it, waits for the health check and smoke-checks `/api/health`.
+6. **Demo users:**
+   ```bash
+   read -rs STAGING_DEMO_PASSWORD && export STAGING_DEMO_PASSWORD   # from your password manager
+   bash scripts/staging-users.sh
+   ```
+7. **Cost guard:** in AWS Billing → Budgets, add a monthly cost budget of $15 with an email alert.
+
+### Before each learner session
+
+1. In the Supabase dashboard, check the project isn't paused.
+2. Run `bash scripts/staging-users.sh` again. It resets the four passwords, roles, the three channels and their original members, and adds the welcome messages if `#general` is empty. It deletes nothing that learners added.
+3. Share the URL, the four emails (`arjun@`, `priya@`, `meera@` and `vikram@acme.test`) and the password. The tour in the root `README.md` works the same way on staging, except for invitation emails when no email provider is set.
 
 ## Release and rollback
 
 1. Migrations (`supabase db push`) run before the app deploys. Every migration must work with the previous app version (expand, then contract).
-2. Deploy the app.
+2. Deploy the image. Lightsail switches traffic only after the new deployment passes the `/api/health` check. If it fails, the previous deployment keeps serving and the workflow fails.
 3. Smoke check `/api/health`.
 
-**Rollback:** promote the previous Vercel deployment. The database isn't rolled back; fix forward with a new migration.
+**Rollback:** in the Lightsail console, open the service → Deployments, and modify the active deployment to use the previous image (`:teamspace-staging.app.<n-1>`). The service keeps earlier images. The database isn't rolled back; fix forward with a new migration.

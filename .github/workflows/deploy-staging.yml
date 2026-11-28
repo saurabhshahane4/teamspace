@@ -1,7 +1,9 @@
-# Deploy main to staging: migrations first, then the app (ADR-0013).
-# Required GitHub secrets (environment "staging"):
-#   SUPABASE_ACCESS_TOKEN, SUPABASE_STAGING_PROJECT_REF, SUPABASE_STAGING_DB_PASSWORD,
-#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_STAGING_PROJECT_ID
+# Deploy main to staging: migrations first, then the app image to AWS Lightsail (ADR-0013, ADR-0016).
+# Everything it reads lives in the GitHub environment "staging"; infra/README.md lists each name.
+#   secrets:   SUPABASE_ACCESS_TOKEN, SUPABASE_STAGING_PROJECT_REF, SUPABASE_STAGING_DB_PASSWORD,
+#              SUPABASE_STAGING_SERVICE_ROLE_KEY, EMAIL_API_KEY (optional)
+#   variables: AWS_REGION, AWS_DEPLOY_ROLE_ARN, LIGHTSAIL_SERVICE, STAGING_URL,
+#              STAGING_SUPABASE_URL, STAGING_SUPABASE_ANON_KEY, EMAIL_PROVIDER and EMAIL_FROM (optional)
 name: Deploy staging
 
 on:
@@ -9,6 +11,7 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  workflow_dispatch: # redeploy main by hand, e.g. after changing a secret
 
 concurrency:
   group: deploy-staging
@@ -16,20 +19,41 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write # OIDC sign-in to AWS: no long-lived AWS keys in GitHub
 
 jobs:
   deploy:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     environment: staging
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_STAGING_PROJECT_ID }}
+      LIGHTSAIL_SERVICE: ${{ vars.LIGHTSAIL_SERVICE }}
     steps:
+      - name: Check the staging settings are present
+        env:
+          HAVE: >-
+            AWS_REGION=${{ vars.AWS_REGION != '' }}
+            AWS_DEPLOY_ROLE_ARN=${{ vars.AWS_DEPLOY_ROLE_ARN != '' }}
+            LIGHTSAIL_SERVICE=${{ vars.LIGHTSAIL_SERVICE != '' }}
+            STAGING_URL=${{ vars.STAGING_URL != '' }}
+            STAGING_SUPABASE_URL=${{ vars.STAGING_SUPABASE_URL != '' }}
+            STAGING_SUPABASE_ANON_KEY=${{ vars.STAGING_SUPABASE_ANON_KEY != '' }}
+            SUPABASE_ACCESS_TOKEN=${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+            SUPABASE_STAGING_PROJECT_REF=${{ secrets.SUPABASE_STAGING_PROJECT_REF != '' }}
+            SUPABASE_STAGING_DB_PASSWORD=${{ secrets.SUPABASE_STAGING_DB_PASSWORD != '' }}
+            SUPABASE_STAGING_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY != '' }}
+        run: |
+          missing=$(printf '%s\n' $HAVE | sed -n 's/=false$//p')
+          if [ -n "$missing" ]; then
+            echo "::error::Staging isn't set up yet. Missing in the GitHub environment 'staging' (see infra/README.md):" $missing
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
       - uses: supabase/setup-cli@v1
         with:
           version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
@@ -37,16 +61,79 @@ jobs:
         run: |
           supabase link --project-ref "${{ secrets.SUPABASE_STAGING_PROJECT_REF }}" --password "${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}"
           supabase db push --password "${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}"
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Deploy app to Vercel (staging project)
+
+      - name: Build the image
+        # NEXT_PUBLIC_* are inlined at build time and public by design. No server secret is a build arg.
         run: |
-          pnpm dlx vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-          pnpm dlx vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-          pnpm dlx vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+          docker build --platform linux/amd64 -f infra/Dockerfile \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL="${{ vars.STAGING_SUPABASE_URL }}" \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="${{ vars.STAGING_SUPABASE_ANON_KEY }}" \
+            --build-arg NEXT_PUBLIC_APP_URL="${{ vars.STAGING_URL }}" \
+            -t "teamspace:${GITHUB_SHA::12}" .
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Install the Lightsail plugin for the AWS CLI
+        run: |
+          sudo curl -fsSL https://s3.us-west-2.amazonaws.com/lightsailctl/latest/linux-amd64/lightsailctl -o /usr/local/bin/lightsailctl
+          sudo chmod +x /usr/local/bin/lightsailctl
+
+      - name: Push the image to Lightsail
+        id: push
+        run: |
+          out=$(aws lightsail push-container-image --service-name "$LIGHTSAIL_SERVICE" --label app --image "teamspace:${GITHUB_SHA::12}")
+          echo "$out"
+          image=$(printf '%s\n' "$out" | sed -n 's/.*Refer to this image as "\([^"]*\)".*/\1/p' | tail -n 1)
+          [ -n "$image" ] || { echo "::error::Couldn't read the pushed image name"; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy and wait until it serves traffic
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.STAGING_URL }}
+          SERVER_KEY: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
+        run: |
+          # Server-only values go to the running container here, never into the image (ADR-0016).
+          # jq reads them from the environment, so they don't appear on any command line.
+          jq -n '{app: {image: env.IMAGE, ports: {"3000": "HTTP"}, environment: ({
+              NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
+              NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+              NEXT_PUBLIC_APP_URL: env.NEXT_PUBLIC_APP_URL,
+              SUPABASE_SERVICE_ROLE_KEY: env.SERVER_KEY,
+              EMAIL_PROVIDER: env.EMAIL_PROVIDER,
+              EMAIL_FROM: env.EMAIL_FROM,
+              EMAIL_API_KEY: env.EMAIL_API_KEY
+            } | with_entries(select(.value != null and .value != "")))}}' > "$RUNNER_TEMP/containers.json"
+          jq -n '{containerName: "app", containerPort: 3000, healthCheck: {path: "/api/health",
+              intervalSeconds: 10, timeoutSeconds: 5, healthyThreshold: 2, unhealthyThreshold: 3, successCodes: "200"}}' \
+            > "$RUNNER_TEMP/endpoint.json"
+
+          version=$(aws lightsail create-container-service-deployment --service-name "$LIGHTSAIL_SERVICE" \
+            --containers "file://$RUNNER_TEMP/containers.json" --public-endpoint "file://$RUNNER_TEMP/endpoint.json" \
+            --query 'containerService.nextDeployment.version' --output text)
+          rm -f "$RUNNER_TEMP/containers.json"
+          echo "Deployment $version of $IMAGE started"
+
+          # A deployment that fails its health check never takes traffic; the previous one keeps serving.
+          for _ in $(seq 1 90); do
+            read -r current state next <<<"$(aws lightsail get-container-services --service-name "$LIGHTSAIL_SERVICE" \
+              --query 'containerServices[0].[currentDeployment.version, currentDeployment.state, nextDeployment.state]' --output text)"
+            if [ "$current" = "$version" ] && [ "$state" = "ACTIVE" ]; then echo "Deployment $version is live"; exit 0; fi
+            if [ "$next" = "FAILED" ]; then
+              echo "::error::Deployment $version failed its health check; deployment $current is still serving. Check the container logs in the Lightsail console."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::Deployment $version didn't finish within 15 minutes"
+          exit 1
+
       - name: Smoke check
         run: curl --fail --retry 5 --retry-delay 5 "${{ vars.STAGING_URL }}/api/health"

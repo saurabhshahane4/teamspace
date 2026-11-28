@@ -1,0 +1,21 @@
+# Keep the build context small and secret-free (infra/Dockerfile, ADR-0016).
+.git
+.github
+.claude
+node_modules
+.next
+out
+coverage
+test-results
+playwright-report
+blob-report
+*.tsbuildinfo
+.vercel
+.DS_Store
+*.log
+
+# Never send environment files or keys into an image
+.env
+.env.*
+!.env.example
+*.pem

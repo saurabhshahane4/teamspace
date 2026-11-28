@@ -81,7 +81,7 @@ Architecture: **Next.js + Supabase** (Postgres with row-level security, Auth, Re
 |---|---|---|
 | Recording decisions | ADRs in `docs/adr/` | [0001](adr/0001-record-architecture-decisions.md) |
 | Stack and repo layout | Next.js App Router + TypeScript + Supabase (Postgres, Auth, Realtime). No ORM: supabase-js, generated types, SQL migrations. Single app. | [0002](adr/0002-stack-and-repo-layout.md) |
-| Hosting | Vercel for the app, plus a Supabase project each for staging and production. The app also builds as a Docker image for Week 6. | [0013](adr/0013-hosting-and-environments.md) |
+| Hosting | A Supabase project each for staging and production. The app was on Vercel; since 2026-11-28 it runs as a Docker image on AWS Lightsail containers. | [0013](adr/0013-hosting-and-environments.md), [0016](adr/0016-app-on-aws-lightsail.md) |
 | Password reset | Comes with Supabase Auth. The PRD needs an AC for it. | [0006](adr/0006-authentication-and-sessions.md) |
 
 ---
