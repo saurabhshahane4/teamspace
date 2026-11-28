@@ -207,7 +207,8 @@ describe("POST /api/activity/read", () => {
   it("AC-51 c2 · marks the caller's readable items and ignores the rest, with the same answer", async () => {
     const response = await call({ messageIds: [privateMessage, publicMessage] }, priya);
     expect(response.status).toBe(204);
-    const { data } = await db.from("activity_read").select("message_id").eq("user_id", PRIYA);
+    const { data } = await db.from("activity_read").select("message_id").eq("user_id", PRIYA)
+      .in("message_id", [privateMessage, publicMessage]);
     // The private channel's message is Priya's to read; the public one is readable too.
     expect((data ?? []).map((row) => row.message_id).sort()).toEqual(
       [privateMessage, publicMessage].sort(),

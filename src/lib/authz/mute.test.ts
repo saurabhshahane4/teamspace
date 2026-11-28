@@ -30,6 +30,18 @@ describe("decide channel.mute", () => {
     ).toMatchObject({ allowed: false, code: "not_a_member" });
   });
 
+  it("AC-53 c2 · a member or admin outside a private channel gets channel_not_found, not a hint it exists (AC-37)", () => {
+    for (const role of ["member", "admin"] as const) {
+      expect(
+        decide("channel.mute", {
+          channel: channel({ visibility: "private" }),
+          isChannelMember: false,
+          role,
+        }),
+      ).toMatchObject({ allowed: false, code: "channel_not_found" });
+    }
+  });
+
   it("AC-53 c2 · a guest outside the channel and an outsider get channel_not_found (AC-37)", () => {
     expect(
       decide("channel.mute", { channel: channel(), isChannelMember: false, role: "guest" }),

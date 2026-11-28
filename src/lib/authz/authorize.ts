@@ -16,6 +16,7 @@ export type Action =
   | "channel.leave" // AC-10, AC-15
   | "channel.update_topic" // AC-11
   | "channel.mark_read" // POST /api/channels/:id/read: AC-27 (mirrors mark_read)
+  | "channel.mute" // PUT and DELETE /api/channels/:id/mute: AC-53 (mirrors set_channel_mute)
   | "channel.request_join"; // POST /api/channels/:id/join-requests: AC-32 (mirrors request_join)
 
 export type Decision =
@@ -45,6 +46,7 @@ export function decide(action: Action, facts: ChannelFacts): Decision {
       case "channel.post":
       case "channel.read":
       case "channel.mark_read":
+      case "channel.mute":
         return allow;
       case "channel.join":
       case "channel.request_join":
@@ -83,6 +85,11 @@ export function decide(action: Action, facts: ChannelFacts): Decision {
     case "channel.leave":
     case "channel.mark_read":
       return facts.isChannelMember ? allow : deny("not_a_member");
+    case "channel.mute":
+      // Any role, a guest too, but only for a channel they are in (AC-53). Someone who can't read a
+      // private channel gets the answer for an unknown id (AC-37), as set_channel_mute does.
+      if (facts.isChannelMember) return allow;
+      return visibility === "private" ? deny("channel_not_found") : deny("not_a_member");
     case "channel.update_topic":
       if (!facts.isChannelMember) return deny("not_a_member");
       // SCR-06: a guest's settings are read-only (docs/plans/slice-3.md Q-S3-2).
@@ -662,6 +669,18 @@ export type MentionAction = "mention.seen";
  * rows and ignores other ids, so there's nothing else to check (docs/plans/slice-5.md 3.2).
  */
 export function decideMention(_action: MentionAction, actorId: string | null): WorkspaceDecision {
+  return actorId ? { allowed: true } : { allowed: false, code: "unauthenticated" };
+}
+
+/** Actions on a person's own notification state (Slice 11): opened activity items and do not disturb. */
+export type OwnStateAction = "activity.read" | "dnd.set" | "dnd.clear";
+
+/**
+ * Any signed-in user may change their own activity read marks and do-not-disturb: the functions
+ * touch only the caller's rows (and ignore messages they can't read), so there's nothing else to
+ * check and nothing to audit (docs/plans/slice-11.md Q-S11-20).
+ */
+export function decideOwnState(_action: OwnStateAction, actorId: string | null): WorkspaceDecision {
   return actorId ? { allowed: true } : { allowed: false, code: "unauthenticated" };
 }
 

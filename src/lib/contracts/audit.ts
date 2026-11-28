@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = [
   "join_request.approved",
   "join_request.declined",
   "reaction.denied",
+  "channel.mute_denied",
   "dm.created",
   "dm.participant_added",
   "dm.left",

@@ -186,7 +186,7 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 | Method · Path | Who | Body → Response | Errors | AC |
 |---|---|---|---|---|
 | `POST /api/activity/read` | signed in | `{ messageIds: string[] }` (1 to 100) → 204. Marks those activity items read for the caller; messages the caller can't read are ignored, so the call never tells them whether a message exists. Idempotent | 400 | AC-51 |
-| `PUT /api/channels/:id/mute` | channel member (any role), or participant of a conversation | — → 204. Idempotent | 403 `not_a_member` (audited as `channel.mute_denied`), 404 `channel_not_found` (also a conversation the caller isn't in, an admin included; audited when the caller belongs to the workspace) | AC-53 |
+| `PUT /api/channels/:id/mute` | channel member (any role), or participant of a conversation | — → 204. Idempotent | 403 `not_a_member` (a public channel the caller can read but isn't in; audited as `channel.mute_denied`), 404 `channel_not_found` (a private channel or conversation the caller isn't in, an admin included, a guest outside it; audited as `channel.mute_denied` when the channel exists) | AC-53 |
 | `DELETE /api/channels/:id/mute` | same | — → 204. Idempotent | same | AC-53 |
 
 ### 3.6 Invitations
