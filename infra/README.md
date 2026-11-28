@@ -13,7 +13,16 @@ How teamspace runs in each environment. Decisions: ADR-0016 (app on AWS Lightsai
 | staging (learners use this) | Lightsail container service `teamspace-staging`, Micro, 1 node (about $10/month) | Supabase project `teamspace-staging` (Free plan is enough) | every green CI run on `main`, or by hand (`.github/workflows/deploy-staging.yml`) |
 | production | Lightsail container service `teamspace-prod`, sized from the load test | Supabase project `teamspace-prod` (paid plan, PITR) | manual promotion, Week 6 |
 
-Lightsail and Supabase regions must match. Record the chosen region here when the projects are created: **region: _not chosen yet_**.
+Lightsail and Supabase regions must match. **Region: `ap-south-1` (Mumbai)** for both, set up 2026-11-28.
+
+| Staging | Value |
+|---|---|
+| App URL | https://teamspace-staging.ke7kh94t5hxy8.ap-south-1.cs.amazonlightsail.com |
+| Supabase project | `teamspace-staging`, ref `gtzazgprjhitiqoojurh`, Free plan, in its own Supabase account |
+| Lightsail service | `teamspace-staging`, Micro (0.25 vCPU, 1 GB), 1 node, $10/month |
+| Deploy role | IAM role `teamspace-staging-deploy` (GitHub OIDC, `repo:saurabhshahane4/teamspace:environment:staging` only) |
+| Email | Resend, from `teamspace <no-reply@tmlcacademy.in>` (domain verified in Resend). The app sends invitations (`EMAIL_PROVIDER=resend`). Supabase Auth sends password resets through Resend's SMTP (`smtp.resend.com:465`, user `resend`) |
+| Cost guard | AWS budget `teamspace-lightsail-monthly`: Lightsail costs only, $15/month, email at 80% actual and 100% forecast |
 
 ## The image
 
@@ -69,11 +78,11 @@ curl localhost:3100/api/health      # {"ok":true,"db":"up"}
 
 ## Supabase project settings (each hosted project)
 
-- **Auth:** email provider on; minimum password length 10; leaked-password protection on (paid plans); site URL and redirect URLs set to the app URL. Email confirmation on, with custom SMTP from the email provider. Without an email provider (the free learner setup), learners use the demo users from `scripts/staging-users.sh`, which are created already confirmed.
+- **Auth:** email provider on; **new sign-ups off** (accounts come only from invitations, through `auth.admin.createUser`, and from `scripts/staging-users.sh`); minimum password length 10; leaked-password protection on (paid plans); site URL and redirect URLs set to the app URL. Email confirmation on, with custom SMTP from the email provider. Without an email provider (the free learner setup), learners use the demo users from `scripts/staging-users.sh`, which are created already confirmed.
 - **API:** Data API exposes `public` only (the `private` schema stays unexposed).
 - **Realtime:** private channels only ("Allow public access" off).
-- **Database:** `pg_cron` enabled (join-request and invitation expiry jobs).
-- Note the plan's Realtime quotas (concurrent connections, messages per second, channels per client) here and in `docs/hld.md` §6. Free plan: check the current numbers on Supabase's pricing page. A Free project pauses after a week with no activity; restore it from the dashboard before a session.
+- **Database:** no extension to enable by hand. No migration uses `pg_cron`: join-request and invitation expiry is checked when they're read or used, not by a scheduled job.
+- Realtime quotas on staging (Free plan, read from the Management API on 2026-11-28): 200 concurrent users, 100 events per second, 100 channels per client, 100 joins per second, 20 presence events per second, 256 KB payloads. The client joins at most 80 channel topics plus its user, workspace and typing topics (ADR-0003), under the 100-channel limit. 200 concurrent users covers a class; the 500-client load test (NFR-01) needs a paid plan. A Free project pauses after a week with no activity; restore it from the dashboard before a session.
 
 ## First-time setup
 
@@ -90,16 +99,17 @@ pnpm dev
 1. **Supabase:** create the `teamspace-staging` project in your chosen region, apply the settings above, then from this repo:
    ```bash
    supabase link --project-ref <staging-ref>
-   supabase db push
+   supabase db push --remote        # CLI 3.x: without --remote it targets the local database
    ```
+   To keep the CLI signed in to another Supabase account, skip `supabase login` and give the new account's access token per command: `SUPABASE_ACCESS_TOKEN=... supabase ...`.
 2. **Lightsail:** in the same region, create a container service named `teamspace-staging`, power **Micro**, scale **1**, with no deployment yet. Copy its public URL (`https://teamspace-staging.<id>.<region>.cs.amazonlightsail.com`) into `STAGING_URL` and into Supabase Auth's site URL and redirect URLs.
-3. **AWS sign-in for GitHub (OIDC):** in IAM, add the identity provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`). Create a role whose trust policy allows only this repository's `staging` environment (`repo:<owner>/<repo>:environment:staging`), with a policy allowing only `lightsail:*ContainerService*` and `lightsail:*ContainerImage*` (resource `*`, because Lightsail can't scope the registry login to one service). The trust policy keeps it to this repository. Put its ARN in `AWS_DEPLOY_ROLE_ARN`.
+3. **AWS sign-in for GitHub (OIDC):** in IAM, add the identity provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`). Create a role whose trust policy allows only this repository's `staging` environment (`repo:<owner>/<repo>:environment:staging`), with an inline policy allowing only `lightsail:GetContainerServices`, `GetContainerServiceDeployments`, `GetContainerImages`, `GetContainerLog`, `CreateContainerServiceRegistryLogin`, `RegisterContainerImage` and `CreateContainerServiceDeployment` (resource `*`, because Lightsail can't scope the registry login to one service). It can deploy but can't create, resize or delete services. The trust policy keeps it to this repository's `staging` environment. If the account already has the `token.actions.githubusercontent.com` provider, reuse it. Put its ARN in `AWS_DEPLOY_ROLE_ARN`.
 4. **GitHub:** create the environment `staging` and add every secret and variable in the table above.
 5. **Deploy:** run "Deploy staging" from the Actions tab (or merge to `main`). It applies migrations, builds and pushes the image, deploys it, waits for the health check and smoke-checks `/api/health`.
 6. **Demo users:**
    ```bash
    read -rs STAGING_DEMO_PASSWORD && export STAGING_DEMO_PASSWORD   # from your password manager
-   bash scripts/staging-users.sh
+   bash scripts/staging-users.sh      # asks to confirm the hosted write; SUPABASE_YES=1 skips the prompt
    ```
 7. **Cost guard:** in AWS Billing → Budgets, add a monthly cost budget of $15 with an email alert.
 
@@ -107,7 +117,8 @@ pnpm dev
 
 1. In the Supabase dashboard, check the project isn't paused.
 2. Run `bash scripts/staging-users.sh` again. It resets the four passwords, roles, the three channels and their original members, and adds the welcome messages if `#general` is empty. It deletes nothing that learners added.
-3. Share the URL, the four emails (`arjun@`, `priya@`, `meera@` and `vikram@acme.test`) and the password. The tour in the root `README.md` works the same way on staging, except for invitation emails when no email provider is set.
+3. Share the URL, the four emails (`arjun@`, `priya@`, `meera@` and `vikram@acme.test`) and the password. The tour in the root `README.md` works the same way on staging.
+4. To give learners their own accounts, there's no self sign-up (BR-01: people join only by invitation). Sign in as Arjun, choose "Invite people", and enter each learner's real email as a member (or as a guest with channels). Each learner gets the email, sets a name and password, and lands in the workspace. Don't use "Forgot password" for the `@acme.test` users: those addresses can't receive mail, and bounces hurt the sending domain's reputation. Reset them with `scripts/staging-users.sh` instead.
 
 ## Release and rollback
 
