@@ -35,3 +35,6 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Claude Code agent worktrees (local only; eslint and prettier would scan them)
+.claude/worktrees/

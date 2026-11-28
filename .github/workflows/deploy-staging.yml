@@ -32,7 +32,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
       - name: Apply migrations to staging
         run: |
           supabase link --project-ref "${{ secrets.SUPABASE_STAGING_PROJECT_REF }}" --password "${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}"

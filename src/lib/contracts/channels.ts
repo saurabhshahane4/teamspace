@@ -26,8 +26,33 @@ export const ChannelView = z.object({
     })
     .nullable()
     .optional(),
+  // Only for a member (not a guest) of a private channel: join requests pending and not past
+  // expires_at (AC-33, AC-34; docs/plans/slice-7.md Q-S7-4).
+  pendingRequests: z.number().int().min(0).optional(),
 });
 export type ChannelView = z.infer<typeof ChannelView>;
+
+/** docs/api.md §3.4 (Q-S7-3): a pending request past expiresAt reads as expired (AC-34). */
+export const JoinRequestStatus = z.enum([
+  "pending",
+  "approved",
+  "declined",
+  "expired",
+  "cancelled",
+]);
+export type JoinRequestStatus = z.infer<typeof JoinRequestStatus>;
+
+export const JoinRequest = z.object({
+  id: z.uuid(),
+  channelId: z.uuid(),
+  requesterId: z.uuid(),
+  status: JoinRequestStatus,
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  decidedAt: z.string().nullable(),
+  decidedBy: z.uuid().nullable(),
+});
+export type JoinRequest = z.infer<typeof JoinRequest>;
 
 /** POST /api/channels/:id/members (AC-08, AC-14 (5)). */
 export const AddMemberBody = z.strictObject({ userId: z.uuid() });

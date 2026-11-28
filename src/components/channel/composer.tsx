@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { ChannelAccess } from "@/lib/channels/access";
+import { Loader2 } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { declinedDetail, type ChannelAccess } from "@/lib/channels/access";
 import {
   encodeMentions,
   insertMention,
@@ -223,23 +224,35 @@ export function Composer(props: ComposerProps) {
 
 interface DisabledComposerProps {
   access: Exclude<ChannelAccess, { kind: "member" }>;
+  /** "Join channel" or "Request to join" is being sent. */
   joining: boolean;
   error: string | null;
   onJoin: () => void;
+  /** "Request to join" (AC-32). */
+  onRequest?: () => void;
 }
+
+const PRIMARY =
+  "flex h-control items-center gap-100 rounded-md bg-accent px-300 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-50";
+const SECONDARY =
+  "h-control rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-50";
 
 /**
  * Composer, disabled-with-reason (handoff §2): a reason, an optional detail line and at most one
- * action (AC-14 (1), (6)). "Request to join" is Slice 7 (AC-32), so a non-member has no action.
+ * action (AC-14 (1), (6)). Slice 7 (screens.md SCR-04 "Request states in detail"): "Request to
+ * join" (AC-32), "Request pending" (disabled) and the declined state with the date the requester
+ * may ask again (AC-33).
  */
-export function DisabledComposer({ access, joining, error, onJoin }: DisabledComposerProps) {
+export function DisabledComposer(props: DisabledComposerProps) {
+  const { access, joining, error, onJoin, onRequest } = props;
   return (
     <div className="flex flex-wrap items-center justify-between gap-300 rounded-md border border-ink-muted p-300">
       <div>
         <p className="body-strong text-ink">{access.reason}</p>
-        {access.kind === "can-join" && access.detail && (
+        {(access.kind === "can-join" || access.kind === "request-pending") && access.detail && (
           <p className="small text-ink-muted">{access.detail}</p>
         )}
+        {access.kind === "request-declined" && <DeclinedDetail retryAt={access.retryAt} />}
         {error && (
           <p role="alert" className="small text-danger">
             {error}
@@ -252,11 +265,44 @@ export function DisabledComposer({ access, joining, error, onJoin }: DisabledCom
           onClick={onJoin}
           disabled={joining}
           aria-busy={joining}
-          className="h-control rounded-md bg-accent px-300 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-50"
+          className={PRIMARY}
         >
           Join channel
         </button>
       )}
+      {access.kind === "can-request" && (
+        <button
+          type="button"
+          onClick={onRequest}
+          disabled={joining}
+          aria-busy={joining}
+          className={PRIMARY}
+        >
+          {joining && <Loader2 aria-hidden size={16} className="animate-spin" />}
+          Request to join
+        </button>
+      )}
+      {access.kind === "request-pending" && (
+        <button type="button" disabled className={SECONDARY}>
+          Request pending
+        </button>
+      )}
     </div>
   );
+}
+
+const noSubscribe = () => () => {};
+
+/**
+ * AC-33: "Your request wasn't approved. You can ask again on [date]." The date is in the viewer's
+ * locale and time zone, so it's written in the browser only; the server's render (and the first
+ * paint) says the first sentence alone.
+ */
+function DeclinedDetail({ retryAt }: { retryAt: number }) {
+  const text = useSyncExternalStore(
+    noSubscribe,
+    () => declinedDetail(retryAt),
+    () => "Your request wasn't approved.",
+  );
+  return <p className="small text-ink-muted">{text}</p>;
 }

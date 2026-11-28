@@ -11,11 +11,15 @@ import {
 } from "react";
 import {
   channelTopic,
+  type JoinRequestCreated,
+  type JoinRequestDecided,
   MembershipChanged,
   type MentionCreated,
   MessageCreated,
   MessageDeleted,
   MessageUpdated,
+  parseJoinRequestCreated,
+  parseJoinRequestDecided,
   parseMentionCreated,
   parseReadStateUpdated,
   parseTyping,
@@ -140,18 +144,24 @@ export interface ChannelHandlers {
   onDeleted: (event: MessageDeleted) => void;
   /** Each time the topic is (re)joined: catch up on what may have been missed (NFR-Reconnect). */
   onJoined?: () => void;
+  /** Someone asked to join the channel (AC-33): re-read the count and the Requests list. */
+  onJoinRequestCreated?: (event: JoinRequestCreated) => void;
 }
 
 /**
- * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`
- * and `message.deleted` (api.md §6). Clients only listen here; database triggers send.
+ * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
+ * `message.deleted` and `join_request.created` (api.md §6). Clients only listen here; database
+ * triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted",
+    "message.created,message.updated,message.deleted,join_request.created",
     (event, payload) => {
-      if (event === "message.created") {
+      if (event === "join_request.created") {
+        const parsed = parseJoinRequestCreated(payload);
+        if (parsed) handlers.onJoinRequestCreated?.(parsed);
+      } else if (event === "message.created") {
         const parsed = MessageCreated.safeParse(payload);
         if (parsed.success) handlers.onCreated(parsed.data);
       } else if (event === "message.updated") {
@@ -213,18 +223,19 @@ export function useChannelCreated(
 }
 
 /**
- * `user:{id}`: `membership.changed` (AC-14 (5), AC-12), `mention.created` (AC-23) and
- * `read_state.updated` (AC-27) events for the signed-in user.
+ * `user:{id}`: `membership.changed` (AC-14 (5), AC-12), `mention.created` (AC-23),
+ * `read_state.updated` (AC-27) and `join_request.decided` (AC-33) events for the signed-in user.
  */
 export function useUserTopic(
   userId: string,
   onMembershipChanged: (event: MembershipChanged) => void,
   onMentionCreated?: (event: MentionCreated) => void,
   onReadStateUpdated?: (event: ReadStateUpdated) => void,
+  onJoinRequestDecided?: (event: JoinRequestDecided) => void,
 ) {
   return usePrivateTopic(
     userTopic(userId),
-    "membership.changed,mention.created,read_state.updated",
+    "membership.changed,mention.created,read_state.updated,join_request.decided",
     (event, payload) => {
       if (event === "mention.created") {
         const parsed = parseMentionCreated(payload);
@@ -234,6 +245,11 @@ export function useUserTopic(
       if (event === "read_state.updated") {
         const parsed = parseReadStateUpdated(payload);
         if (parsed) onReadStateUpdated?.(parsed);
+        return;
+      }
+      if (event === "join_request.decided") {
+        const parsed = parseJoinRequestDecided(payload);
+        if (parsed) onJoinRequestDecided?.(parsed);
         return;
       }
       const parsed = MembershipChanged.safeParse(payload);

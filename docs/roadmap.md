@@ -16,7 +16,7 @@ From the walking skeleton to a measured pilot. Sizes are rough estimates for one
 | M3 | Stable main | Slices 0–1 reviewed and merged; no open defects |
 | M4 | Production pipeline | Docker image, production Supabase + Vercel, rollback rehearsed |
 | M5 | Internal use | Own team signs up by invitation and uses it daily |
-| M6 | MVP feature-complete | Every AC from AC-01 to AC-41 has a passing test (`pnpm trace` green) |
+| M6 | MVP feature-complete | Every AC from AC-01 to AC-41 has a passing test (`pnpm trace` green) · **Met 2026-11-28** (Slice 7 PR 5: `done-acs.json` lists all 41 ACs, `pnpm trace` green, CI green) |
 | M7 | Production launch | Phase C checks passed |
 | M8 | Pilot verdict | 90-day review against BO-1 to BO-4 (BRD §11) |
 

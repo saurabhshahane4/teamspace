@@ -28,7 +28,7 @@ import {
   useTypingTopic,
   useUserTopic,
 } from "@/lib/realtime/provider";
-import { firstUnreadIndex } from "@/lib/unreads";
+import { firstUnreadIndex, formatUnread } from "@/lib/unreads";
 import { useUnreadCounts } from "@/lib/unreads/counts";
 import { Composer, DisabledComposer } from "./composer";
 import { MembersDialog } from "./members-dialog";
@@ -98,6 +98,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
+  /** Bumped by join_request.created, so an open SCR-06 re-reads its Requests (AC-33). */
+  const [requestsVersion, setRequestsVersion] = useState(0);
   // SCR-05 is addressed as ?thread=<messageId>, so it survives a reload (docs/plans/slice-5.md §2).
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -289,6 +291,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
       onUpdated: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
       // AC-36: a deleted parent with replies stays as a placeholder, so read it back.
       onDeleted: (event) => void catchUp.onEvent(event.changeSeq, () => refetch(event)),
+      // AC-33: someone asked to join; ids only, so the count and the list are re-read.
+      onJoinRequestCreated: () => {
+        setRequestsVersion((v) => v + 1);
+        void refreshView();
+      },
       onJoined: () => {
         // The first join catches up silently (changes between the page render and the join);
         // a rejoin keeps the banner until the missed changes are applied.
@@ -369,6 +376,13 @@ export function ChannelScreen(props: ChannelScreenProps) {
     },
     // AC-27: read in another tab or device, or here: the count clears everywhere.
     (event) => unreads?.onEvent(event),
+    // AC-33: this channel's request was decided (or expired, or cancelled): re-read the view.
+    // An approval also arrives as membership.changed, which loads the messages (AC-14 (5)).
+    async (event) => {
+      if (event.channelId !== channelId) return;
+      const next = await refreshView();
+      if (event.status === "approved" && next?.membership === "member") await loadMessages();
+    },
   );
 
   // hld §4.6: being read = a member, in a visible tab, with the channel's newest message in view.
@@ -465,6 +479,34 @@ export function ChannelScreen(props: ChannelScreenProps) {
       }
     } catch {
       setJoinError("Couldn't join the channel. Try again.");
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  /**
+   * AC-32: "Request to join" → POST; the view is re-read, so the button becomes "Request pending"
+   * (or shows the decline if one is still within its 7 days).
+   */
+  async function requestJoin() {
+    setJoining(true);
+    setJoinError(null);
+    try {
+      const response = await fetch(`/api/channels/${channelId}/join-requests`, { method: "POST" });
+      if (response.ok || response.status === 409 || response.status === 403) {
+        await refreshView();
+        return;
+      }
+      const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
+      if (response.status === 404) await refreshView();
+      else
+        setJoinError(
+          error?.error.code === "rate_limited"
+            ? ERRORS.rate_limited.message
+            : "Couldn't send your request. Try again.",
+        );
+    } catch {
+      setJoinError("Couldn't send your request. Try again.");
     } finally {
       setJoining(false);
     }
@@ -568,15 +610,33 @@ export function ChannelScreen(props: ChannelScreenProps) {
                 {view.topic}
               </p>
             )}
-            {/* The member count opens SCR-06 (members and settings). */}
+            {/* The member count opens SCR-06 (members and settings); pending join requests
+                show as a count badge on it (AC-33, screens.md SCR-06). */}
             {view.memberCount !== undefined && (
               <button
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => setMembersOpen(true)}
-                className="small shrink-0 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+                className="small flex shrink-0 items-center gap-100 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
               >
-                {view.memberCount} {view.memberCount === 1 ? "member" : "members"}
+                {view.pendingRequests ? (
+                  // Accessible name "n members, m join requests"; the badge shows m.
+                  <>
+                    <span aria-hidden>{membersLabel(view.memberCount)}</span>
+                    <span
+                      aria-hidden
+                      data-pending-requests={view.pendingRequests}
+                      className="rounded-pill bg-badge-bg px-150 small text-on-accent"
+                    >
+                      {formatUnread(view.pendingRequests)}
+                    </span>
+                    <span className="sr-only">
+                      {`${membersLabel(view.memberCount)}, ${view.pendingRequests} join ${view.pendingRequests === 1 ? "request" : "requests"}`}
+                    </span>
+                  </>
+                ) : (
+                  membersLabel(view.memberCount)
+                )}
               </button>
             )}
           </div>
@@ -593,6 +653,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
           open={membersOpen}
           onClose={() => setMembersOpen(false)}
           onViewChange={setView}
+          requestsVersion={requestsVersion}
         />
       )}
 
@@ -645,6 +706,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                     joining={joining}
                     error={joinError}
                     onJoin={join}
+                    onRequest={requestJoin}
                   />
                 )}
               </div>
@@ -669,6 +731,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                       joining={joining}
                       error={joinError}
                       onJoin={join}
+                      onRequest={requestJoin}
                     />
                   )
                 }
@@ -679,4 +742,9 @@ export function ChannelScreen(props: ChannelScreenProps) {
       )}
     </div>
   );
+}
+
+/** "1 member", "4 members" (AC-11). */
+function membersLabel(count: number) {
+  return `${count} ${count === 1 ? "member" : "members"}`;
 }
