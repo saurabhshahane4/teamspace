@@ -162,24 +162,42 @@ export function PresenceProvider({
     [dnd, now],
   );
 
-  const request = useCallback(async (init: RequestInit) => {
-    try {
-      const response = await fetch("/api/me/dnd", {
-        ...init,
-        headers: { "content-type": "application/json" },
-      });
-      if (!response.ok) return false;
-      await refreshDnd.current();
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-  const setOwnDnd = useCallback(
-    (until: string | null) => request({ method: "PUT", body: JSON.stringify({ until }) }),
-    [request],
+  // The viewer's own change is applied here as soon as the API says yes (a read racing the
+  // `dnd.changed` event's own read could otherwise answer with the older row); the re-read after
+  // it settles whatever else changed.
+  const request = useCallback(
+    async (init: RequestInit, apply: (current: Map<string, string | null>) => void) => {
+      try {
+        const response = await fetch("/api/me/dnd", {
+          ...init,
+          headers: { "content-type": "application/json" },
+        });
+        if (!response.ok) return false;
+        setDnd((current) => {
+          const next = new Map(current);
+          apply(next);
+          return next;
+        });
+        setNow(Date.now());
+        void refreshDnd.current();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [],
   );
-  const clearOwnDnd = useCallback(() => request({ method: "DELETE" }), [request]);
+  const setOwnDnd = useCallback(
+    (until: string | null) =>
+      request({ method: "PUT", body: JSON.stringify({ until }) }, (map) =>
+        map.set(viewer.id, until),
+      ),
+    [request, viewer.id],
+  );
+  const clearOwnDnd = useCallback(
+    () => request({ method: "DELETE" }, (map) => map.delete(viewer.id)),
+    [request, viewer.id],
+  );
 
   const choose = useCallback((status: PresenceStatus) => {
     own.current?.choose(status);
