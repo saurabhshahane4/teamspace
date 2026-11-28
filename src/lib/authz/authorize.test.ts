@@ -8,6 +8,7 @@ import {
   decideInvitation,
   decideJoinRequest,
   decideMention,
+  decideReaction,
   decideWorkspace,
 } from "./authorize";
 
@@ -424,5 +425,65 @@ describe("decideJoinRequest · join_request.approve and join_request.decline", (
           role: "member",
         }),
       ).toEqual({ allowed: false, code: "join_request_expired", workspaceId: "ws" });
+  });
+});
+
+// AC-46 · PRD §2.2: anyone who can post where a message is may react (docs/plans/slice-8.md Q-S8-2).
+describe("decideReaction", () => {
+  const facts = (overrides: Partial<Parameters<typeof decideReaction>[1]> = {}) => ({
+    message: { deleted: false },
+    workspaceId: "ws",
+    role: "member" as const,
+    canReadChannel: true,
+    isChannelMember: true,
+    ...overrides,
+  });
+
+  it("AC-46 · allows a channel member to add and to remove, whatever their role", () => {
+    for (const action of ["reaction.add", "reaction.remove"] as const)
+      for (const role of ["member", "admin", "guest"] as const)
+        expect(decideReaction(action, facts({ role }))).toEqual({ allowed: true, workspaceId: "ws" });
+  });
+
+  it("AC-46 · denies a reader who isn't a member with not_a_member, against the workspace", () => {
+    for (const role of ["member", "admin"] as const)
+      expect(decideReaction("reaction.add", facts({ role, isChannelMember: false }))).toEqual({
+        allowed: false,
+        code: "not_a_member",
+        workspaceId: "ws",
+      });
+  });
+
+  it("AC-46 · hides the message from someone who can't read its channel (AC-37)", () => {
+    expect(
+      decideReaction("reaction.add", facts({ canReadChannel: false, isChannelMember: false })),
+    ).toEqual({ allowed: false, code: "message_not_found", workspaceId: "ws" });
+    expect(
+      decideReaction(
+        "reaction.remove",
+        facts({ role: "guest", canReadChannel: false, isChannelMember: false }),
+      ),
+    ).toMatchObject({ allowed: false, code: "message_not_found" });
+  });
+
+  it("AC-46 · an outsider to the workspace gets message_not_found and no workspace to audit", () => {
+    expect(
+      decideReaction(
+        "reaction.add",
+        facts({ role: null, canReadChannel: false, isChannelMember: false }),
+      ),
+    ).toEqual({ allowed: false, code: "message_not_found", workspaceId: null });
+  });
+
+  it("AC-46 · a missing or deleted message is message_not_found", () => {
+    expect(decideReaction("reaction.add", facts({ message: null, workspaceId: null }))).toEqual({
+      allowed: false,
+      code: "message_not_found",
+      workspaceId: null,
+    });
+    expect(decideReaction("reaction.add", facts({ message: { deleted: true } }))).toMatchObject({
+      allowed: false,
+      code: "message_not_found",
+    });
   });
 });
