@@ -41,6 +41,12 @@ interface MessageListProps {
    * above it, and the list opens there (AC-27). null when the visit started with nothing unread.
    */
   firstUnreadId?: string | null;
+  /**
+   * Opened from a search result (AC-49): the list scrolls this message into the middle once, and
+   * `markTarget` highlights it (`data-search-target`) for the visit.
+   */
+  targetId?: string | null;
+  markTarget?: boolean;
   /** More messages after the loaded ones (opened at the first unread; AC-27). */
   hasNewer?: boolean;
   loadingNewer?: boolean;
@@ -59,6 +65,7 @@ export function MessageList(props: MessageListProps) {
   const { channelName, rows, live, viewerId, hasOlder, loadingOlder, onLoadOlder } = props;
   const { kind = "channel" } = props;
   const { firstUnreadId = null, hasNewer = false, loadingNewer = false } = props;
+  const { targetId = null, markTarget = false } = props;
   const scroller = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -67,7 +74,7 @@ export function MessageList(props: MessageListProps) {
     hasNewer: false,
   });
   /** Opens at the "New messages" line once, when the visit started with unreads (AC-27). */
-  const anchored = useRef(firstUnreadId === null);
+  const anchored = useRef(firstUnreadId === null && targetId === null);
   const { editing, onEditingChange: setEditing } = props;
   const [confirming, setConfirming] = useState<Row | null>(null);
 
@@ -79,7 +86,17 @@ export function MessageList(props: MessageListProps) {
     const last = rows.at(-1)?.id;
     const was = previous.current;
     const line = el.querySelector<HTMLElement>("[data-new-messages]");
-    if (!anchored.current && line) {
+    const found =
+      targetId !== null
+        ? el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(targetId)}"]`)
+        : null;
+    if (!anchored.current && found) {
+      // AC-49: the message a search result pointed at sits in the middle of the list.
+      anchored.current = true;
+      const box = found.getBoundingClientRect();
+      const outer = el.getBoundingClientRect();
+      el.scrollTop += box.top - outer.top - Math.max(0, (el.clientHeight - box.height) / 2);
+    } else if (!anchored.current && line) {
       anchored.current = true;
       el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top;
     } else if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
@@ -89,7 +106,7 @@ export function MessageList(props: MessageListProps) {
       el.scrollTop = el.scrollHeight;
     }
     previous.current = { first, last, height: el.scrollHeight, hasNewer };
-  }, [rows, hasNewer]);
+  }, [rows, hasNewer, targetId]);
 
   const load = useRef(onLoadOlder);
   useEffect(() => {
@@ -158,6 +175,7 @@ export function MessageList(props: MessageListProps) {
               <MessageRow
                 row={row}
                 firstUnread={row.id === firstUnreadId}
+                searchTarget={markTarget && row.id === targetId}
                 own={row.author.id === viewerId && row.status === undefined}
                 editing={editing === row.id}
                 onStartEdit={() => setEditing(row.id)}
@@ -270,6 +288,8 @@ interface MessageRowProps {
   row: Row;
   /** The first message after the visit's last_read_seq (AC-27), marked for tests and styling. */
   firstUnread?: boolean;
+  /** The message a search result opened (AC-49): highlighted, and marked for tests. */
+  searchTarget?: boolean;
   own: boolean;
   editing: boolean;
   onStartEdit: () => void;
@@ -289,7 +309,8 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
       <li
         data-message-id={row.id}
         data-first-unread={actions.firstUnread || undefined}
-        className="flex gap-200"
+        data-search-target={actions.searchTarget || undefined}
+        className={`flex gap-200 ${actions.searchTarget ? TARGET_LOOK : ""}`}
       >
         <span aria-hidden className="size-avatar shrink-0" />
         <div className="min-w-0 flex-1">
@@ -301,7 +322,10 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
   return <LiveRow row={row} own={own} editing={editing} {...actions} />;
 }
 
-function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps) {
+/** A message opened from a search result: the mention tint plus an outline, so it isn't colour alone. */
+const TARGET_LOOK = "-mx-200 rounded-md bg-mention-me-bg px-200 py-100 outline-2 outline-focus";
+
+function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: MessageRowProps) {
   const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
   // AC-46: anyone who can post here may react; previewers only see the chips.
   const canReact = Boolean(useReactions()?.canReact) && row.status === undefined;
@@ -324,7 +348,8 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
       data-message-id={row.id}
       data-first-unread={firstUnread || undefined}
       data-mentions-you={mentionsYou || undefined}
-      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
+      data-search-target={searchTarget || undefined}
+      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
     >
       <Avatar name={row.author.displayName} color={row.author.avatarColor} userId={row.author.id} />
       <div className="min-w-0 flex-1">
@@ -355,6 +380,7 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
           // The formatting subset as React elements: bodies are never rendered as HTML (security rule 7).
           <div className="body flex flex-col gap-100 break-words">
             {mentionsYou && <span className="sr-only">Mentions you. </span>}
+            {searchTarget && <span className="sr-only">Search result. </span>}
             <MessageBody
               body={row.body}
               suffix={

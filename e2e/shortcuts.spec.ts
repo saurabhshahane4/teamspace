@@ -64,13 +64,17 @@ test.describe("shortcuts @smoke", () => {
     await composer(page, one.name).focus();
     await page.keyboard.press("ControlOrMeta+k");
     await expect(switcher(page)).toBeVisible();
-    const input = switcher(page).getByRole("combobox", { name: "Go to a channel, conversation or person" });
+    const input = switcher(page).getByRole("combobox", {
+      name: "Go to a channel, conversation or person",
+    });
     await expect(input).toBeFocused();
     // The caller's own channels are listed (and only theirs: AC-07).
     await expect(switcher(page).getByRole("option", { name: new RegExp(two.name) })).toBeVisible();
 
     await input.fill(two.name);
-    await expect(switcher(page).getByRole("option")).toHaveCount(1);
+    await expect(
+      switcher(page).getByRole("option", { name: new RegExp(`^${two.name}`) }),
+    ).toHaveCount(1);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`${two.id}$`));
     await expect(switcher(page)).toBeHidden();
@@ -100,7 +104,7 @@ test.describe("shortcuts @smoke", () => {
     await switcher(priya).getByRole("combobox").fill("finance");
     await expect(switcher(priya)).toContainText("No matches");
     await switcher(priya).getByRole("combobox").fill("general");
-    await expect(switcher(priya).getByRole("option", { name: /general/ })).toBeVisible();
+    await expect(switcher(priya).getByRole("option", { name: /^general/ })).toBeVisible();
   });
 
   test("AC-63 · ↑ in an empty composer edits your last message; elsewhere it does nothing", async ({

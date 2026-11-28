@@ -68,6 +68,12 @@ interface ChannelScreenProps {
   initialLastReadSeq?: number | null;
   /** More messages after the 25 unreads loaded (AC-27). */
   initialHasNewer?: boolean;
+  /**
+   * Opened from a search result (AC-49): the messages are the window around this one. It is scrolled
+   * to the middle of the list and, when `mark` is set, highlighted (a reply's parent isn't marked;
+   * the reply is, in its thread). `hasOlder` says the window starts before the channel does.
+   */
+  initialTarget?: { id: string; mark: boolean; hasOlder: boolean } | null;
 }
 
 /**
@@ -77,15 +83,19 @@ interface ChannelScreenProps {
  */
 export function ChannelScreen(props: ChannelScreenProps) {
   const { workspaceId, channelId, viewer, initialView, initialMessages, initialMentions } = props;
-  const { initialLastReadSeq = null, initialHasNewer = false } = props;
+  const { initialLastReadSeq = null, initialHasNewer = false, initialTarget = null } = props;
   const supabase = useSupabase();
   const router = useRouter();
   const [view, setView] = useState<ChannelView | null>(initialView);
   const [rows, setRows] = useState<Row[]>(initialMessages);
+  /** AC-49: the message a search result opened this visit at; fixed for the visit. */
+  const [target] = useState(initialTarget);
   const [hasOlder, setHasOlder] = useState(
-    initialLastReadSeq === null
-      ? initialMessages.length >= PAGE_SIZE
-      : initialMessages.filter((m) => m.seq <= initialLastReadSeq).length >= AROUND_UNREAD,
+    target
+      ? target.hasOlder
+      : initialLastReadSeq === null
+        ? initialMessages.length >= PAGE_SIZE
+        : initialMessages.filter((m) => m.seq <= initialLastReadSeq).length >= AROUND_UNREAD,
   );
   const [loadingOlder, setLoadingOlder] = useState(false);
   // AC-27: opened at the first unread, the messages after the loaded ones come page by page as
@@ -119,6 +129,9 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const pathname = usePathname();
   const threadParam = searchParams.get("thread");
   const threadId = threadParam && z.uuid().safeParse(threadParam).success ? threadParam : null;
+  // AC-49: a search result for a reply opens its thread with this reply marked.
+  const replyParam = searchParams.get("reply");
+  const replyId = replyParam && z.uuid().safeParse(replyParam).success ? replyParam : null;
   /** Bumped for every event touching the open thread, so the panel refetches it (AC-20). */
   const [threadVersion, setThreadVersion] = useState(0);
   const counts = useMentionCounts();
@@ -519,14 +532,15 @@ export function ChannelScreen(props: ChannelScreenProps) {
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    const target = initialMentions[0];
-    if (!target) return;
-    if (target.parentId) {
-      if (!threadId) window.history.replaceState(null, "", `${pathname}?thread=${target.parentId}`);
+    if (target) return; // opened from a search result: the list scrolls to that message (AC-49)
+    const first = initialMentions[0];
+    if (!first) return;
+    if (first.parentId) {
+      if (!threadId) window.history.replaceState(null, "", `${pathname}?thread=${first.parentId}`);
       return;
     }
-    document.querySelector(`[data-message-id="${target.id}"]`)?.scrollIntoView({ block: "center" });
-  }, [initialMentions, threadId, pathname]);
+    document.querySelector(`[data-message-id="${first.id}"]`)?.scrollIntoView({ block: "center" });
+  }, [initialMentions, threadId, pathname, target]);
 
   async function join() {
     setJoining(true);
@@ -777,6 +791,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
                     onRetry={retry}
                     onOpenThread={openThread}
                     firstUnreadId={firstUnreadId}
+                    targetId={target?.id ?? null}
+                    markTarget={target?.mark ?? false}
                     hasNewer={hasNewer}
                     loadingNewer={loadingNewer}
                     onLoadNewer={loadNewer}
@@ -822,6 +838,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                   channelName={view.name}
                   kind={kind}
                   parentId={threadId}
+                  highlightReplyId={replyId}
                   viewer={viewer}
                   version={threadVersion}
                   reconnecting={reconnecting}

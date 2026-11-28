@@ -246,7 +246,28 @@ describe("search as a signed-in person", () => {
 describe("search paging", () => {
   it("AC-48 c8 · pages of 20 follow one another newest first without repeats", async () => {
     const paging = `paging${randomUUID().slice(0, 8)}`;
-    for (let n = 1; n <= 25; n++) await post(bo, ids.allHands, `${paging} ${n}`);
+    // 25 messages, written straight to the table (the posting limit is 10 per 10 s, api.md §5)
+    const { data: channel } = await db
+      .from("channel")
+      .select("last_seq")
+      .eq("id", ids.allHands)
+      .single();
+    const first_seq = channel!.last_seq;
+    const rows = Array.from({ length: 25 }, (_, n) => ({
+      channel_id: ids.allHands,
+      author_id: bo.id,
+      seq: first_seq + n + 1,
+      change_seq: first_seq + n + 1,
+      body: `${paging} ${n + 1}`,
+      client_msg_id: randomUUID(),
+      created_at: new Date(Date.now() - (30 - n) * 1000).toISOString(),
+    }));
+    const inserted = await db.from("message").insert(rows);
+    expect(inserted.error).toBeNull();
+    await db
+      .from("channel")
+      .update({ last_seq: first_seq + 25 })
+      .eq("id", ids.allHands);
     const first = await search(mo, paging);
     expect(first.results).toHaveLength(SEARCH_PAGE);
     expect(first.next).not.toBeNull();

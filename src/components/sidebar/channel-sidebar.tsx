@@ -1,4 +1,4 @@
-import { Compass, UserPlus } from "lucide-react";
+import { Compass, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ChannelLink } from "./channel-link";
@@ -31,6 +31,8 @@ interface ChannelSidebarProps {
   canInvite?: boolean;
   /** Marks "Invite people" as the current page. */
   inviteActive?: boolean;
+  /** Marks "Search" as the current page (SCR-08). */
+  searchActive?: boolean;
 }
 
 /**
@@ -50,10 +52,21 @@ export function ChannelList({
   canBrowse,
   canInvite = false,
   inviteActive = false,
+  searchActive = false,
 }: ChannelSidebarProps) {
   return (
     <>
       <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
+        {/* Slice 10 (SCR-02, AC-48): everyone searches, guests too (they find only what they can read). */}
+        <Link
+          href={`/w/${workspaceId}/search`}
+          data-sidebar-item
+          aria-current={searchActive ? "page" : undefined}
+          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+        >
+          <Search aria-hidden size={14} className="shrink-0" />
+          Search
+        </Link>
         <div className="flex items-center justify-between gap-100 px-200">
           <h2 className="small text-sidebar-text">Channels</h2>
           {canBrowse && <CreateChannelButton workspaceId={workspaceId} variant="icon" />}

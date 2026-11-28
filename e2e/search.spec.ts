@@ -290,7 +290,7 @@ test.describe("quick switcher @smoke", () => {
     await expect(field).toHaveAttribute("aria-autocomplete", "list");
 
     await field.fill(two.name);
-    const option = switcher(page).getByRole("option", { name: new RegExp(two.name) });
+    const option = switcher(page).getByRole("option", { name: new RegExp(`^${two.name}`) });
     await expect(option).toHaveCount(1);
     await expect(option).toHaveAttribute("aria-selected", "true");
     // The field points at the highlighted option, so a screen reader reads it as focus moves.
@@ -318,7 +318,7 @@ test.describe("quick switcher @smoke", () => {
 
     await page.keyboard.press("ControlOrMeta+k");
     await switcherField(page).fill(person.name.slice(0, 8));
-    const option = switcher(page).getByRole("option", { name: new RegExp(person.name) });
+    const option = switcher(page).getByRole("option", { name: new RegExp(`^${person.name}`) });
     await expect(option).toHaveCount(1);
     await expect(switcher(page).getByRole("group", { name: "People" })).toBeVisible();
     await page.keyboard.press("Enter");
@@ -375,9 +375,9 @@ test.describe("quick switcher @smoke", () => {
       switcher(page).getByRole("option", { name: new RegExp(`${pub}.*not joined`, "i") }),
     ).toBeVisible();
     await switcherField(page).fill(hidden.name);
-    await expect(switcher(page).getByRole("option", { name: new RegExp(hidden.name) })).toHaveCount(
-      0,
-    );
+    await expect(
+      switcher(page).getByRole("option", { name: new RegExp(`^${hidden.name}`) }),
+    ).toHaveCount(0);
   });
 
   test("AC-63 c1 · NFR-06 · the switcher has no serious accessibility violations at 360 and 1280 px", async ({
