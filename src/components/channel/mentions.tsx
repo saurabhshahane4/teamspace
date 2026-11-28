@@ -10,7 +10,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { toParts } from "@/lib/messages/parts";
 import { useSupabase } from "@/lib/realtime/provider";
 
 // AC-22, AC-23 · what one visit to a channel knows about mentions: display names for chips, the
@@ -18,7 +17,7 @@ import { useSupabase } from "@/lib/realtime/provider";
 // whole visit, docs/plans/slice-5.md Q-S5-4), and an IntersectionObserver that reports them as
 // seen once they are on screen in a visible tab.
 
-interface MentionView {
+export interface MentionView {
   viewerId: string;
   /** Display names by id: null when the person can't be read (rendered "@unknown"). */
   names: ReadonlyMap<string, string | null>;
@@ -158,25 +157,10 @@ export function useMentionView() {
 }
 
 /**
- * A message body as text nodes and mention chips (handoff §2 Mention: you · other). Never HTML
- * (security rule 7); a token for someone the viewer can't read shows "@unknown".
+ * A mention chip (handoff §2 Mention: you · other). A token for someone the viewer can't read
+ * shows "@unknown". The body around it is rendered by `MessageBody` (message-body.tsx).
  */
-export function MessageBody({ body }: { body: string }) {
-  const view = useMentionView();
-  return (
-    <>
-      {toParts(body).map((part, index) =>
-        part.type === "text" ? (
-          part.text
-        ) : (
-          <MentionChip key={index} userId={part.userId} view={view} />
-        ),
-      )}
-    </>
-  );
-}
-
-function MentionChip({ userId, view }: { userId: string; view: MentionView | null }) {
+export function MentionChip({ userId, view }: { userId: string; view: MentionView | null }) {
   const name = view?.names.get(userId);
   const known = view ? view.names.has(userId) : true;
   useEffect(() => {

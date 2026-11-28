@@ -11,6 +11,7 @@ export const AUDIT_ACTIONS = [
   "join_request.created",
   "join_request.approved",
   "join_request.declined",
+  "reaction.denied",
   "invitation.created",
   "invitation.resent",
   "invitation.accepted",

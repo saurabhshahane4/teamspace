@@ -5,7 +5,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEv
 import type { Row } from "@/lib/messages/apply";
 import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
-import { MessageBody, useMentionView } from "./mentions";
+import { useMentionView } from "./mentions";
+import { MessageBody } from "./message-body";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -339,12 +340,16 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
         {editing ? (
           <InlineEditor initial={row.body} onSave={actions.onSave} onDone={actions.onEndEdit} />
         ) : (
-          // Plain text only: message bodies are never rendered as HTML (security rule 7).
-          <p className="body whitespace-pre-wrap break-words">
+          // The formatting subset as React elements: bodies are never rendered as HTML (security rule 7).
+          <div className="body flex flex-col gap-100 break-words">
             {mentionsYou && <span className="sr-only">Mentions you. </span>}
-            <MessageBody body={row.body} />
-            {row.editedAt && <span className="small text-ink-muted"> (edited)</span>}
-          </p>
+            <MessageBody
+              body={row.body}
+              suffix={
+                row.editedAt ? <span className="small text-ink-muted"> (edited)</span> : undefined
+              }
+            />
+          </div>
         )}
         <ReplySummary row={row} onOpen={actions.onOpenThread} />
       </div>
