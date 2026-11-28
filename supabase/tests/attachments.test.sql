@@ -3,7 +3,7 @@
 -- table nor the bucket's objects, and that deleting a message queues its objects for removal.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(73);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,
@@ -71,6 +71,16 @@ select is(public.create_attachment((select priya from t), (select general from t
 select public.create_attachment((select arjun from t), (select general from t), 'f' || g || '.txt', 10, '') from generate_series(1, 30) g;
 select is(public.create_attachment((select arjun from t), (select general from t), 'one-too-many.txt', 10, '') ->> 'code', 'limit_reached',
   'AC-55 · 30 unattached uploads is the cap');
+
+-- at the cap, the same person's stale (over an hour old) uploads are reclaimed first
+reset role;
+update public.attachment set created_at = now() - interval '2 hours' where uploader_id = (select arjun from t) and status <> 'attached';
+set local role service_role;
+select ok((public.create_attachment((select arjun from t), (select general from t), 'after-reclaim.txt', 10, '') ->> 'ok')::boolean,
+  'AC-55 · at the cap, the person''s own stale uploads are reclaimed and a new one is allowed');
+select is((select count(*)::int from public.attachment where uploader_id = (select arjun from t) and status <> 'attached'), 1,
+  'AC-55 · only the new upload is left');
+select ok((select count(*) from public.attachment_cleanup) >= 30, 'AC-57 · and the reclaimed uploads'' objects are queued for removal');
 
 -- ── complete_attachment ─────────────────────────────────────────────────────────────────────────
 select is(public.complete_attachment((select priya from t), (select id from a1), 'image', 'image/png') ->> 'code', 'attachment_not_ready',

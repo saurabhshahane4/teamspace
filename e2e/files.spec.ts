@@ -10,6 +10,7 @@ import {
   seedPage,
   sharedChannel,
   stamp,
+  userWithChannels,
 } from "./support/polish";
 
 // Slice 12 · files and images (docs/plans/slice-12.md §3.4; AC-55, AC-56, AC-57). Each test has
@@ -185,8 +186,9 @@ test.describe("files @smoke", () => {
   test("AC-55 · a file over 25 MB is refused by name and never uploaded; more than 10 files is refused too", async ({
     browser,
   }) => {
-    const { vikram, channel } = await sharedChannel(browser);
-    await vikram.goto(channelPath(channel.id));
+    // A person made for this test: ten waiting uploads count toward the cap of 30 per person.
+    const { page: vikram, channels } = await userWithChannels(browser, "bulk", 1);
+    await vikram.goto(channelPath(channels[0].id));
     await live(vikram);
     let uploads = 0;
     await vikram.route("**/storage/v1/object/upload/sign/**", async (route) => {

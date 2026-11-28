@@ -30,19 +30,31 @@ export async function signedDownloadUrl(
 export async function readHead(db: Db, path: string, length = 32): Promise<Uint8Array | null> {
   const url = await signedDownloadUrl(db, path, "head", 60);
   if (!url) return null;
-  const response = await fetch(url, { headers: { range: `bytes=0-${length - 1}` } });
-  if (!response.ok || !response.body) return null;
-  // Storage may ignore Range; read only what is needed and drop the rest.
+  // Abort rather than cancel the reader: once enough is read the rest of the body is dropped by
+  // aborting the request (awaiting reader.cancel() on a live body can hang under Next's fetch).
+  const controller = new AbortController();
+  const response = await fetch(url, {
+    headers: { range: `bytes=0-${length - 1}` },
+    signal: controller.signal,
+  });
+  if (!response.ok || !response.body) {
+    controller.abort();
+    return null;
+  }
+  // Storage may ignore Range; read only what is needed.
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (total < length) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.length;
+  try {
+    while (total < length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+    }
+  } finally {
+    controller.abort();
   }
-  await reader.cancel().catch(() => {});
   const head = new Uint8Array(Math.min(total, length));
   let offset = 0;
   for (const chunk of chunks) {
