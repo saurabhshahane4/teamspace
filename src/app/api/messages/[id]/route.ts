@@ -50,7 +50,12 @@ export const PATCH = mutation<Route>(async (request, { supabase }, { params }) =
   });
   if (error) throw error;
   const result = EditResult.parse(data);
-  if (!result.ok) throw new ApiFailure(knownCode(result.code));
+  if (!result.ok) {
+    // An emptied text without files (Q-S12-5) is the same 400 with its field as before Slice 12.
+    if (result.code === "validation_failed")
+      throw new ApiFailure("validation_failed", { fields: { body: "Write a message first." } });
+    throw new ApiFailure(knownCode(result.code));
+  }
 
   // Read back as the caller, under RLS, joined to the author's profile and role.
   const message = await messageById(supabase, workspaceId, messageId, user.id);
