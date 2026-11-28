@@ -5,7 +5,6 @@ import {
   channelPath,
   live,
   messages,
-  postMessage,
   PRIYA,
   row,
   seedPage,

@@ -179,7 +179,7 @@ export function NotificationsProvider({
             : who;
       const names = new Map((people.data ?? []).map((p) => [p.id, p.display_name]));
       const notification = new Notification(title, {
-        body: plainText(message.body, names, BODY_MAX),
+        body: plainText(message.body, names, BODY_MAX) || "Sent an attachment",
         tag: message.id,
       });
       notification.onclick = () => {

@@ -94,7 +94,8 @@ export async function readActivity(
         kind: row.kind === "mention" || row.kind === "dm" ? row.kind : "reply",
         unread: row.unread,
         createdAt: row.created_at,
-        excerpt: plainText(row.body, names),
+        // A message of files only has no text (AC-55, Q-S12-5).
+        excerpt: plainText(row.body, names) || "Sent an attachment",
         author: person
           ? { id: person.id, displayName: person.display_name, avatarColor: person.avatar_color }
           : null,
