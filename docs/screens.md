@@ -28,7 +28,7 @@
 | SCR-08 | Search | Page | Release 2 (Slice 10) | US-20, US-21 | — |
 | SCR-09 | Direct messages | Main area + modal | Release 2 (Slice 9) | US-16, US-17 | — |
 | SCR-10 | Profile + presence | Modal | MVP | US-12 | J-12 |
-| SCR-11 | Activity and notifications | Panel | Release 2 (Slice 11) | US-22, US-23 | to be written |
+| SCR-11 | Activity and notifications | Page | Release 2 (Slice 11) | US-22, US-23 | — |
 | SCR-12 | Invite people | Modal | MVP | US-14 | J-14 |
 | SCR-13 | Browse channels | Main area | MVP | US-04 | J-04 |
 | SCR-14 | Accept invitation | Page | MVP | US-15 | J-15 |
@@ -75,6 +75,8 @@
 | Unread | New messages since last visit | Channel names bold, unread count; mention badge where mentioned | AC-23, AC-26 |
 | Offline | Connection lost | "Reconnecting…" banner across the top within 3 s; presence greyed; missed messages appear after reconnecting | NFR-Reconnect |
 | Draft | Unsent text in a channel's composer or one of its threads | A small pencil after the channel name (hidden text "(draft)"), also while typing; gone when the text is sent or cleared (Slice 8, Q-S8-14) | AC-62 |
+| Activity | Always | An "Activity" link (bell icon) above "Search", with a badge of the unread activity items ("99+" above 99) and the hidden text " unread"; live (Slice 11, Q-S11-6) | AC-51 |
+| Muted channel or conversation | The person muted it (AC-53) | The name in normal weight, no unread count, a bell-off icon and the hidden text "(muted)"; a mention badge still shows (Slice 11, Q-S11-11) | AC-53 |
 | Keyboard | Alt+↓ / Alt+↑ | Focus moves to the next or previous sidebar item (channels, Browse, Invite), wrapping at the ends; Enter opens it (Q-S8-10) | AC-63 |
 
 **Role variants**
@@ -141,6 +143,7 @@
 | Quick switcher | Ctrl/⌘+K | A dialog (Modal default, native `dialog`) titled "Quick switcher" with one combobox field "Go to a channel, conversation or person" and a listbox below it, grouped **Channels** (the ones the person is in, then public ones they could join, marked "Not joined"), **Direct messages**, **People** (people they may message, AC-44; only once something is typed) and **Search** ("Search messages for “…”", last, once something is typed). Opened empty it lists the person's own channels and conversations. Typing filters: a name that starts with the text first, then a word that starts with it, then contains it; at most 6 channels, 3 conversations and 3 people (8 channels and 4 conversations with nothing typed). ↑/↓ move (wrapping; Home and End stay with the text field), Enter opens the highlighted entry, Esc closes and returns focus. A person opens their one-to-one (or starts it, as "Message" does); "Search" opens SCR-08. Screen readers: WAI-ARIA combobox with listbox (`aria-activedescendant`, `aria-selected`, groups labelled), and a polite status "n results" or "No matches". Below `tablet` it's a full-width sheet | AC-50, AC-63 |
 | Quick switcher: nothing found | Text matches no channel, conversation or person | "No matches" in the status line; the "Search messages for “…”" option stays | AC-50 |
 | Quick switcher: can't message | A person is picked and `POST /dms` answers 404 | Inline "You can't message that person." under the field; the switcher stays open | AC-44 |
+| Mute | A member of the channel (any role) or participant of the conversation | A "Mute" button with a bell icon in the header, before the profile avatar; `aria-pressed`; when muted it reads "Unmute" with a bell-off icon. Not shown to someone who isn't a member. A failed change shows the inline error "Couldn't change mute. Try again." (Slice 11, Q-S11-11, Q-S11-12) | AC-53 |
 | Search target | A result link opens the channel page with `?at=<messageId>` (a reply also `&thread=<parentId>&reply=<replyId>`) | The page opens on the 50 top-level messages around that message instead of the latest, scrolled so the message is mid-screen and highlighted (`mention-me-bg` plus a 2 px focus-colour outline, kept for the visit, `data-search-target`); older messages load on scrolling up and newer ones on scrolling down, as always (AC-19, AC-27). For a reply the thread panel opens and the reply is highlighted. If the message is gone the page opens at the latest messages | AC-49 |
 | Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
 
@@ -336,6 +339,48 @@
 - **Components:** modal, avatar, input, segmented-control, button
 - **Responsive:** narrow → full-screen sheet.
 
+**Slice 11 additions (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-11.md` Q-S11-9, Q-S11-13, Q-S11-15).** Below "Status" the dialog gets two groups:
+
+- **Do not disturb** (`fieldset`, legend "Do not disturb"): four buttons "30 minutes", "1 hour", "Until tomorrow" (09:00 the next day in the browser's time zone), "Until I turn it off". While it is on, the group shows "Do not disturb is on until 3:30 PM" (or "…until you turn it off"), the chosen button is `aria-pressed`, and a "Turn off" button (secondary) ends it. Browser notifications stop; badges and counts don't. An error under the group reads "Couldn't change do not disturb. Try again."
+- **Browser notifications** (a switch, `role="switch"`, label "Notify me about mentions and direct messages in this browser"): on needs the browser's permission, asked only when the switch is clicked; blocked shows "Notifications are blocked in your browser settings. Allow them for this site, then turn this on." and the switch off and disabled; unsupported browsers show "This browser can't show notifications." Helper text: "Only works while teamspace is open in a tab."
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| DND off | Default | The four buttons, none pressed | AC-54 |
+| DND on | A button chosen | The pressed button, the end time, "Turn off"; the moon mark on the header avatar | AC-54 |
+| DND saving | Request in flight | The buttons disabled | NEW |
+| Notifications off, on, blocked, unsupported | See above | The switch states above | AC-52 |
+
+The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, bottom-left, `bg-surface` disc with `ink-muted` icon, accessible name "Do not disturb"; it shows on every avatar of that person (message rows, thread replies, members, header) next to the presence dot, for anyone who can read their profile (AC-09).
+
+### SCR-11 · Activity and notifications
+
+- **Purpose:** One place for what needs the person's attention: mentions of them, new direct messages, and replies in threads they started or replied in (US-22); and where they choose to be told in the browser (US-23). Slice 11; specified from existing components and tokens only (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-11.md` Q-S11-1 to Q-S11-7, Q-S11-9; ADR-0019).
+- **Entry points:** the sidebar's "Activity" link with its unread count (SCR-02) · a browser notification's click · the URL `/w/:ws/activity`
+- **Key elements:**
+  - **Header** (`title`, `h1`): "Activity", with a live count line "n unread" (polite status) and, on the right, the notification switch (as in SCR-10).
+  - **Opt-in prompt** (banner at the top of every workspace page until answered, `role="region"` "Notifications"): "Get notified about mentions and direct messages. This works while teamspace is open in a tab; you won't be notified when it's closed." Buttons **Turn on** (primary) and **Not now** (secondary). Turn on asks the browser for permission; a refusal shows "Notifications are blocked in your browser settings." and removes the button. Not now hides it for this person in this browser.
+  - **List** (`ol`, newest first, one `li` per item, each one link to the message, `data-activity-item`): an icon for the kind (at-sign for a mention, person or people for a conversation, reply arrow for a thread reply) · who and where ("Priya mentioned you in #general", "Priya in a direct message", "Priya replied in #general") · time (`small`, `ink-muted`) · a plain-text excerpt of up to 160 characters (`<@id>` shown as "@Name") · an **unread** mark: a filled dot with the hidden text "Unread" and the row's text in `body-strong`; read items are `body` with no dot. Sorted by time, not by read state.
+  - **"Show more"** (secondary button) when there is another page; spinner and disabled while loading.
+- **Opening an item** marks it read (the dot goes at once) and takes the person to the message: the channel or conversation with the message scrolled into view and highlighted (SCR-04 "Search target"), a reply in its thread (AC-49's jump).
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Loading | The list is being read | Skeleton rows (3) with `aria-busy` | NEW |
+| List | Items exist | The list; the sidebar count equals the unread dots (up to 99+) | AC-51 |
+| Empty | No item in the last 30 days | "You're all caught up." and "Mentions, direct messages and thread replies show up here." | AC-51 |
+| Error | The read failed | "Couldn't load activity. Try again." with Retry | NEW |
+| Live | A new mention, message or reply arrives, or items are read in another tab | The list re-reads under RLS: a new item appears at the top with its dot, a read one loses it; no text arrives in the event | AC-51 |
+| Item gone | A person is removed from a private channel, leaves it, or the message is deleted | Its items disappear on the next read (the count at once); opening an old link shows the usual Not found | AC-07, AC-21, AC-45 |
+| Muted | An item from a muted channel or conversation | Listed, but not counted and not marked unread unless it is a mention (AC-53) | AC-53 |
+| Notifications: prompt, on, blocked, unsupported | See SCR-10 and above | The banner or the switch states | AC-52 |
+
+**Role variants:** the same for every role. A guest's list holds only mentions, replies and conversations in the channels and conversations they are in; an admin gets no more than a member (no private channel or conversation they aren't in).
+
+- **ACs covered:** AC-51, AC-52 (prompt and switch), AC-53 (muted items), AC-07, AC-21, AC-45 (what never appears)
+- **Components:** button, banner, avatar, empty-state, inline-error, channel-list-item (icons), switch
+- **Responsive:** one column at all widths; rows wrap the excerpt; the switch moves under the heading below `tablet`; the "Activity" link is in the narrow channel menu.
+
 ### SCR-12 · Invite people (admin)
 
 - **Purpose:** Invite people by email as members or guests.
@@ -397,7 +442,7 @@
 
 | ID | Screen | Notes for later |
 |---|---|---|
-| SCR-11 | Notifications | List of mentions; reuses message-row; links to E-06 |
+| — | (SCR-11 moved to §3 in Slice 11) | |
 
 ---
 
@@ -477,6 +522,10 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-48 | SCR-08 | Results, no results, add a word; never lists what the person can't read |
 | AC-49 | SCR-08, SCR-04, SCR-05 | Search target state; a reply opens its thread |
 | AC-50 | SCR-04 | Quick switcher state |
+| AC-51 | SCR-11, SCR-02 | List, empty, live, item gone; the sidebar count |
+| AC-52 | SCR-11, SCR-10, SCR-02 | Opt-in prompt, switch states; the notification itself is the browser's |
+| AC-53 | SCR-04, SCR-09, SCR-02 | Mute button in the header; the muted look in the sidebar |
+| AC-54 | SCR-10 | Do not disturb group and the avatar mark |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.
