@@ -21,6 +21,7 @@ Lightsail and Supabase regions must match. **Region: `ap-south-1` (Mumbai)** for
 | Supabase project | `teamspace-staging`, ref `gtzazgprjhitiqoojurh`, Free plan, in its own Supabase account |
 | Lightsail service | `teamspace-staging`, Micro (0.25 vCPU, 1 GB), 1 node, $10/month |
 | Deploy role | IAM role `teamspace-staging-deploy` (GitHub OIDC, `repo:saurabhshahane4/teamspace:environment:staging` only) |
+| Email | Resend, from `teamspace <no-reply@tmlcacademy.in>` (domain verified in Resend). The app sends invitations (`EMAIL_PROVIDER=resend`). Supabase Auth sends password resets through Resend's SMTP (`smtp.resend.com:465`, user `resend`) |
 | Cost guard | AWS budget `teamspace-lightsail-monthly`: Lightsail costs only, $15/month, email at 80% actual and 100% forecast |
 
 ## The image
@@ -116,7 +117,8 @@ pnpm dev
 
 1. In the Supabase dashboard, check the project isn't paused.
 2. Run `bash scripts/staging-users.sh` again. It resets the four passwords, roles, the three channels and their original members, and adds the welcome messages if `#general` is empty. It deletes nothing that learners added.
-3. Share the URL, the four emails (`arjun@`, `priya@`, `meera@` and `vikram@acme.test`) and the password. The tour in the root `README.md` works the same way on staging, except for invitation emails when no email provider is set.
+3. Share the URL, the four emails (`arjun@`, `priya@`, `meera@` and `vikram@acme.test`) and the password. The tour in the root `README.md` works the same way on staging.
+4. To give learners their own accounts, there's no self sign-up (BR-01: people join only by invitation). Sign in as Arjun, choose "Invite people", and enter each learner's real email as a member (or as a guest with channels). Each learner gets the email, sets a name and password, and lands in the workspace. Don't use "Forgot password" for the `@acme.test` users: those addresses can't receive mail, and bounces hurt the sending domain's reputation. Reset them with `scripts/staging-users.sh` instead.
 
 ## Release and rollback
 
