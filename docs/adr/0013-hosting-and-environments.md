@@ -1,6 +1,6 @@
 # ADR-0013 · Hosting and environments
 
-**Status:** Accepted · **Date:** 2026-11-22
+**Status:** Accepted (the app host, Vercel, superseded by ADR-0016: AWS Lightsail containers) · **Date:** 2026-11-22
 
 ## Context
 One Next.js app plus Supabase (ADR-0002). Week 3 needs Slice 0 live on staging. Week 6 ships production with Docker and a rollback plan. Availability target: 99.5% monthly.

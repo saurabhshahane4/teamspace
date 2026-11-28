@@ -30,10 +30,10 @@ Every layer gets exercised once: Next.js page → `/api` route → `authorize()`
 | # | Item | Notes |
 |---|---|---|
 | P1 | Git repo on GitHub, `main` protected (PR + CI required) | Commands in `README.md` |
-| P2 | Docker Desktop, Node 22, pnpm, Supabase CLI, GitHub CLI, Vercel CLI installed | `supabase start` needs Docker |
+| P2 | Docker Desktop, Node 22, pnpm, Supabase CLI, GitHub CLI, AWS CLI (ADR-0016) installed | `supabase start` needs Docker |
 | P3 | Supabase project `teamspace-staging` created; region chosen | Record region in `infra/README.md` |
 | P4 | Supabase staging settings per `infra/README.md`: min password 10, Realtime "allow public access" off | |
-| P5 | Vercel project `teamspace-staging`, same region | Disable automatic Git deploys for `main` (the workflow deploys) |
+| P5 | ~~Vercel project `teamspace-staging`~~ AWS Lightsail container service `teamspace-staging`, same region (ADR-0016) | `infra/README.md` → First-time setup |
 | P6 | GitHub environment `staging` with the secrets and `STAGING_URL` variable from `infra/README.md` | |
 | P7 | Note the plan's Realtime quotas (connections, messages/s, channels per client) | Confirms or changes the 80-topic cap (ADR-0003) |
 
@@ -118,8 +118,8 @@ Five pull requests, each small enough to review in one sitting. Each one keeps C
 |---|---|
 | 5.1 | `GET /api/health`: `{ ok, db }`, 503 if a trivial query fails |
 | 5.2 | Playwright `e2e/skeleton.spec.ts` tagged `@smoke`: `AC-16 · a message posted by Priya appears for Vikram without reload` (two browser contexts); axe scan of `/sign-in` and the channel page at 360 and 1280 px |
-| 5.3 | Staging users: `scripts/create-staging-users.ts` uses the Auth admin API to create Arjun/Priya/Vikram/Meera on staging with passwords from your password manager (never from the repo), plus the same workspace and channels via SQL functions. `seed.sql` never runs on staging |
-| 5.4 | First staging deploy via `.github/workflows/deploy-staging.yml` (migrations → Vercel); fix any secret or region issues |
+| 5.3 | Staging users: `scripts/staging-users.sh` creates or restores Arjun/Priya/Vikram/Meera on staging with a password from your password manager (never from the repo), plus the same workspace, channels and welcome messages. `seed.sql` never runs on staging. *Changed 2026-11-28 by Claude on the owner's behalf (ADR-0016): a shell script over `supabase db query --remote` instead of a TypeScript script on the Auth admin API, so it needs only `supabase link` and no service-role key, and `check:service-role` stays strict for every `.ts` file* |
+| 5.4 | First staging deploy via `.github/workflows/deploy-staging.yml` (migrations → image → Lightsail, ADR-0016); fix any secret or region issues |
 | 5.5 | Manual check on staging: two browsers, sign in, post, receive; record the delivery time seen |
 | 5.6 | Update `infra/README.md` with region and Realtime quotas; update `docs/roadmap.md` M1 with the date |
 
@@ -147,7 +147,7 @@ Five pull requests, each small enough to review in one sitting. Each one keeps C
 | Trigger broadcasts don't arrive | Insert succeeds, no event | Test `realtime.send` from SQL in the local Studio; check the private flag and topic name |
 | `supabase start` slow or flaky in CI | Job > 10 min or fails | Cache Docker images; start only needed services (`-x` to exclude e.g. storage, edge runtime) |
 | Seeding `auth.users` directly breaks with a CLI upgrade | Seed fails after update | Pin the Supabase CLI version in CI once Slice 0 works |
-| Vercel and Supabase in different regions | Delivery > 1 s on staging | Move one before data matters; record in `infra/README.md` |
+| Lightsail and Supabase in different regions | Delivery > 1 s on staging | Move one before data matters; record in `infra/README.md` |
 | Design tokens not exportable from the artifact | 1.4 blocked | Start with a placeholder `tokens.json` that has the token names from `handoff.md` §1.2; replace when available |
 
 ## 7. What Slice 1 inherits

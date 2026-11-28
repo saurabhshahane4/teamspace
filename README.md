@@ -8,7 +8,7 @@ This is the capstone repository for **AI-Native Product Engineering with Claude 
 
 All 41 acceptance criteria (AC-01 to AC-41) have passing tests at the right layers (`pnpm trace` is green). Slices 0–7 are built: private channel integrity, messaging, channels, workspaces and invitations, threads and mentions, presence, typing and unreads, and join requests. Progress per pull request is in [`docs/plans/progress.md`](docs/plans/progress.md).
 
-Not done yet: the staging and production environments (Phase A Week 6 and Phase C in [`docs/roadmap.md`](docs/roadmap.md)) and the manual keyboard and VoiceOver passes.
+Not done yet: the staging and production environments (Phase A Week 6 and Phase C in [`docs/roadmap.md`](docs/roadmap.md)) and the manual keyboard and VoiceOver passes. The app now builds as a Docker image for AWS Lightsail ([ADR-0016](docs/adr/0016-app-on-aws-lightsail.md)). The one-time staging setup and the steps before each learner session are in [`infra/README.md`](infra/README.md).
 
 ## Run it locally
 

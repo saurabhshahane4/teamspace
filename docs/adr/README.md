@@ -18,9 +18,10 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0010](0010-join-requests.md) | Join requests for private channels | A14 | Accepted |
 | [0011](0011-frontend-tokens-fonts-components.md) | Front end: tokens, fonts, server and client components | A17, A18, A19 | Accepted |
 | [0012](0012-responsive-and-accessibility-checks.md) | Breakpoints and accessibility checks | A20 | Accepted |
-| [0013](0013-hosting-and-environments.md) | Hosting and environments | — | Accepted |
+| [0013](0013-hosting-and-environments.md) | Hosting and environments | — | Accepted (app host superseded by 0016) |
 | [0014](0014-presence-status-details.md) | Presence status details | A3 (part) | Accepted |
 | [0015](0015-typing-on-its-own-topic.md) | Typing on its own Realtime topic | A4 (part) | Accepted |
+| [0016](0016-app-on-aws-lightsail.md) | Host the app on AWS Lightsail containers | — | Accepted |
 
 ## Template
 

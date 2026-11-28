@@ -26,7 +26,7 @@ The MVP in PRD §3.2: sign-in and workspaces, invitations, public and private ch
 | Join requests | Any channel member approves; 14-day expiry | 0010 |
 | Front end | Tokens pipeline, `next/font`, server and client split | 0011 |
 | Responsive and accessibility | 768 / 1024 px; axe in CI | 0012 |
-| Hosting | Vercel + Supabase per environment | 0013 |
+| Hosting | App: Docker image on AWS Lightsail containers. Supabase per environment | 0013, 0016 |
 
 Diagrams and flows: `docs/hld.md`. Tables and policies: `docs/data-model.md`. Endpoints and errors: `docs/api.md`.
 
@@ -37,7 +37,7 @@ Diagrams and flows: `docs/hld.md`. Tables and policies: `docs/data-model.md`. En
 | ID | Requirement | Target | How measured | Source |
 |---|---|---|---|---|
 | NFR-01 | Message delivery | p95 < 1 s from send to render on another client | Synthetic test on staging: 2 clients, 200 messages, timestamps compared; and k6 load run with 500 connected clients before launch | AC-16, BO-3 |
-| NFR-02 | Channel open | p95 < 1.5 s to first messages rendered | Playwright trace timing on staging; Vercel Speed Insights | PRD §6 |
+| NFR-02 | Channel open | p95 < 1.5 s to first messages rendered | Playwright trace timing on staging (ADR-0016) | PRD §6 |
 | NFR-03 | Availability | 99.5% monthly | Uptime check on `/api/health` every minute | PRD §6 |
 | NFR-04 | Reconnect | Banner within 3 s; no gaps or duplicates after reconnect | Playwright: offline → post from another client → online → assert | NFR-Reconnect |
 | NFR-05 | Presence | Online/away visible to others within 5 s; dropped connection within 60 s | Playwright with fake timers + two contexts | PRD §6 Presence |
@@ -151,7 +151,7 @@ Slice 1 comes before the general messaging work on purpose: it is the course's r
 
 ## 7. Environments and configuration
 
-As in ADR-0013 and `infra/README.md`. Variable names only are listed there; values live in Vercel, Supabase and GitHub secrets.
+As in ADR-0013 and `infra/README.md`. Variable names only are listed there; values live in Supabase, AWS Lightsail and GitHub settings.
 
 ## 8. Risks
 
@@ -172,5 +172,5 @@ As in ADR-0013 and `infra/README.md`. Variable names only are listed there; valu
 | Retention of deleted message text in `message_revision` | Security | Before production |
 | SCR-06 Requests section and SCR-04 "Request declined" visual design | Design | Slice 7 · specified from existing components in `screens.md` (decided on the owner's behalf, `docs/plans/slice-7.md` D-1); a designer's review is still welcome |
 | Prototype breakpoint updated to 768 px | Design | Slice 3 |
-| Supabase plan and region; Vercel region | Engineering | Slice 0 |
+| Supabase plan and region; AWS Lightsail region (same) | Engineering | Slice 0 |
 | Email provider account (Resend or Postmark) | Engineering | Slice 4 |
