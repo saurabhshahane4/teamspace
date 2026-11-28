@@ -474,6 +474,9 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-39 | SCR-03, SCR-02 | Creator lands as admin |
 | AC-40 | SCR-01 | Reset password state |
 | AC-41 | SCR-04, SCR-05 | Composer counter |
+| AC-48 | SCR-08 | Results, no results, add a word; never lists what the person can't read |
+| AC-49 | SCR-08, SCR-04, SCR-05 | Search target state; a reply opens its thread |
+| AC-50 | SCR-04 | Quick switcher state |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

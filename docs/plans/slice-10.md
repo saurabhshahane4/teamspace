@@ -140,7 +140,15 @@ The owner delegated these: **decided by Claude on the owner's behalf, 2026-11-29
 
 ## 7. Results
 
-*Filled in when the load script has run; see the pull request for the full table.*
+Measured 2026-11-29 on the owner's Mac (Docker, local stack), `pnpm search:load seed` then `measure`: 1,080,975 messages (500 people, 200 channels; 724 to 745 MB with indexes, GIN index 49 MB; seed 114 to 142 s including the index build). Each query is timed over HTTP through PostgREST as the signed-in person, including `from:` resolution and the author-name read, 40 runs after 3 warm-ups.
+
+| Person | Slowest query (p95) | Typical p95 | Worst max |
+|---|---|---|---|
+| Member (20 channels) | `from:@person` + common word, 115 ms | 35 to 111 ms | 292 ms |
+| Admin, not a member of the private channels | `from:@person` + common word, 168 ms | 29 to 86 ms | 325 ms |
+| Guest (3 channels) | phrase of two words, 58 ms | 9 to 95 ms | 141 ms |
+
+**Worst p95 of any query: 168 ms against the 1,000 ms target (PASS).** The first design (text index alone, then sort) took 0.3 to 1.3 s p95 for common words and prefixes; a plain `security invoker` search took 2.5 s at 100,000 messages (ADR-0018). Re-run on staging by a person.
 
 ## 8. After this slice
 

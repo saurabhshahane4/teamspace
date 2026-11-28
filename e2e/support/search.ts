@@ -39,7 +39,8 @@ export async function searchFor(page: Page, query: string) {
   await expect(searchField(page)).toBeVisible();
   await searchField(page).fill(query);
   await searchField(page).press("Enter");
-  await expect(page).toHaveURL(/\/search\?q=/);
+  // Navigation waits for the server to render the results; setup, so it gets room on a busy machine.
+  await expect(page).toHaveURL(/\/search\?q=/, { timeout: 15_000 });
 }
 
 export const switcher = (page: Page) => page.getByRole("dialog", { name: "Quick switcher" });

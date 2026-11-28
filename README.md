@@ -62,6 +62,8 @@ pnpm trace                         # every AC has a test
 
 Load the environment before integration and e2e runs: `set -a; eval "$(bash scripts/local-supabase-env.sh --server)"; set +a`.
 
+Search speed (NFR-Search, Slice 10) has its own script, because it needs a million messages: `pnpm search:load seed` fills the **local** database with 500 people, 200 channels and 1,000,000 messages (a few minutes), `pnpm search:load measure` times the search as signed-in people over HTTP (p50, p95, max per query), `pnpm search:load clean` removes it. Run `supabase db reset` afterwards: the other suites expect the seed's data alone. See `docs/plans/slice-10.md` §3.5.
+
 | Week | Stage | In this repo |
 |---|---|---|
 | 1 | Define | `docs/brd.md`, `docs/prd.md` |
