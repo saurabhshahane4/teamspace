@@ -25,13 +25,14 @@
 | SCR-05 | Thread panel | Side panel | MVP | US-10, US-11 | J-09 to J-11 |
 | SCR-06 | Channel members + settings | Modal | MVP | US-05, US-06, US-12 | J-05, J-06, J-07, J-12 |
 | SCR-07 | Create channel | Modal | MVP | US-03 | J-03 |
-| SCR-08 | Search | Page | Stretch | n/a | n/a |
-| SCR-09 | Direct messages | Main area | Stretch | n/a | n/a |
+| SCR-08 | Search | Page | Release 2 (Slice 10) | US-20, US-21 | to be written |
+| SCR-09 | Direct messages | Main area | Release 2 (Slice 9) | US-16, US-17 | to be written |
 | SCR-10 | Profile + presence | Modal | MVP | US-12 | J-12 |
-| SCR-11 | Notifications | Panel | Stretch | n/a | n/a |
+| SCR-11 | Activity and notifications | Panel | Release 2 (Slice 11) | US-22, US-23 | to be written |
 | SCR-12 | Invite people | Modal | MVP | US-14 | J-14 |
 | SCR-13 | Browse channels | Main area | MVP | US-04 | J-04 |
 | SCR-14 | Accept invitation | Page | MVP | US-15 | J-15 |
+| SCR-15 | Settings (Profile, Notifications, Appearance, Account; Workspace, Members for admins) | Page | Release 2 (Slice 14) | US-28, US-29 | to be written |
 
 **Layout:** SCR-02 is the frame for every signed-in screen. Its sidebar is always present, while SCR-04, SCR-09 and SCR-13 replace the main area. SCR-05 opens beside SCR-04. Modals open over the frame.
 
