@@ -59,7 +59,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 409 | `already_member` | Already in the workspace or channel | Inline |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
 | 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
-| 409 | `limit_reached` | 500 members or 200 channels (BRD §8) | Inline |
+| 409 | `limit_reached` | 500 members, 200 channels (BRD §8) or 20 distinct emoji on one message (Q-S8-3) | Inline, or the picker does nothing |
 | 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
 | 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
 | 413 | `message_too_long` | Over 4,000 characters (AC-41) | Counter state |
@@ -151,6 +151,8 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 | `POST /api/channels/:id/messages` | channel member | `{ body, clientMsgId, parentId? }` → **201** `Message`, or **200** with the existing message when `clientMsgId` repeats | 400, **403 `not_a_member`** (audited), 404, 413, 422, 429 | AC-13, **AC-14 (2) (3)**, AC-20, AC-22, AC-31, AC-41 |
 | `PATCH /api/messages/:id` | author | `{ body }` → 200 `Message` | 403, 404, 413 | AC-18 |
 | `DELETE /api/messages/:id` | author | — → 204 | 403, 404 | AC-18, AC-36 |
+| `PUT /api/messages/:id/reactions/:emoji` | channel member (any role) | — → 204. Idempotent; `:emoji` is one emoji, URL-encoded (Q-S8-3, Q-S8-4) | 400 `validation_failed` (not one emoji), 403 `not_a_member` (audited as `reaction.denied`), 404 `message_not_found` (also deleted messages and channels the caller can't read), 409 `limit_reached` (20 distinct emoji) | AC-46 |
+| `DELETE /api/messages/:id/reactions/:emoji` | channel member (any role) | — → 204. Idempotent: removing a reaction you don't have is 204 too | 400, 403 `not_a_member`, 404 | AC-46 |
 | `POST /api/mentions/seen` | signed in | `{ messageIds: string[] }` (max 100) → 204 | 400 | AC-23 |
 
 `Message`:
@@ -198,6 +200,7 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Catch-up | `message` where `channel_id` and `change_seq > n`, order `change_seq` | Reconnect | NFR-Reconnect |
 | One message (after an event) | `message` by id, joined to `profile` | Realtime | AC-16 |
 | Thread replies | `message` where `parent_id`, order `seq` | SCR-05 | AC-20, AC-21 |
+| Reactions | `reaction` where `message_id in (…)`, joined to `profile` for the name | SCR-04, SCR-05 | AC-46 |
 | Members | `channel_member` joined to `profile`, `workspace_member.role` | SCR-06 | AC-11, AC-24 |
 | Mention menu | `rpc('mention_candidates', { channel, prefix })` | Composer | AC-21, AC-22 |
 | Browse | `channel` where `workspace_id`, `visibility = 'public'` | SCR-13 | AC-06, AC-07 |
@@ -216,6 +219,7 @@ Server components use the same queries with the server client for the first rend
 | Password reset emails | Supabase Auth defaults | Supabase Auth | 429 (UI still shows the same message) |
 | Messages | 10 per user per 10 s | `post_message` | 429 `rate_limited` |
 | Join requests | 10 per user per hour (every request created, whatever its status; Q-S7-10) | `request_join` | 429 `rate_limited` with `retryAfter` |
+| Reactions | none beyond 20 distinct emoji per message (`add_reaction`, 409 `limit_reached`; Q-S8-8) | `add_reaction` | 409 |
 | Invitations | 100 per workspace per hour | `create_invitation` | 429 |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 
@@ -230,6 +234,7 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `message.created` | `channel:{id}` | `{ messageId, parentId, authorId, seq, changeSeq }` | Gap check; fetch message; append, or bump reply count; update sidebar unread | AC-16, AC-20, AC-26 |
 | `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
 | `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
+| `reaction.changed` | `channel:{id}` | `{ messageId }` | Reread that message's reactions under RLS (and every watched message after a rejoin) | AC-46 |
 | `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
 | `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |
