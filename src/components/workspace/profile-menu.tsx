@@ -17,9 +17,10 @@ const STATUSES: { value: PresenceStatus; label: string }[] = [
  * step 3, AC-24): avatar, display name, status (online / away) and "Sign out". A chosen away
  * holds until online is chosen; online hands back to the idle timer (ADR-0014). Name and avatar
  * editing aren't designed (handoff), and the status isn't stored, so there are no saving states.
- * Narrow: a full-screen sheet.
+ * Narrow: a full-screen sheet. `onChrome`: the button sits on the dark top bar, so its focus ring
+ * uses the chrome colour.
  */
-export function ProfileMenu() {
+export function ProfileMenu({ onChrome = false }: { onChrome?: boolean }) {
   const presence = usePresence();
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -34,7 +35,7 @@ export function ProfileMenu() {
         aria-haspopup="dialog"
         aria-label={`Profile and status, ${look === "none" ? "status unknown" : look}`}
         onClick={() => dialog.current?.showModal()}
-        className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        className={`rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 ${onChrome ? "focus-visible:outline-sidebar-focus" : "focus-visible:outline-focus"}`}
       >
         <span aria-hidden className="flex">
           <Avatar name={viewer.displayName} color={viewer.avatarColor} userId={viewer.id} />

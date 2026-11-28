@@ -587,7 +587,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <p className="body-strong bg-ink px-400 py-200 text-center text-surface">Reconnecting…</p>
         )}
       </div>
-      <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
+      <header className="flex h-header items-center justify-between gap-300 border-b border-line px-400">
         {view ? (
           <div className="flex min-w-0 items-center gap-300">
             <div className="flex min-w-0 items-center gap-100">
@@ -643,7 +643,9 @@ export function ChannelScreen(props: ChannelScreenProps) {
         ) : (
           <span />
         )}
-        <ProfileMenu />
+        <div className="tablet:hidden">
+          <ProfileMenu />
+        </div>
       </header>
       {view && view.memberCount !== undefined && (
         <MembersDialog
@@ -686,7 +688,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
                 <div className="flex-1" aria-hidden />
               )}
               {isMember && <TypingIndicator userIds={typists} />}
-              <div className="border-t border-ink-muted p-400">
+              <div className="border-t border-line p-400">
                 {access.kind === "member" ? (
                   <Composer
                     channelId={channelId}

@@ -56,8 +56,10 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
         <NarrowChannelMenu {...nav} />
-        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <ProfileMenu />
+        <header className="flex h-header items-center justify-end gap-300 border-b border-line px-400">
+          <div className="tablet:hidden">
+            <ProfileMenu />
+          </div>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center gap-400 p-600 text-center">
           <h1 className="title">You&apos;re not in any channels yet</h1>

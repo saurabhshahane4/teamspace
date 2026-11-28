@@ -199,7 +199,7 @@ export function MembersDialog(props: MembersDialogProps) {
         <div
           role="tablist"
           aria-label="Channel details"
-          className="flex gap-200 border-b border-ink-muted"
+          className="flex gap-200 border-b border-line"
         >
           {(["members", "settings"] as const).map((name) => (
             <button

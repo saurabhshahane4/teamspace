@@ -216,9 +216,9 @@ export function ThreadPanel(props: ThreadPanelProps) {
     <aside
       ref={panel}
       aria-label="Thread"
-      className="fixed inset-0 z-20 flex flex-col bg-surface tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-ink-muted tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
+      className="fixed inset-0 z-20 flex flex-col bg-surface tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-line tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
     >
-      <header className="flex h-header items-center gap-200 border-b border-ink-muted px-400">
+      <header className="flex h-header items-center gap-200 border-b border-line px-400">
         <button
           type="button"
           aria-label="Close thread"
@@ -276,7 +276,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
                 />
               </ol>
             )}
-            <p className="small my-300 border-b border-ink-muted pb-100 text-ink-muted">
+            <p className="small my-300 border-b border-line pb-100 text-ink-muted">
               {replies.length === 0
                 ? "No replies yet"
                 : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
@@ -302,7 +302,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
         )}
       </div>
 
-      <div className="border-t border-ink-muted p-300">
+      <div className="border-t border-line p-300">
         {props.disabledComposer ?? (
           <Composer
             channelId={channelId}
