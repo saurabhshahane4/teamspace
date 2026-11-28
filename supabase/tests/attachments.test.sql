@@ -3,7 +3,7 @@
 -- table nor the bucket's objects, and that deleting a message queues its objects for removal.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(70);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,
@@ -30,7 +30,7 @@ grant execute on function pg_temp.put(text, bigint) to service_role;
 select has_function('public', 'create_attachment', array['uuid', 'uuid', 'text', 'bigint', 'text'], 'create_attachment exists');
 select has_function('public', 'complete_attachment', array['uuid', 'uuid', 'text', 'text'], 'complete_attachment exists');
 select has_function('public', 'sweep_attachments', array['interval', 'integer'], 'sweep_attachments exists');
-select ok((select not public) from storage.buckets where id = 'attachments', 'AC-57 · the attachments bucket exists and is private');
+select ok((select not b.public from storage.buckets b where b.id = 'attachments'), 'AC-57 · the attachments bucket exists and is private');
 select is((select file_size_limit from storage.buckets where id = 'attachments'), 26214400::bigint, 'AC-55 · the bucket itself refuses files over 25 MiB');
 
 -- A conversation for the DM cases: Priya and Vikram (Arjun is outside it).
@@ -107,7 +107,8 @@ select public.complete_attachment((select priya from t), (select other_channel f
 select public.complete_attachment((select vikram from t), (select vikrams from a2), 'file', 'application/octet-stream');
 select public.complete_attachment((select priya from t), (select ghost from a2), 'file', 'application/octet-stream');
 reset role;
-delete from storage.objects where bucket_id = 'attachments' and name = (select storage_path from public.attachment where id = (select ghost from a2));
+-- the object is no longer the size the row declared (Storage forbids deleting rows directly)
+update storage.objects set metadata = jsonb_build_object('size', 1) where bucket_id = 'attachments' and name = (select storage_path from public.attachment where id = (select ghost from a2));
 set local role service_role;
 
 select is(public.post_message((select priya from t), (select general from t), null, 'x', gen_random_uuid(), array[(select vikrams from a2)]) ->> 'code', 'attachment_not_found',
@@ -117,7 +118,7 @@ select is(public.post_message((select priya from t), (select general from t), nu
 select is(public.post_message((select priya from t), (select general from t), null, 'x', gen_random_uuid(), array[(select pending from a2)]) ->> 'code', 'attachment_not_ready',
   'AC-55 · an upload that wasn''t completed can''t be attached');
 select is(public.post_message((select priya from t), (select general from t), null, 'x', gen_random_uuid(), array[(select ghost from a2)]) ->> 'code', 'attachment_not_ready',
-  'AC-55 · an upload whose object has gone can''t be attached');
+  'AC-55 · an upload whose object isn''t the declared size can''t be attached');
 select is(public.post_message((select priya from t), (select general from t), null, 'x', gen_random_uuid(), array(select gen_random_uuid() from generate_series(1, 11))) ->> 'code', 'too_many_files',
   'AC-55 · more than 10 files is refused');
 select is(public.post_message((select priya from t), (select general from t), null, '', gen_random_uuid()) ->> 'code', 'validation_failed',
@@ -205,11 +206,16 @@ select throws_ok($$ insert into public.attachment (workspace_id, channel_id, upl
 select is((select count(*)::int from storage.objects where bucket_id = 'attachments'), 0, 'AC-57 · authenticated can''t list the bucket''s objects');
 select throws_ok($$ insert into storage.objects (bucket_id, name) values ('attachments', 'sneaky') $$, '42501', null,
   'AC-57 · authenticated can''t upload to the bucket directly');
-update storage.objects set name = name || 'x' where bucket_id = 'attachments';
-delete from storage.objects where bucket_id = 'attachments';
+create function pg_temp.try_exec(p_sql text) returns text language plpgsql as $$
+begin execute p_sql; return 'ran'; exception when others then return sqlstate; end $$;
+grant execute on function pg_temp.try_exec(text) to authenticated;
+select pg_temp.try_exec($$ update storage.objects set name = name || 'x' where bucket_id = 'attachments' $$);
+select pg_temp.try_exec($$ delete from storage.objects where bucket_id = 'attachments' $$);
+select pg_temp.try_exec($$ delete from storage.buckets where id = 'attachments' $$);
 reset role;
 select is((select count(*)::int from storage.objects where bucket_id = 'attachments' and name like '%x'), 0, 'AC-57 · authenticated can''t rename an object');
 select ok((select count(*) from storage.objects where bucket_id = 'attachments') >= 5, 'AC-57 · authenticated can''t delete objects');
+select ok(exists (select 1 from storage.buckets where id = 'attachments'), 'AC-57 · nor the bucket');
 select ok(not has_function_privilege('authenticated', 'public.create_attachment(uuid, uuid, text, bigint, text)', 'execute'),
   'AC-57 · authenticated can''t call the write functions');
 select ok(not has_function_privilege('anon', 'public.sweep_attachments(interval, integer)', 'execute'), 'AC-57 · nor anon');
@@ -231,7 +237,7 @@ select is(public.delete_message((select vikram from t), (select (r -> 'message' 
 select is((select count(*)::int from public.attachment where message_id = (select (r -> 'message' ->> 'id')::uuid from posted)), 2, 'AC-57 · and its files stay');
 select ok((public.delete_message((select priya from t), (select (r -> 'message' ->> 'id')::uuid from posted)) ->> 'ok')::boolean, 'AC-57 · the author deletes it');
 select is((select count(*)::int from public.attachment where message_id = (select (r -> 'message' ->> 'id')::uuid from posted)), 0, 'AC-57 · its attachment rows are gone');
-select is((select array_agg(storage_path order by storage_path) from public.attachment_cleanup where storage_path = any ((select paths from before_delete))),
+select is((select array_agg(storage_path order by storage_path) from public.attachment_cleanup where storage_path = any (array(select unnest(paths) from before_delete))),
   (select array_agg(p order by p) from unnest((select paths from before_delete)) p), 'AC-57 · and its objects are queued for removal');
 
 -- ── sweep and discard ───────────────────────────────────────────────────────────────────────────

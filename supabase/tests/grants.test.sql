@@ -35,11 +35,11 @@ select is_empty(
   'AC-14 c2 · no public table can be written directly by anon or authenticated'
 );
 
-select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid', 'uuid[]'],
   'authenticated', array[]::text[], 'authenticated cannot execute post_message');
-select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid', 'uuid[]'],
   'anon', array[]::text[], 'anon cannot execute post_message');
-select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid', 'uuid[]'],
   'service_role', array['EXECUTE'], 'service_role can execute post_message');
 
 -- Slice 1 write functions: service_role only (docs/data-model.md §5)
