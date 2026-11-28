@@ -7,6 +7,9 @@ const ci = Boolean(process.env.CI);
 // production server; pull requests run only tests tagged @smoke (`--grep @smoke`).
 export default defineConfig({
   testDir: "e2e",
+  // Seed users share the posting rate limit (10 per 10 s, docs/api.md §5) across parallel tests,
+  // so a test that posts several messages may sleep out a window. Assertions keep their own 5 s.
+  timeout: 60_000,
   fullyParallel: true,
   forbidOnly: ci,
   retries: ci ? 1 : 0,

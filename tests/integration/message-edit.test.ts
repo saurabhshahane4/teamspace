@@ -33,18 +33,23 @@ afterAll(async () => {
   if (error) throw error;
 });
 
-/** Priya posts a fresh message in #general through the API; returns its id. */
+/**
+ * Priya posts a fresh message in #general through the API; returns its id. Waits out the rate
+ * limit (docs/api.md §5, 10 per 10 s) instead of failing: on a fast machine this file's posts,
+ * plus earlier files', can land inside one window.
+ */
 async function priyaPosts(body: string): Promise<string> {
-  const response = await postMessage(
-    post(
-      `/api/channels/${GENERAL}/messages`,
-      { body, clientMsgId: randomUUID() },
-      {
-        cookies: priya,
-      },
-    ),
-    params({ id: GENERAL }),
-  );
+  const clientMsgId = randomUUID();
+  let response: Response;
+  for (;;) {
+    response = await postMessage(
+      post(`/api/channels/${GENERAL}/messages`, { body, clientMsgId }, { cookies: priya }),
+      params({ id: GENERAL }),
+    );
+    if (response.status !== 429) break;
+    const { error } = await response.json();
+    await new Promise((resolve) => setTimeout(resolve, (error.retryAfter ?? 1) * 1000));
+  }
   expect(response.status).toBe(201);
   const { id } = await response.json();
   created.push(id);
