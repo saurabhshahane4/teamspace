@@ -112,7 +112,10 @@ async function upload(
   const body = (await response.json()) as Created;
   const form = new FormData();
   form.append("cacheControl", "3600");
-  form.append("", new Blob([bytes], { type: contentType || "application/octet-stream" }));
+  form.append(
+    "",
+    new Blob([bytes as BlobPart], { type: contentType || "application/octet-stream" }),
+  );
   const put = await fetch(body.upload.url, { method: "PUT", body: form });
   expect(put.ok).toBe(true);
   return body.attachment.id;

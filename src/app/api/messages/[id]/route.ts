@@ -5,6 +5,7 @@ import { mutation, parseBody, requireUser } from "@/lib/api/handler";
 import { authorizeMessage, type MessageAction } from "@/lib/authz/authorize";
 import { knownCode } from "@/lib/channels/actions";
 import { EditMessageBody } from "@/lib/contracts/messages";
+import { sweepAbandoned } from "@/lib/files/server";
 import { messageById } from "@/lib/messages/read";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -69,5 +70,10 @@ export const DELETE = mutation<Route>(async (_request, { supabase }, { params })
   if (error) throw error;
   const result = DeleteResult.parse(data);
   if (!result.ok) throw new ApiFailure(knownCode(result.code));
+  // AC-57: the rows went with the message; remove their objects from Storage now. A failure
+  // leaves them queued for the next sweep (Q-S12-13).
+  await sweepAbandoned(db).catch((failure) =>
+    console.error(JSON.stringify({ messageId, sweep: String(failure) })),
+  );
   return new NextResponse(null, { status: 204 });
 });
