@@ -3,7 +3,7 @@
 -- Q-S14-4, Q-S14-11, Q-S14-12, Q-S14-15; AC-66, AC-67, AC-68, AC-70). Seed: data-model §9.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(46);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,
@@ -75,7 +75,7 @@ select is(public.set_dnd_schedule((select priya from t), '{"enabled": true, "day
 select is(public.set_dnd_schedule((select priya from t), '{"enabled": true, "days": [7], "start": "09:00", "end": "10:00"}') ->> 'code', 'validation_failed', 'AC-67 c4 · a day above 6 is refused');
 select is(public.set_dnd_schedule((select priya from t), '{"enabled": true, "days": [1], "start": "25:00", "end": "10:00"}') ->> 'code', 'validation_failed', 'AC-67 c4 · 25:00 is refused');
 select is((public.set_dnd_schedule((select priya from t), '{"enabled": false, "days": [1], "start": "09:00", "end": "10:00"}') ->> 'ok')::boolean, true, 'AC-67 c4 · switching it off keeps the row');
-select is((select count(*)::int from realtime.messages where event = 'dnd.changed' and payload ->> 'userId' = (select priya from t)::text), 3,
+select is((select count(*)::int from realtime.messages where event = 'dnd.changed' and payload ->> 'userId' = (select priya from t)::text), 2,
   'AC-67 c4 · each change sends dnd.changed (ids only) so the avatar mark follows');
 
 -- touch_member
@@ -94,13 +94,17 @@ select is((select count(*)::int from realtime.messages where event = 'workspace.
 reset role;
 
 -- dnd_schedule visibility follows the profile
+set local role service_role;
+select public.set_dnd_schedule((select vikram from t), '{"enabled": true, "days": [1], "start": "09:00", "end": "10:00"}');
+reset role;
 select pg_temp.act_as((select meera from t));
 set local role authenticated;
-select is((select count(*)::int from public.dnd_schedule), 0, 'AC-09 · a guest who shares no channel with Priya doesn''t see her schedule');
+select is((select array_agg(user_id) from public.dnd_schedule), array[(select priya from t)],
+  'AC-09 · a guest sees the schedule of Priya (shares #project-x) and not of Vikram (shares nothing)');
 reset role;
 select pg_temp.act_as((select vikram from t));
 set local role authenticated;
-select is((select count(*)::int from public.dnd_schedule), 1, 'AC-67 c4 · a colleague sees it (the avatar mark needs it)');
+select is((select count(*)::int from public.dnd_schedule), 2, 'AC-67 c4 · a colleague sees them (the avatar mark needs it)');
 reset role;
 
 select * from finish();

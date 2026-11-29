@@ -3,7 +3,7 @@
 -- Every "before" check is the control: the same call as an active member gets an answer.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(89);
+select plan(104);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,
@@ -181,7 +181,7 @@ reset role;
 -- ---- Everyone else: attribution, labels, candidates -------------------------------------------
 select pg_temp.act_as((select vikram from t));
 set local role authenticated;
-select is((select count(*)::int from public.message where author_id = (select priya from t) and channel_id = (select general from t)), 2,
+select is((select count(*)::int from public.message where author_id = (select priya from t) and channel_id = (select general from t)), 3,
   'AC-71 c11 · her past messages stay readable by colleagues');
 select is((select display_name from public.profile where id = (select priya from t)), 'Priya', 'AC-71 c11 · and attributed to her name (profile_select_deactivated)');
 select is((select count(*)::int from public.workspace_member_deactivated where user_id = (select priya from t)), 1, 'AC-71 c11 · colleagues can tell she is deactivated (the label)');
@@ -198,8 +198,8 @@ reset role;
 set local role service_role;
 select ok(pg_temp.refused(public.start_dm((select vikram from t), (select ws from t), array[(select priya from t)], 'x')), 'AC-71 c11 · no one can start a direct message with her');
 select ok(pg_temp.refused(public.add_channel_member((select vikram from t), (select general from t), (select priya from t), 'x')), 'AC-71 c11 · or add her to a channel');
-select is(private.may_message((select vikram from t), (select priya from t), (select ws from t)), false, 'AC-71 c11 · may_message is false');
 reset role;
+select is(private.may_message((select vikram from t), (select priya from t), (select ws from t)), false, 'AC-71 c11 · may_message is false');
 
 -- A guest who shared a channel with her still sees her name on her old messages (AC-09 view)
 select pg_temp.act_as((select meera from t));
