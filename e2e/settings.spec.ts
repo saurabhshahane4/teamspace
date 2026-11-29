@@ -312,10 +312,15 @@ test.describe("settings: notifications @smoke", () => {
     await page.locator("main").getByRole("switch", { name: "Mentions", exact: true }).uncheck();
     await expect(saved(page)).toBeVisible();
     await expect.poll(() => profileValue(team.member, "notify_mentions")).toBe("false");
-    await page.locator("main").getByRole("switch", { name: "Thread replies", exact: true }).uncheck();
+    await page
+      .locator("main")
+      .getByRole("switch", { name: "Thread replies", exact: true })
+      .uncheck();
     await expect.poll(() => profileValue(team.member, "notify_replies")).toBe("false");
     await page.reload();
-    await expect(page.locator("main").getByRole("switch", { name: "Mentions", exact: true })).not.toBeChecked();
+    await expect(
+      page.locator("main").getByRole("switch", { name: "Mentions", exact: true }),
+    ).not.toBeChecked();
     await expect(
       page.locator("main").getByRole("switch", { name: "Thread replies", exact: true }),
     ).not.toBeChecked();
