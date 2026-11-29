@@ -208,7 +208,6 @@ function ScheduleForm({
               key={day.value}
               type="button"
               aria-pressed={schedule.days.includes(day.value)}
-              aria-label={day.long}
               onClick={() => void toggleDay(day.value)}
               className="h-control rounded-md border border-ink-muted px-300 body text-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
             >

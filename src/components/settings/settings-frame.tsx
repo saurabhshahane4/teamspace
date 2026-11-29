@@ -4,6 +4,7 @@ import { ArrowLeft, Bell, Palette, Settings, Shield, User, Users, Building2 } fr
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { ProfileMenu } from "@/components/workspace/profile-menu";
 
 const SECTIONS = [
   { slug: "profile", label: "Profile", icon: User, admin: false },
@@ -48,13 +49,17 @@ export function SettingsFrame({
           <Settings aria-hidden size={16} />
           Settings
         </p>
+        {/* SCR-02/SCR-10: the header avatar (presence, do-not-disturb mark, profile menu) stays. */}
+        <div className="ml-auto">
+          <ProfileMenu />
+        </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col tablet:flex-row">
         <nav
           aria-label="Settings sections"
           className={`shrink-0 border-ink-muted p-400 tablet:w-sidebar tablet:border-r ${onIndex ? "block" : "hidden tablet:block"}`}
         >
-          <h1 className={`title mb-300 ${onIndex ? "tablet:sr-only" : "sr-only"}`}>Settings</h1>
+          <h2 className="title sr-only">Settings</h2>
           <ul className="flex flex-col gap-100">
             {sections.map(({ slug, label, icon: Icon }) => {
               const current = pathname.startsWith(`${base}/${slug}`);

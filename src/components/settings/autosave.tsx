@@ -161,7 +161,7 @@ export function TextSetting({
         list={list}
         placeholder={placeholder}
         aria-describedby={`${id}-status`}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => setValue(event.target.value.slice(0, maxLength))}
         onBlur={() => void commit()}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

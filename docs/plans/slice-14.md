@@ -151,4 +151,13 @@ The owner delegated these: **decided by Claude on the owner's behalf, 2026-11-29
 
 ## 8. Results
 
-Filled in when the pull request is opened.
+Filled in when the pull request is opened (see the PR description for the exact local runs).
+
+Findings during the build, recorded here because they are decisions:
+
+- **Workspace name had no place on screen.** AC-70 says the new name appears for everyone, but no page showed it. The workspace layout's top bar now shows it (`data-workspace-name`, from 768 px), and `workspace.renamed` makes every open tab re-read it.
+- **Concurrent demotion.** Two admins demoting (or deactivating) each other at once leave exactly one admin: one request wins, the other gets 403 `forbidden_role` (its actor is no longer an admin by the time it holds the lock) or 409 `last_admin`.
+- **Authorization read order.** `loadStanding` reads the live row first and the deactivated row only when it's missing, one after the other, because a deactivation moves the row in one transaction and two parallel reads could see neither (found as a flaky concurrency test).
+- **Sign-in writes the theme cookies** from the profile (ADR-0021), so a second device's first page is right; a change made elsewhere shows after the next load or window focus, with one correction (`ThemeSync`).
+- **Passwords:** the new one needs at least 8 characters (Supabase's own rules apply on top).
+- **Day buttons** carry their short name as the accessible name: axe's `label-content-name-mismatch` rejected a longer `aria-label`.

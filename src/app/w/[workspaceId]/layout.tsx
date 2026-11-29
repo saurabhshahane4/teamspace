@@ -60,25 +60,30 @@ export default async function WorkspaceLayout({
     );
   }
 
-  const [{ data: profile }, unread, muted, { data: pictures }, { data: deactivated }] =
-    await Promise.all([
-      supabase
-        .from("profile")
-        .select(
-          "last_workspace_id, display_name, avatar_color, time_zone, theme, density, notify_dms, notify_mentions, notify_replies",
-        )
-        .eq("id", auth.user.id)
-        .maybeSingle(),
-      // Slice 11: the sidebar's Activity count and the muted channels, read as the person (RLS).
-      readUnreadCount(supabase, workspaceId),
-      readMutedIds(supabase),
-      // AC-66: who has a picture (the profiles the viewer may read, AC-09) and AC-71: who is deactivated.
-      supabase.from("profile").select("id, avatar_updated_at").not("avatar_path", "is", null),
-      supabase
-        .from("workspace_member_deactivated")
-        .select("user_id")
-        .eq("workspace_id", workspaceId),
-    ]);
+  const [
+    { data: profile },
+    unread,
+    muted,
+    { data: pictures },
+    { data: deactivated },
+    { data: workspace },
+  ] = await Promise.all([
+    supabase
+      .from("profile")
+      .select(
+        "last_workspace_id, display_name, avatar_color, time_zone, theme, density, notify_dms, notify_mentions, notify_replies",
+      )
+      .eq("id", auth.user.id)
+      .maybeSingle(),
+    // Slice 11: the sidebar's Activity count and the muted channels, read as the person (RLS).
+    readUnreadCount(supabase, workspaceId),
+    readMutedIds(supabase),
+    // AC-66: who has a picture (the profiles the viewer may read, AC-09) and AC-71: who is deactivated.
+    supabase.from("profile").select("id, avatar_updated_at").not("avatar_path", "is", null),
+    supabase.from("workspace_member_deactivated").select("user_id").eq("workspace_id", workspaceId),
+    // AC-70: the workspace's name, in the frame's top bar; a rename re-reads it for everyone.
+    supabase.from("workspace").select("name").eq("id", workspaceId).maybeSingle(),
+  ]);
   const pictureVersions = Object.fromEntries(
     (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
   );
@@ -137,6 +142,11 @@ export default async function WorkspaceLayout({
                           <div className="flex h-dvh flex-col bg-chrome">
                             <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
                               <span className="body-strong text-sidebar-strong">teamspace</span>
+                              {workspace && (
+                                <span data-workspace-name className="body ml-300 text-sidebar-text">
+                                  {workspace.name}
+                                </span>
+                              )}
                             </div>
                             <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
                               {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
