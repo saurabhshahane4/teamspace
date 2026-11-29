@@ -3,7 +3,7 @@
 -- AC-37). The list must drop what the owner can no longer read by RLS. Seed: data-model §9.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(39);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,
@@ -44,7 +44,7 @@ select table_privs_are('public', 'saved_message', 'anon', array[]::text[], 'AC-6
 set local role service_role;
 select is((public.save_message((select priya from t), (select gen from m)) ->> 'changed')::boolean, true, 'AC-61 c2 · a member saves a message');
 select is((public.save_message((select priya from t), (select gen from m)) ->> 'changed')::boolean, false, 'AC-61 c2 · saving again changes nothing');
-select is((public.save_message((select priya from t), (select rep from rep)) ->> 'ok')::boolean, true, 'AC-61 c2 · a thread reply can be saved');
+select is((public.save_message((select priya from t), (select id from rep)) ->> 'ok')::boolean, true, 'AC-61 c2 · a thread reply can be saved');
 select is((public.save_message((select priya from t), (select op from m)) ->> 'ok')::boolean, true,
   'AC-61 c2 · someone who can read a public channel without joining it can save its message');
 select is((public.save_message((select arjun from t), (select op from m)) ->> 'ok')::boolean, true, 'AC-61 c2 · so can an admin');
@@ -92,9 +92,8 @@ set local role authenticated;
 select is((select count(*)::int from public.saved_message), 0, 'AC-61 c4 · but a guest who left #project-x reads none of it');
 reset role;
 -- ...and returns when they are added back
-set local role service_role;
-select public.add_channel_member((select priya from t), (select project_x from t), (select meera from t));
-reset role;
+insert into public.channel_member (channel_id, user_id, workspace_id, added_by)
+values ((select project_x from t), (select meera from t), (select ws from t), (select priya from t));
 select pg_temp.act_as((select meera from t));
 set local role authenticated;
 select is((select count(*)::int from public.saved_message), 1, 'AC-61 c4 · it shows again once they are back in the channel');
@@ -116,8 +115,8 @@ reset role;
 
 -- Unsave
 set local role service_role;
-select is((public.unsave_message((select priya from t), (select rep from rep)) ->> 'changed')::boolean, true, 'AC-61 c5 · unsave removes the row');
-select is((public.unsave_message((select priya from t), (select rep from rep)) ->> 'changed')::boolean, false, 'AC-61 c5 · and is idempotent');
+select is((public.unsave_message((select priya from t), (select id from rep)) ->> 'changed')::boolean, true, 'AC-61 c5 · unsave removes the row');
+select is((public.unsave_message((select priya from t), (select id from rep)) ->> 'changed')::boolean, false, 'AC-61 c5 · and is idempotent');
 select is((public.unsave_message((select vikram from t), (select fin from m)) ->> 'changed')::boolean, true,
   'AC-61 c5 · a person can unsave an item they can no longer read');
 select is((public.unsave_message((select arjun from t), (select gen from m)) ->> 'changed')::boolean, false,

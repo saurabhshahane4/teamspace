@@ -2,7 +2,7 @@
 -- §6, §7.2; docs/plans/slice-13.md Q-S13-1 to Q-S13-5, Q-S13-19; AC-58, AC-09). Seed: data-model §9.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(29);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,

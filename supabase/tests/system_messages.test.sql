@@ -3,7 +3,7 @@
 -- AC-45, AC-37). Seed: data-model §9.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(47);
 
 create temp table t on commit drop as
 select 'a0000000-0000-4000-8000-000000000001'::uuid as arjun,
@@ -28,6 +28,7 @@ select is((select kind from public.message where channel_id = (select general fr
 create temp table before on commit drop as
 select (select last_seq from public.channel where id = (select general from t)) as seq;
 create temp table unread_before on commit drop as select 0 as n;
+grant all on unread_before to authenticated;
 select pg_temp.act_as((select priya from t));
 set local role authenticated;
 update unread_before set n = (select unread_count from public.sidebar_state((select ws from t)) where id = (select general from t));
@@ -41,7 +42,7 @@ select is((select count(*)::int from public.message where channel_id = (select g
   'AC-64 c1 · a system line was posted');
 create temp table line on commit drop as
 select * from public.message where channel_id = (select general from t) and kind = 'system';
-grant select on line to authenticated;
+grant select on line to authenticated, service_role;
 select is((select system_text from line), 'Zebra roadmap', 'AC-64 c1 · it carries the new topic');
 select is((select body from line), '', 'AC-64 c1 · its body is empty (so search has nothing to match)');
 select is((select author_id from line), (select vikram from t), 'AC-64 c1 · it is by the person who changed the topic');
