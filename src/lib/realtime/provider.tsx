@@ -35,6 +35,7 @@ import {
   parseParticipantsChanged,
   type ParticipantsChanged,
 } from "@/lib/contracts/direct-messages";
+import { parsePinChanged, type PinChanged } from "@/lib/contracts/pins";
 import { parseReactionChanged, type ReactionChanged } from "@/lib/contracts/reactions";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
@@ -158,20 +159,25 @@ export interface ChannelHandlers {
   onReactionChanged?: (event: ReactionChanged) => void;
   /** Someone joined or left this direct message (AC-43): re-read the conversation. */
   onParticipantsChanged?: (event: ParticipantsChanged) => void;
+  /** A message was pinned or unpinned, or its pin went with it (AC-60): re-read the pins. */
+  onPinChanged?: (event: PinChanged) => void;
 }
 
 /**
  * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
- * `message.deleted`, `reaction.changed`, `participants.changed` (direct messages) and
- * `join_request.created` (api.md §6). Clients only
+ * `message.deleted`, `reaction.changed`, `participants.changed` (direct messages),
+ * `pin.changed` and `join_request.created` (api.md §6). Clients only
  * listen here; database triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted,join_request.created,reaction.changed,participants.changed",
+    "message.created,message.updated,message.deleted,join_request.created,reaction.changed,participants.changed,pin.changed",
     (event, payload) => {
-      if (event === "reaction.changed") {
+      if (event === "pin.changed") {
+        const parsed = parsePinChanged(payload);
+        if (parsed) handlers.onPinChanged?.(parsed);
+      } else if (event === "reaction.changed") {
         const parsed = parseReactionChanged(payload);
         if (parsed) handlers.onReactionChanged?.(parsed);
       } else if (event === "participants.changed") {
@@ -255,7 +261,7 @@ const UserEventsContext = createContext<UserEvents | null>(null);
 
 /** Everything the user's own topic carries (data-model §7.2). */
 const USER_EVENTS =
-  "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created,activity.created,activity.read,mute.changed";
+  "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created,activity.created,activity.read,mute.changed,saved.changed";
 
 /**
  * The one subscription to `user:{id}` for a whole workspace layout (ADR-0019, Q-S11-19).

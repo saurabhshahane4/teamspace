@@ -117,6 +117,9 @@ export default async function ChannelPage({
             <main className="flex min-w-0 flex-1 flex-col">
               <NarrowChannelMenu {...nav} />
               <ChannelScreen
+                // A jump to another message of the open channel (AC-49, a pin or a saved item)
+                // starts the screen again at that message.
+                key={target ? `${channelId}:${target.id}` : channelId}
                 workspaceId={workspaceId}
                 channelId={channelId}
                 viewer={{

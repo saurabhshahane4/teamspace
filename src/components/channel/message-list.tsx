@@ -1,10 +1,14 @@
 "use client";
 
-import { Loader2, MessageSquare, Moon, Pencil, Trash2 } from "lucide-react";
+import { Bookmark, Loader2, MessageSquare, Moon, Pencil, Pin, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
+import { StatusMark } from "@/components/profile/status-mark";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
+import { useMarks } from "@/lib/marks/context";
 import type { Row } from "@/lib/messages/apply";
+import { systemLine } from "@/lib/messages/system";
 import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { useMentionView } from "./mentions";
@@ -324,6 +328,8 @@ interface MessageRowProps {
 
 /** One message (handoff §2 MessageRow): used by the channel list and the thread panel. */
 export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
+  // AC-64: a line the server posted (the topic changed): no avatar, no actions, nothing to edit.
+  if (row.kind === "system" && row.system) return <SystemLine row={row} />;
   // AC-36: a deleted message is only listed while it has replies, as a placeholder.
   if (row.deleted)
     return (
@@ -343,6 +349,37 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
   return <LiveRow row={row} own={own} editing={editing} {...actions} />;
 }
 
+/**
+ * AC-64 · "Priya set the topic to “…”": a centred, muted line of text. The name opens the profile
+ * card; the rest is plain text, never HTML (security rule 7). No hover actions, no thread.
+ */
+function SystemLine({ row }: { row: Row }) {
+  const who = row.author.displayName || "Someone";
+  const sentence = systemLine(row.author.displayName, row.system!);
+  return (
+    <li
+      data-message-id={row.id}
+      data-system-line
+      className="small flex flex-wrap items-baseline justify-center gap-x-100 text-center text-ink-muted"
+    >
+      <span className="min-w-0 break-words">
+        {row.author.displayName ? (
+          <ProfileButton userId={row.author.id} name={who} className="text-ink" />
+        ) : (
+          who
+        )}
+        {sentence.startsWith(who) ? sentence.slice(who.length) : ` ${sentence}`}
+      </span>
+      <time dateTime={row.createdAt} suppressHydrationWarning>
+        {new Date(row.createdAt).toLocaleTimeString(undefined, {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
+      </time>
+    </li>
+  );
+}
+
 /** A message opened from a search result: the mention tint plus an outline, so it isn't colour alone. */
 const TARGET_LOOK = "-mx-200 rounded-md bg-mention-me-bg px-200 py-100 outline-2 outline-focus";
 
@@ -350,6 +387,13 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
   const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
   // AC-46: anyone who can post here may react; previewers only see the chips.
   const canReact = Boolean(useReactions()?.canReact) && row.status === undefined;
+  // AC-60, AC-61: pin (top-level messages, by anyone who can post) and save (anyone who can read it).
+  const marks = useMarks();
+  const settled = row.status === undefined;
+  const canPin = Boolean(marks?.canPin) && settled && row.parentId === null;
+  const canSave = Boolean(marks) && settled;
+  const pinned = marks?.pinned.has(row.id) ?? false;
+  const saved = marks?.saved.has(row.id) ?? false;
   // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
   // row reports itself seen once it is on screen (AC-23).
   const view = useMentionView();
@@ -370,12 +414,29 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
       data-first-unread={firstUnread || undefined}
       data-mentions-you={mentionsYou || undefined}
       data-search-target={searchTarget || undefined}
-      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
+      className={`group relative flex gap-200 max-tablet:grid max-tablet:grid-cols-[auto_1fr] ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
     >
-      <Avatar name={row.author.displayName} color={row.author.avatarColor} userId={row.author.id} />
+      <ProfileAvatar userId={row.author.id} name={row.author.displayName}>
+        <Avatar
+          name={row.author.displayName}
+          color={row.author.avatarColor}
+          userId={row.author.id}
+        />
+      </ProfileAvatar>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-200">
-          <span className="body-strong">{row.author.displayName}</span>
+          <ProfileButton
+            userId={row.author.id}
+            name={row.author.displayName}
+            className="body-strong"
+          />
+          <StatusMark userId={row.author.id} />
+          {pinned && (
+            <span className="flex items-center self-center text-ink-muted">
+              <Pin aria-hidden size={12} />
+              <span className="sr-only">Pinned</span>
+            </span>
+          )}
           <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
             {new Date(row.createdAt).toLocaleTimeString(undefined, {
               hour: "2-digit",
@@ -416,9 +477,29 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
         {row.status === undefined && !editing && <MessageReactions messageId={row.id} />}
         <ReplySummary row={row} onOpen={actions.onOpenThread} />
       </div>
-      {(canReact || canReply || own) && !editing && (
-        <div className="flex items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:opacity-100">
+      {(canReact || canReply || canPin || canSave || own) && !editing && (
+        <div className="flex flex-wrap items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:col-start-2 max-tablet:opacity-100">
           {canReact && <ReactionPicker messageId={row.id} />}
+          {canPin && (
+            <button
+              type="button"
+              aria-label={pinned ? "Unpin message" : "Pin message"}
+              onClick={() => marks?.change("pin", row.id, !pinned)}
+              className={ACTION}
+            >
+              <Pin aria-hidden size={16} className={pinned ? "fill-current" : undefined} />
+            </button>
+          )}
+          {canSave && (
+            <button
+              type="button"
+              aria-label={saved ? "Remove from saved" : "Save message"}
+              onClick={() => marks?.change("saved", row.id, !saved)}
+              className={ACTION}
+            >
+              <Bookmark aria-hidden size={16} className={saved ? "fill-current" : undefined} />
+            </button>
+          )}
           {canReply && (
             <button
               type="button"

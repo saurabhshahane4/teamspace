@@ -3,6 +3,26 @@
 
 export type ClearChoice = "never" | "30m" | "1h" | "today" | "week";
 
+/** The emoji the status picker offers; the server accepts any single emoji (Q-S13-1). */
+export const STATUS_EMOJI = [
+  "🌴",
+  "🏠",
+  "💻",
+  "📅",
+  "🎯",
+  "☕",
+  "🍽️",
+  "🚌",
+  "🤒",
+  "🎧",
+  "✈️",
+  "🔕",
+  "🎉",
+  "✅",
+  "🧘",
+  "🚧",
+] as const;
+
 export const CLEAR_CHOICES: { value: ClearChoice; label: string }[] = [
   { value: "never", label: "Don't clear" },
   { value: "30m", label: "30 minutes" },

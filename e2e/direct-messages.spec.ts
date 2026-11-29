@@ -102,10 +102,11 @@ test.describe("direct messages @smoke", () => {
     await expect(row(a.page, first)).toBeVisible();
   });
 
-  test("AC-42 · Message on the members list starts the one-to-one, and the same button opens it again", async ({
+  test("AC-42 · Message on a person's profile card starts the one-to-one, and the same button opens it again", async ({
     browser,
   }) => {
-    // Until Slice 13 adds a profile card, the members list is where a person is picked (Q-S9-10).
+    // Slice 13 replaced the members list's own Message button with the profile card (Q-S13-9): the
+    // list's name opens the card, and the card's Message button is the same action.
     const a = await livePage(browser, "dmu");
     const b = createUser("dmv", WORKSPACE);
     await addMember(a.page, a.channel.id, b.id);
@@ -114,8 +115,12 @@ test.describe("direct messages @smoke", () => {
       await live(a.page);
       await a.page.getByRole("button", { name: "2 members" }).click();
       await a.page
-        .getByRole("dialog")
-        .getByRole("button", { name: `Message ${b.name}` })
+        .getByRole("list", { name: "Members" })
+        .getByRole("button", { name: b.name })
+        .click();
+      await a.page
+        .getByRole("dialog", { name: b.name })
+        .getByRole("button", { name: "Message", exact: true })
         .click();
       await expect(a.page.getByRole("heading", { level: 1 })).toHaveText(b.name);
       return a.page.url();
@@ -126,9 +131,13 @@ test.describe("direct messages @smoke", () => {
     // Not offered for yourself.
     await a.page.goto(channelPath(a.channel.id));
     await a.page.getByRole("button", { name: "2 members" }).click();
-    await expect(
-      a.page.getByRole("dialog").getByRole("button", { name: `Message ${a.user.name}` }),
-    ).toHaveCount(0);
+    await a.page
+      .getByRole("list", { name: "Members" })
+      .getByRole("button", { name: a.user.name })
+      .click();
+    const own = a.page.getByRole("dialog", { name: a.user.name });
+    await expect(own).toBeVisible();
+    await expect(own.getByRole("button", { name: "Message", exact: true })).toHaveCount(0);
   });
 
   test("AC-45 · mentions in a DM raise the badge in the section, and only participants can be mentioned", async ({

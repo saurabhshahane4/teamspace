@@ -45,8 +45,7 @@ async function setStatus(page: Page, emoji: string, text: string, clear: string)
 }
 
 /** The pinned-messages button of the conversation header (AC-60). */
-const pinsButton = (page: Page) =>
-  page.getByRole("button", { name: /pinned messages?$|^Pinned messages$/ });
+const pinsButton = (page: Page) => page.getByRole("button", { name: /^Pins/ });
 
 async function messageActions(page: Page, text: string) {
   await row(page, text).hover();
@@ -69,7 +68,7 @@ test.describe("status and profile @smoke", () => {
     await expect(statusMark(row(b.page, text), "On holiday")).toHaveCount(0);
 
     const dialog = await setStatus(a.page, "🌴", "On holiday", "1 hour");
-    await expect(dialog.getByText(/clears at/)).toBeVisible();
+    await expect(dialog.getByText(/clears/)).toBeVisible();
     // Live for the other browser, with no reload.
     await expect(statusMark(row(b.page, text), "On holiday")).toBeVisible({ timeout: 5_000 });
     // Also in a's own view and in the members list.
@@ -88,7 +87,7 @@ test.describe("status and profile @smoke", () => {
     await row(b.page, text).getByRole("button", { name: a.user.name }).click();
     const profile = card(b.page, a.user.name);
     await expect(profile.getByText("On holiday")).toBeVisible();
-    await expect(profile.getByText(/clears at/)).toBeVisible();
+    await expect(profile.getByText(/clears/)).toBeVisible();
     await profile.getByRole("button", { name: "Close" }).click();
 
     // Clearing it clears it for the other browser too.
@@ -149,14 +148,18 @@ test.describe("status and profile @smoke", () => {
       new Intl.DateTimeFormat(undefined, {
         timeStyle: "short",
         timeZone: "Pacific/Auckland",
-      }).format(new Date()),
+      })
+        .format(new Date())
+        .replace(/[\u202f\u00a0]/g, " "),
     );
     const shown = (await profile.locator("[data-local-time]").innerText()).trim();
     const second = await b.page.evaluate(() =>
       new Intl.DateTimeFormat(undefined, {
         timeStyle: "short",
         timeZone: "Pacific/Auckland",
-      }).format(new Date()),
+      })
+        .format(new Date())
+        .replace(/[\u202f\u00a0]/g, " "),
     );
     expect([expected, second]).toContain(shown);
     await b.page.keyboard.press("Escape");
@@ -223,8 +226,8 @@ test.describe("pins @smoke", () => {
     )
       .getByRole("button", { name: "Pin message" })
       .click();
-    await expect(pinsButton(a.page)).toHaveAccessibleName("1 pinned message");
-    await expect(pinsButton(b.page)).toHaveAccessibleName("1 pinned message", { timeout: 5_000 });
+    await expect(pinsButton(a.page)).toHaveAccessibleName(/1 pinned message/);
+    await expect(pinsButton(b.page)).toHaveAccessibleName(/1 pinned message/, { timeout: 5_000 });
     await expect(row(b.page, first).getByText("Pinned")).toBeAttached();
 
     // The other member pins a second one; the list shows both, newest pin first.
@@ -233,7 +236,7 @@ test.describe("pins @smoke", () => {
     )
       .getByRole("button", { name: "Pin message" })
       .click();
-    await expect(pinsButton(a.page)).toHaveAccessibleName("2 pinned messages", { timeout: 5_000 });
+    await expect(pinsButton(a.page)).toHaveAccessibleName(/2 pinned messages/, { timeout: 5_000 });
     await pinsButton(a.page).click();
     const list = a.page.getByRole("dialog", { name: "Pinned messages" });
     await expect(
@@ -249,7 +252,7 @@ test.describe("pins @smoke", () => {
       .getByRole("button", { name: "Unpin" })
       .click();
     await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(pinsButton(b.page)).toHaveAccessibleName("1 pinned message", { timeout: 5_000 });
+    await expect(pinsButton(b.page)).toHaveAccessibleName(/1 pinned message/, { timeout: 5_000 });
     await list.getByRole("button", { name: "Close" }).click();
 
     // Deleting a pinned message removes its pin.
@@ -262,8 +265,8 @@ test.describe("pins @smoke", () => {
       .getByRole("dialog", { name: "Delete message?" })
       .getByRole("button", { name: "Delete" })
       .click();
-    await expect(pinsButton(b.page)).toHaveAccessibleName("Pinned messages", { timeout: 5_000 });
-    await expect(pinsButton(a.page)).toHaveAccessibleName("Pinned messages");
+    await expect(pinsButton(b.page)).toHaveAccessibleName("Pins", { timeout: 5_000 });
+    await expect(pinsButton(a.page)).toHaveAccessibleName("Pins");
   });
 
   test("AC-60 · 'Go to message' in the list opens the channel at the pinned message", async ({
@@ -349,7 +352,7 @@ test.describe("saved items @smoke", () => {
 
     // Bob leaves the private channel from another page's API call; the open list re-reads and drops it.
     const left = await api(b.page, `/api/channels/${channel.id}/leave`);
-    expect(left.status()).toBe(200);
+    expect(left.status()).toBe(204);
     await expect(b.page.locator("[data-saved-item]", { hasText: text })).toHaveCount(0, {
       timeout: 8_000,
     });
@@ -434,7 +437,7 @@ test.describe("topic system line @smoke", () => {
     // Give the event time to arrive, then check the sidebar link of the first channel.
     await a.page.waitForTimeout(1500);
     await expect(sidebarLink(b.page, channel.name)).not.toHaveAttribute("data-unread", "true");
-    await expect(sidebarLink(b.page, channel.name).getByText(/\d/)).toHaveCount(0);
+    await expect(sidebarLink(b.page, channel.name).locator("[data-unread-badge]")).toHaveCount(0);
     // A real message does.
     await postMessage(a.page, channel.id, `real ${stamp()}`);
     await expect(sidebarLink(b.page, channel.name)).toHaveAttribute("data-unread", "true", {

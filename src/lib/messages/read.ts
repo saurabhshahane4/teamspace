@@ -76,6 +76,22 @@ async function rolesOf(db: Db, workspaceId: string, userIds: string[]) {
   return roles;
 }
 
+/**
+ * Messages by id, as the caller: RLS decides which come back, so a message the caller can no longer
+ * read is simply missing (AC-60, AC-61). The database's order; callers sort.
+ */
+export async function messagesByIds(
+  db: Db,
+  workspaceId: string,
+  ids: string[],
+  viewerId: string,
+): Promise<Message[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await select(db).in("id", ids);
+  if (error) throw error;
+  return toMessages(db, workspaceId, viewerId, data ?? []);
+}
+
 /** The latest top-level messages of a channel, oldest first (SCR-04, basic AC-17). */
 export async function latestMessages(
   db: Db,
