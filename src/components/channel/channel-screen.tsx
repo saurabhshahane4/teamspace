@@ -436,7 +436,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
     // Q-S9-20 (AC-26): a new message in one of the viewer's other conversations raises its count;
     // the open one has its own topic, which counts it already.
     (event) => {
-      if (event.channelId !== channelId) unreads?.onEvent({ ...event, type: "message.created" });
+      if (event.channelId !== channelId)
+        unreads?.onEvent({ ...event, type: "message.created", kind: "user" });
     },
   );
 
@@ -612,6 +613,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
       mentions: [],
       attachments,
       clientMsgId,
+      kind: "user",
+      system: null,
       status: "sending",
     };
     setDraft(EMPTY_DRAFT);

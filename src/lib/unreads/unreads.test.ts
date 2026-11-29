@@ -24,6 +24,7 @@ const created = (over: Partial<Created> = {}): Created => ({
   channelId: OPS,
   parentId: null,
   authorId: VIKRAM,
+  kind: "user",
   seq: 10,
   changeSeq: 10,
   v: 1,

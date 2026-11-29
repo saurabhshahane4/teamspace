@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePinChanged, parseSavedChanged, PIN_LIMIT, SAVED_LIMIT, systemLine } from "./pins";
+import { parsePinChanged, parseSavedChanged, PIN_LIMIT, SAVED_LIMIT } from "./pins";
 
 // AC-60, AC-61, AC-64 · the events and limits of pins, saved items and system lines (docs/api.md §6).
 const ID = "a0000000-0000-4000-8000-000000000002";

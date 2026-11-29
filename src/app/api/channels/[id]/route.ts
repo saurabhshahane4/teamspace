@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiFailure } from "@/lib/api/errors";
 import { mutation, parseBody, query, requireUser } from "@/lib/api/handler";
-import { authorize } from "@/lib/authz/authorize";
-import { channelIdFrom, knownCode } from "@/lib/channels/actions";
+import { authorizeChannelWrite, channelIdFrom, knownCode } from "@/lib/channels/actions";
 import { readChannelView } from "@/lib/channels/view";
 import { ChannelView, UpdateChannelBody } from "@/lib/contracts/channels";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -22,22 +21,30 @@ export const GET = query<RouteContext<"/api/channels/[id]">>(
   },
 );
 
-// docs/api.md §3.3 · PATCH /api/channels/:id { topic } → 200 (AC-11). A channel member sets or
-// clears the topic. Denials aren't audited: ADR-0005 lists no topic event (docs/plans/slice-3.md).
+// docs/api.md §3.3 · PATCH /api/channels/:id { topic } → 200 (AC-11, AC-64). A channel member who
+// isn't a guest sets or clears the topic; a change also posts a system line in the channel, inside
+// `update_channel_topic`'s transaction (docs/plans/slice-13.md Q-S13-16). Slice 3 left denials
+// unaudited; rule 1 asks for it, so a refusal is audited as `channel.topic_denied` (Q-S13-18).
 const TopicResult = z.union([
   z.object({ ok: z.literal(true), channel: ChannelView }),
   z.object({ ok: z.literal(false), code: z.string() }),
 ]);
 
 export const PATCH = mutation<RouteContext<"/api/channels/[id]">>(
-  async (request, { supabase }, { params }) => {
+  async (request, { requestId, supabase }, { params }) => {
     const user = await requireUser(supabase);
     const channelId = await channelIdFrom(params);
     const input = await parseBody(request, UpdateChannelBody);
 
     const db = createServiceClient();
-    const decision = await authorize(db, user.id, "channel.update_topic", { channelId });
-    if (!decision.allowed) throw new ApiFailure(decision.code);
+    await authorizeChannelWrite(db, {
+      user,
+      action: "channel.update_topic",
+      channelId,
+      auditAction: "channel.topic_denied",
+      requestId,
+      request,
+    });
 
     const { data, error } = await db.rpc("update_channel_topic", {
       p_actor: user.id,

@@ -6,7 +6,7 @@ import { mentionIds } from "./parts";
 type Db = SupabaseClient<Database>;
 
 const COLUMNS =
-  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, author:profile!message_author_id_fkey(display_name, avatar_color), attachments:attachment(id, name, size_bytes, kind, content_type, position)";
+  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, kind, system_text, author:profile!message_author_id_fkey(display_name, avatar_color), attachments:attachment(id, name, size_bytes, kind, content_type, position)";
 
 export const PAGE_SIZE = 50;
 const CATCH_UP_PAGE = 200;
@@ -54,6 +54,12 @@ async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: R
             contentType: file.content_type ?? "application/octet-stream",
           })),
     ...(row.author_id === viewerId ? { clientMsgId: row.client_msg_id } : {}),
+    // AC-64: a system line (the topic changed) carries its words as data; the client writes the sentence.
+    kind: row.kind === "system" ? ("system" as const) : ("user" as const),
+    system:
+      row.kind === "system" && !row.deleted_at
+        ? { event: "topic_changed" as const, topic: row.system_text ?? "" }
+        : null,
   }));
 }
 
