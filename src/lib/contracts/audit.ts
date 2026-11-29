@@ -29,5 +29,13 @@ export const AUDIT_ACTIONS = [
   "invitation.accepted",
   "invitation.expired",
   "member.role_changed",
+  "member.deactivated",
+  "member.reactivated",
+  "member.denied",
+  "workspace.renamed",
+  "workspace.denied",
+  "account.password_changed",
+  "account.password_failed",
+  "account.sessions_revoked",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

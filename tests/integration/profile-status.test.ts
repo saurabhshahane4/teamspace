@@ -45,7 +45,11 @@ describe("PATCH /api/me/profile", () => {
   it("AC-59 c1 · saves a trimmed title and a known time zone, and returns them", async () => {
     const response = await profile({ title: "  Staff engineer ", timeZone: "Asia/Kolkata" });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ title: "Staff engineer", timeZone: "Asia/Kolkata" });
+    expect(await response.json()).toEqual({
+      displayName: "profiler",
+      title: "Staff engineer",
+      timeZone: "Asia/Kolkata",
+    });
     expect(await storedProfile()).toEqual({ title: "Staff engineer", time_zone: "Asia/Kolkata" });
   });
 

@@ -248,7 +248,7 @@ A system line is a top-level `Message` by the person who changed the topic. `POS
 | `DELETE /api/me/dnd` | signed in | — → 204. Idempotent | | AC-54 |
 | `POST /api/me/avatar` | signed in | `multipart/form-data` with one `file` of PNG, JPEG or WebP up to 5 MB (AC-66, Q-S14-2). The bytes are sniffed; the declared type is ignored; SVG and anything else is refused. → 200 `{ avatarUpdatedAt }` | 400 `validation_failed` (`fields.file`: too big, wrong kind), 413 `file_too_large`, 422 `file_type_mismatch` | AC-66 |
 | `DELETE /api/me/avatar` | signed in | — → 204. Idempotent; the object is removed | | AC-66 |
-| `GET /api/avatars/:userId` | signed in | → 302 to a signed link (five minutes), `Cache-Control: private, max-age=240`. 404 when the person has no avatar or the viewer can't see their profile (AC-09) | 401, 404 | AC-66 |
+| `GET /api/avatars/:userId` | signed in | → 302 to a signed link (five minutes), `Cache-Control: private, max-age=240`. 404 when the person has no avatar or the viewer can't see their profile (AC-09) | 401, 404 `attachment_not_found` | AC-66 |
 | `PATCH /api/me/preferences` | signed in | `{ theme?: "system" \| "light" \| "dark", density?: "comfortable" \| "compact", notifyDms?: boolean, notifyMentions?: boolean, notifyReplies?: boolean }` (strict, at least one key) → 200 with the values now stored. Sets the cookies `ts-theme` and `ts-density` when theme or density is present (ADR-0021) | 400 | AC-67, AC-68 |
 | `PUT /api/me/dnd-schedule` | signed in | `{ enabled: boolean, days: number[], start: "HH:MM", end: "HH:MM" }` (days are 0 Sunday to 6 Saturday, at least one when enabled; start and end differ) → 200 the same | 400 | AC-67 |
 | `GET /api/health` | anyone | → 200 `{ ok: true, db: "up" }` or 503 | ADR-0013 |

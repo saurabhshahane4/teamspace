@@ -12,15 +12,40 @@ export interface NotifyInput {
   dndActive: boolean;
   viewerId: string;
   authorId: string;
-  /** A mention (`mention.created`) or a message in one of their conversations (`dm.message.created`). */
-  kind: "mention" | "dm";
+  /**
+   * A mention (`mention.created`), a message in one of their conversations (`dm.message.created`)
+   * or a reply in a thread they are in (`activity.created`, Slice 14).
+   */
+  kind: NotifyKind;
+  /**
+   * The person wants this kind (AC-67, Q-S14-4); true when absent. It filters browser notifications
+   * only: Activity keeps everything.
+   */
+  typeEnabled?: boolean;
   /** The message's channel or conversation is muted (AC-53). */
   muted: boolean;
 }
 
+export type NotifyKind = "mention" | "dm" | "reply";
+
 export type NotifyDecision =
   | { show: true }
-  | { show: false; reason: "off" | "permission" | "own" | "focused" | "dnd" | "muted" };
+  | { show: false; reason: "off" | "permission" | "own" | "type" | "focused" | "dnd" | "muted" };
+
+/** The person's three switches (profile.notify_dms, notify_mentions, notify_replies). */
+export interface NotifyKinds {
+  notifyDms: boolean;
+  notifyMentions: boolean;
+  notifyReplies: boolean;
+}
+
+/** Whether a kind is on; every kind is on until the preferences are known. */
+export function kindEnabled(kinds: NotifyKinds | null, kind: NotifyKind): boolean {
+  if (!kinds) return true;
+  if (kind === "dm") return kinds.notifyDms;
+  if (kind === "mention") return kinds.notifyMentions;
+  return kinds.notifyReplies;
+}
 
 /**
  * Checks in a fixed order, so the reason is always the first that applies. A mention in a muted
@@ -31,6 +56,7 @@ export function decideNotification(input: NotifyInput): NotifyDecision {
   if (!input.optedIn) return { show: false, reason: "off" };
   if (input.permission !== "granted") return { show: false, reason: "permission" };
   if (input.authorId === input.viewerId) return { show: false, reason: "own" };
+  if (input.typeEnabled === false) return { show: false, reason: "type" };
   if (input.anyTabFocused) return { show: false, reason: "focused" };
   if (input.dndActive) return { show: false, reason: "dnd" };
   if (input.muted && input.kind !== "mention") return { show: false, reason: "muted" };

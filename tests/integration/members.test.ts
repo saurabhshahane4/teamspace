@@ -251,8 +251,11 @@ describe("PATCH /api/workspaces/:wsId/members/:userId", () => {
       change(pair.admin, second.id, { role: "member" }, pair.ws),
       change(second, pair.admin.id, { role: "member" }, pair.ws),
     ]);
+    // One change wins; the other finds either that its actor is no longer an admin (403) or that
+    // it would leave none (409). Without the lock both would succeed.
     const statuses = results.map((r) => r.status).sort();
-    expect(statuses).toEqual([200, 409]);
+    expect(statuses[0]).toBe(200);
+    expect([403, 409]).toContain(statuses[1]);
     const { data } = await db.from("workspace_member").select("role").eq("workspace_id", pair.ws);
     expect(data?.filter((row) => row.role === "admin")).toHaveLength(1);
   });
@@ -264,7 +267,9 @@ describe("PATCH /api/workspaces/:wsId/members/:userId", () => {
       change(pair.admin, second.id, { status: "deactivated" }, pair.ws),
       change(second, pair.admin.id, { status: "deactivated" }, pair.ws),
     ]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses[0]).toBe(200);
+    expect([403, 409]).toContain(statuses[1]);
     const { data } = await db.from("workspace_member").select("role").eq("workspace_id", pair.ws);
     expect(data?.filter((row) => row.role === "admin")).toHaveLength(1);
   });

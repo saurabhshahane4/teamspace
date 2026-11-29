@@ -46,7 +46,8 @@ describe("UpdateProfileBody", () => {
 
   it("AC-59 c2 · needs at least one key and nothing else; 80 characters at most; known zones only", () => {
     expect(UpdateProfileBody.safeParse({}).success).toBe(false);
-    expect(UpdateProfileBody.safeParse({ displayName: "x" }).success).toBe(false);
+    expect(UpdateProfileBody.safeParse({ email: "x@y.z" }).success).toBe(false);
+    expect(UpdateProfileBody.safeParse({ displayName: "x" }).success).toBe(true); // Slice 14, AC-66
     expect(UpdateProfileBody.safeParse({ title: "t".repeat(81) }).success).toBe(false);
     expect(UpdateProfileBody.safeParse({ title: "t".repeat(80) }).success).toBe(true);
     expect(UpdateProfileBody.safeParse({ title: "bad\u0007bell" }).success).toBe(false);
