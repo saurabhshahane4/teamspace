@@ -123,7 +123,22 @@ The owner delegated these: **decided by Claude on the owner's behalf, 2026-11-29
 
 ## 7. Results
 
-To be filled in when the slice is finished (local runs, owner's Mac; CI is blocked by GitHub billing).
+Local, 2026-11-29, owner's Mac; CI is blocked by GitHub billing.
+
+| Command | Result |
+|---|---|
+| `pnpm lint && pnpm typecheck` | green |
+| `pnpm test` | 55 files, 510 tests passed (the new unit files also pass under `TZ=Pacific/Auckland`) |
+| `supabase db reset` then `supabase test db` | 54 files, 1265 tests passed (new: `profile_fields` 24, `user_status` 29, `message_pins` 43, `saved_messages` 39, `system_messages` 47; `grants` 167) |
+| `pnpm test:integration` (fresh seed) | 20 files, 239 tests passed (new: `profile-status` 7, `pins-saved` 11, `topic-system-line` 9); a second run on the same database, with the earlier runs' rows still in it, passed 20 files, 239 tests, so the AC-45 c4 ordering fix holds |
+| `pnpm db:check-rls` | passed |
+| `pnpm trace` | green; AC-58 49 tests, AC-59 31, AC-60 33, AC-61 40, AC-64 20 |
+| `pnpm exec playwright test e2e/profiles-pins-saved.spec.ts --workers=1` on a production build | 12 of 12 passed (axe at 360 and 1280 px included) once the machine was quiet; one earlier attempt on the same build lost four tests to a 16-minute stall under a load average above 20 and went green when they were re-run |
+| the whole e2e suite, 213 tests, `--workers=2`, production build, fresh seed | 200 passed, 13 failed (activity-notifications 1, drafts 1, files 1, formatting 2, join-requests 1, presence 1, profiles-pins-saved 1, reactions 2, shortcuts 1, threads 2), none a defect of the code: re-running those ten files one at a time with `--workers=1` passed 80 and failed 9, and all nine (formatting at 360 px and eight in shortcuts) were `privateChannel` answers of 409 because the runs had filled the workspace's 200-channel cap with their own channels (counted: 200 live); after soft-deleting those channels, `formatting` (6) and `shortcuts` (11, one of which timed out once under load and passed alone) pass |
+
+What the e2e runs found in this slice's own code, all fixed: the reaction picker opened to the left of its button and went off screen once a row's actions moved under the text on narrow screens; the pins button's accessible name didn't contain its visible word (axe `label-content-name-mismatch`); the do-not-disturb tests of Slice 11 looked up "30 minutes" and "1 hour" in the whole profile dialog, which now also holds the status picker's choices (they look inside the "Do not disturb" group now).
+
+Not done here: the keyboard and VoiceOver pass, a staging smoke test, and a real-browser check of the profile card on Safari (focus return on click).
 
 Notes from the build:
 - **Migration name.** `supabase migration new slice13_profiles_pins_saved` named the file from the clock (`20261129003129`), which sorts before Slice 12's hand-set `20261129120000` and `20261129130000`; migrations apply in name order and this one replaces functions Slice 12 replaced, so the file is `20261129140000_slice13_profiles_pins_saved.sql`.
