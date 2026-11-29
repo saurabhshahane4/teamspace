@@ -3,6 +3,8 @@
 import { Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
+import { StatusMark } from "@/components/profile/status-mark";
 import { ChannelView } from "@/lib/contracts/channels";
 import type { ErrorBody } from "@/lib/contracts/errors";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
@@ -139,36 +141,6 @@ export function MembersDialog(props: MembersDialogProps) {
     }
   }
 
-  /**
-   * AC-42: "Message" on a row starts, or opens, the one-to-one with that person. It stands in for
-   * a profile card until Slice 13; everyone listed shares this channel with the viewer, so the
-   * server always allows it (AC-44).
-   */
-  async function message(person: Person) {
-    setToast(null);
-    try {
-      const response = await fetch(`/api/workspaces/${workspaceId}/dms`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userIds: [person.id] }),
-      });
-      if (response.ok) {
-        const conversation = (await response.json()) as { id: string };
-        onClose();
-        router.push(`/w/${workspaceId}/c/${conversation.id}`);
-        router.refresh();
-        return;
-      }
-      setToast(
-        response.status === 404
-          ? "You can't message that person."
-          : `Couldn't start a conversation with ${person.displayName}. Try again.`,
-      );
-    } catch {
-      setToast(`Couldn't start a conversation with ${person.displayName}. Try again.`);
-    }
-  }
-
   async function leave() {
     setToast(null);
     try {
@@ -288,12 +260,7 @@ export function MembersDialog(props: MembersDialogProps) {
                   </button>
                 </div>
               ))}
-            <MemberList
-              members={members}
-              onRetry={loadMembers}
-              viewerId={viewer.id}
-              onMessage={message}
-            />
+            <MemberList members={members} onRetry={loadMembers} />
           </div>
         ) : (
           <div
@@ -335,17 +302,12 @@ export function MembersDialog(props: MembersDialogProps) {
   );
 }
 
-function MemberList({
-  members,
-  onRetry,
-  viewerId,
-  onMessage,
-}: {
-  members: Members;
-  onRetry: () => void;
-  viewerId: string;
-  onMessage: (person: Person) => void;
-}) {
+/**
+ * The member rows (AC-11, AC-24). A name or avatar opens the profile card (Slice 13, AC-59), whose
+ * "Message" button starts the one-to-one (AC-42) in place of the row button Slice 9 had here; the
+ * status emoji follows the name (AC-58).
+ */
+function MemberList({ members, onRetry }: { members: Members; onRetry: () => void }) {
   if (members.kind === "loading") {
     return (
       <ul aria-label="Members" aria-busy className="flex flex-col gap-200">
@@ -372,22 +334,15 @@ function MemberList({
     <ul aria-label="Members" className="flex flex-col gap-200">
       {members.people.map((person) => (
         <li key={person.id} className="flex items-center gap-200">
-          <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
-          <span className="body truncate">{person.displayName}</span>
+          <ProfileAvatar userId={person.id} name={person.displayName}>
+            <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
+          </ProfileAvatar>
+          <ProfileButton userId={person.id} name={person.displayName} className="body" />
+          <StatusMark userId={person.id} />
           {person.role === "guest" && (
             <span className="small rounded-sm border border-ink-muted px-100 text-ink-muted">
               Guest
             </span>
-          )}
-          {person.id !== viewerId && (
-            <button
-              type="button"
-              aria-label={`Message ${person.displayName}`}
-              onClick={() => onMessage(person)}
-              className="small ml-auto shrink-0 rounded-sm px-100 text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-            >
-              Message
-            </button>
           )}
         </li>
       ))}

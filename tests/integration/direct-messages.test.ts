@@ -76,12 +76,17 @@ const call = (
 ) =>
   handler(post(`/api/channels/${channelId}/${path}`, body, { cookies }), params({ id: channelId }));
 const code = async (response: Response) => (await response.json()).error.code as string;
-const audits = async (action: string, actor: string) => {
-  const { data } = await db
+// Rows of one action by one person, oldest first. Pass `channel` to look only at one conversation:
+// the database holds the rows of earlier runs (Arjun is denied in a new conversation every run), so
+// "the newest row" is only well defined inside the channel the test just made.
+const audits = async (action: string, actor: string, channel?: string) => {
+  let query = db
     .from("audit_event")
     .select("outcome, reason, channel_id")
     .eq("action", action)
     .eq("actor_id", actor);
+  if (channel) query = query.eq("channel_id", channel);
+  const { data } = await query.order("occurred_at", { ascending: true }).order("id");
   return data ?? [];
 };
 
@@ -317,11 +322,11 @@ describe("AC-45 · only participants", () => {
   });
 
   it("AC-45 c4 · a direct API call to post as a non-participant is 404 and audited; nothing is stored", async () => {
-    const before = (await audits("channel.post_denied", ARJUN)).length;
+    const before = (await audits("channel.post_denied", ARJUN, pair)).length;
     const response = await say(pair, arjun, "I am the admin");
     expect(response.status).toBe(404);
     expect(await code(response)).toBe("channel_not_found");
-    const after = await audits("channel.post_denied", ARJUN);
+    const after = await audits("channel.post_denied", ARJUN, pair);
     expect(after.length).toBe(before + 1);
     expect(after.at(-1)).toMatchObject({
       outcome: "denied",

@@ -23,6 +23,8 @@ function message(id: string, seq: number, changeSeq: number, extra: Partial<Mess
     lastReplyAt: null,
     mentions: [],
     attachments: [],
+    kind: "user",
+    system: null,
     ...extra,
   } satisfies Message;
 }

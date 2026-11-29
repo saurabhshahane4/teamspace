@@ -33,6 +33,8 @@
 | SCR-13 | Browse channels | Main area | MVP | US-04 | J-04 |
 | SCR-14 | Accept invitation | Page | MVP | US-15 | J-15 |
 | SCR-15 | Settings (Profile, Notifications, Appearance, Account; Workspace, Members for admins) | Page | Release 2 (Slice 14) | US-28, US-29 | to be written |
+| SCR-16 | Saved items | Page | Release 2 (Slice 13) | US-26 | — |
+| SCR-17 | Profile card | Dialog (shared) | Release 2 (Slice 13) | US-25 | — |
 
 **Layout:** SCR-02 is the frame for every signed-in screen. Its sidebar is always present, while SCR-04, SCR-09 and SCR-13 replace the main area. SCR-05 opens beside SCR-04. Modals open over the frame.
 
@@ -144,6 +146,11 @@
 | Quick switcher: nothing found | Text matches no channel, conversation or person | "No matches" in the status line; the "Search messages for “…”" option stays | AC-50 |
 | Quick switcher: can't message | A person is picked and `POST /dms` answers 404 | Inline "You can't message that person." under the field; the switcher stays open | AC-44 |
 | Mute | A member of the channel (any role) or participant of the conversation | A "Mute" button with a bell icon in the header, before the profile avatar; `aria-pressed`; when muted it reads "Unmute" with a bell-off icon. Not shown to someone who isn't a member. A failed change shows the inline error "Couldn't change mute. Try again." (Slice 11, Q-S11-11, Q-S11-12) | AC-53 |
+| Pinned | A message is pinned (Slice 13, AC-60) | A small pin icon (lucide `Pin`) with the hidden text "Pinned" before the time on the row | AC-60 |
+| Pin and save actions | Hover or focus on a message | Two more hover actions (always visible below `tablet`): "Pin message" / "Unpin message" (`aria-pressed`, members and participants only, top-level messages only) and "Save message" / "Remove from saved" (`aria-pressed`, anyone who can read it, replies too; lucide `Bookmark`). Failures show a toast-style inline `role="alert"` in the header: "Couldn't pin. Try again.", "This conversation has 100 pinned messages. Unpin one first." (409), "Couldn't save. Try again.", "You can save up to 500 messages." (409) | AC-60, AC-61 |
+| Pins | The header's "Pins n" button (lucide `Pin`; "Pins" is visible from `tablet`, the count in a `badge-bg` badge; its accessible name comes from its content: "Pins", or "Pins 3 pinned messages") | A modal `dialog` "Pinned messages" (full-screen sheet below `tablet`): newest pin first; each entry shows the author's name, the time, the text as plain text (at most four lines; "Sent a file" for a files-only message) and a "Go to message" link (`?at=`) that closes the dialog; members also get "Unpin" (secondary, small). Empty: "Nothing is pinned yet. Use the pin on a message." Updates live (`pin.changed`); a deleted message leaves the list. Shown to anyone who can read the conversation (previewers see it, without "Unpin"); with no pins only members see the button | AC-60 |
+| System line | The topic was set, changed or cleared (Slice 13, AC-64) | A centred, muted row of text between messages (`small`, `ink-muted`, no avatar, no hover actions, no thread): "Priya set the topic to “Budgets and invoices”" or "Priya cleared the topic", with the time. It has no actions; the name in it opens the profile card. Screen readers get it as a list item with the same sentence. It isn't counted as unread, can't be edited, deleted, reacted to, pinned or saved, and the header's topic changes at the same moment for everyone in the channel | AC-64 |
+| Status and profile card | A name or avatar on a row | The author's name is a button that opens the profile card (SCR-17); the status emoji sits after the name (accessible name "Status: text") | AC-58, AC-59 |
 | Attaching | "Attach files" is pressed, files are dropped on the composer, or files are pasted into the text area (AC-55) | The picker opens (`multiple`); while dragging, the composer shows a dashed `accent` outline and "Drop files to attach". Each file joins a list above the text area (`ul`, "Files to send"): an image shows a 40 px thumbnail from the local file, others a file icon; the name (truncated, full name in `title`), the size ("2.4 MB"), a progress bar (`role="progressbar"`, name "Uploading name", 0 to 100) while uploading, and a "Remove name" icon button. Up to three upload at once. Send is disabled with the reason "Waiting for uploads…" (`aria-live="polite"`) until none is uploading; it is enabled with text, with at least one ready file, or both | AC-55 |
 | Attachment refused | A file is over 25 MB, more than 10 are chosen, or the server refuses a file | An inline error under the list (`role="alert"`, `text-danger`): "report.pdf is larger than 25 MB.", "You can attach up to 10 files." (the first ones that fit are kept), "Couldn't upload name" with Retry and Remove, "name isn't a valid image." for a type mismatch. A too-large file is never uploaded | AC-55 |
 | With files | A message has attachments | Under the text (or alone, for a files-only message): images as previews in a row (each a button "Open name", the image fitted in at most 320 by 240 px, `alt` = the name); other files as cards (`ul` "Files"): file icon, name, size, and a "Download name" link. A deleted message shows none | AC-56 |
@@ -176,7 +183,7 @@
 | Guest (invited) | Same as member inside invited channels; guests can post (AC-14 (4)) |
 | Guest (not invited) | Not found state, public or private (AC-37); never sees a preview |
 
-- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-62, AC-63
+- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64
 - **Components:** channel-header, message-row, composer, avatar, typing-indicator, divider, button, modal, empty-state, toast
 - **Responsive:** narrow → header collapses to name + overflow menu; composer fixed at the bottom; hover actions move to a long-press menu.
 
@@ -219,6 +226,7 @@
 | Join requests | Private channel with pending requests | "Requests (n)" section at the top of Members with requester, time and Approve / Decline; the count also shows on the header's member button; updates live; requests expire after 14 days | AC-33, AC-34 |
 | Request decided | Clicked Approve or Decline | The row leaves the list; toast "Approved [name]" / "Declined [name]"; an approved requester appears in the member list and the header count follows | AC-33 |
 | Request gone | The request expired, or someone else decided it first | Toast "This request has expired." (410) or "This request was already handled." (404); the list re-reads | AC-33, AC-34 |
+| Topic saved | A non-guest member saves a changed topic (AC-64, Slice 13) | "Topic saved"; the header topic and a system line in the channel ("Priya set the topic to “…”" or "Priya cleared the topic") follow for everyone in it without a reload. Saving the same text posts no line. A guest sees the topic read-only; a direct message has no topic | AC-11, AC-64 |
 | Leave confirm | Clicked "Leave channel" | Dialog; private channels warn "You'll need to be added again to return" | AC-10 |
 | Error | Action fails | Toast with the reason; list unchanged | NEW |
 
@@ -235,7 +243,7 @@
 
 | Role | Differences |
 |---|---|
-| Member (any channel with others) | Each other person's row has a "Message" button (Slice 9, AC-42): it starts or opens the one-to-one (SCR-09); everyone listed shares the channel with the viewer, so it is always allowed. Direct messages have no SCR-06: they use SCR-09's participants dialog |
+| Member (any channel with others) | Each person's name and avatar open the profile card (SCR-17, Slice 13), whose "Message" button starts or opens the one-to-one (SCR-09, AC-42); the status emoji shows after the name. The Slice 9 "Message" button on the row is replaced by the card. Direct messages have no SCR-06: they use SCR-09's participants dialog |
 | Member, private channel | "Add people" shown; join requests shown, and any member can approve or decline (AC-33) |
 | Member, public channel | No "Add people" (anyone can join); no join requests |
 | Admin | "Add people" on any channel; join requests in private channels they're a member of, as any member |
@@ -341,7 +349,7 @@
 | Saving | After a change | Inline saving indicator | NEW |
 | Error | Save fails | Inline error; previous values restored | NEW |
 
-- **ACs covered:** AC-24
+- **ACs covered:** AC-24, AC-58, AC-59
 - **Components:** modal, avatar, input, segmented-control, button
 - **Responsive:** narrow → full-screen sheet.
 
@@ -358,6 +366,18 @@
 | Notifications off, on, blocked, unsupported | See above | The switch states above | AC-52 |
 
 The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, bottom-left, `bg-surface` disc with `ink-muted` icon, accessible name "Do not disturb"; it shows on every avatar of that person (message rows, thread replies, members, header) next to the presence dot, for anyone who can read their profile (AC-09).
+
+**Slice 13 additions (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-13.md` Q-S13-1, Q-S13-2, Q-S13-6, Q-S13-7).** Between the name and "Status" the dialog gets two groups, both built from the existing input and button styles:
+
+- **Custom status** (`fieldset`, legend "Status message"): an emoji button (opens the same 12-emoji picker as reactions; shows the chosen emoji or "Add emoji"), a text field "What's your status?" (up to 100 characters, counter from 80), and a group "Clear after" of five buttons: "Don't clear", "30 minutes", "1 hour", "Today", "This week" (`aria-pressed`, default "Today"). "Save status" (primary) and, while one is set, "Clear status" (secondary). While one is set the group reads "Your status: 🌴 On holiday, clears at 5:00 PM" (or "…doesn't clear"). Error under the group: "Couldn't change your status. Try again."; saving disables the group.
+- **About you** (`fieldset`, legend "About you"): "Title" (up to 80 characters) and "Time zone" (a text field with a list of the browser's IANA zones, `datalist`; required), "Save profile" (primary). The field starts with the browser's zone when none is saved (Q-S13-7). Errors: "Choose a time zone.", "That isn't a time zone we know, or the title is too long." or "Couldn't save your profile. Try again."
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Status off | Default | Empty emoji and text, "Today" pressed, "Save status" disabled until an emoji is chosen | AC-58 |
+| Status on | A status is set | The summary line and "Clear status"; the emoji appears after the name on rows, the members list and the profile card of every person who can read the profile | AC-58 |
+| Status saving or failed | Request in flight, or refused | Group disabled; the inline error | AC-58 |
+| Profile saved | "Save profile" succeeds | "Saved" in a polite status line; the card others open shows the new title and zone | AC-59 |
 
 ### SCR-11 · Activity and notifications
 
@@ -444,6 +464,46 @@ The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, botto
 
 ---
 
+### SCR-16 · Saved items
+
+- **Purpose:** The person's private list of saved messages (AC-61).
+- **Entry points:** "Saved" in the SCR-02 sidebar (above Search, bookmark icon; Slice 13, Q-S13-20) · "Save message" on any message
+- **Key elements:** heading "Saved" · list of saved messages, newest saved first (20 per page, "Show more") · each row: avatar, author, the place ("#general", or the people of a conversation), time, plain-text excerpt (at most three lines; "Sent a file" for a files-only message), a link that opens the message (the Slice 10 jump, `?at=`; a reply opens its thread) and "Remove from saved"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Something is saved | The list above | AC-61 |
+| Empty | Nothing saved | "Nothing saved yet." and "Use the bookmark on a message to keep it here. Only you can see this list." | AC-61 |
+| Loading | First read | Three skeleton rows | NEW |
+| Error | The read fails | "Couldn't load saved messages. Try again." with Retry | NEW |
+| Item gone | The person left the channel, was removed, or the message was deleted | The row is absent: the list is read under RLS, so a message the person can no longer read isn't there (it returns if they are added back, unless it was deleted) | AC-61 |
+| Live | Saved or removed in another tab, or access lost | The list re-reads on `saved.changed` and `membership.changed` | AC-61 |
+
+- **ACs covered:** AC-61, AC-49
+- **Components:** page, message excerpt row, avatar, empty-state, button
+- **Responsive:** one column; the sidebar sits behind "Channels" below `tablet` (the SCR-02 frame).
+
+### SCR-17 · Profile card
+
+- **Purpose:** See who someone is and message them (AC-58, AC-59, AC-42).
+- **Entry points:** a person's name or avatar on a message row (channel and thread), in the members list (SCR-06), in the participants dialog (SCR-09) and in a system line. Each is a button; Enter or Space opens it.
+- **Key elements:** a native modal `dialog` labelled with the person's name (a centred card from `tablet`, a bottom sheet below it): large avatar with presence and do-not-disturb marks, display name, "Guest" label, title (or nothing), status ("🌴 On holiday", with when it clears), "Local time" with the time in their zone and how it compares with the viewer's ("9:41 PM, 4 h 30 min ahead of you"), the time zone's name, and **Message** (primary; not shown for oneself). "Close" button; Esc closes and focus returns to the opener.
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened for someone whose profile the viewer can read | The elements above | AC-58, AC-59 |
+| Loading | Reading | Skeleton lines in the card | NEW |
+| Unavailable | The viewer can't read the profile (a guest and a stranger), or it doesn't exist | "This profile isn't available." and Close | AC-09 |
+| No time zone | The person has not saved one | "Time zone not set" in place of the time | AC-59 |
+| Yourself | The viewer's own card | Same fields, no Message; "Edit your profile and status from the menu at the top right" | AC-59 |
+| Message failed | `POST /dms` answers 404 or fails | Inline "You can't message that person." or "Couldn't start a conversation. Try again." | AC-42, AC-44 |
+
+The local time re-renders every 30 seconds while the card is open and stays correct across a daylight-saving change because it is formatted from the zone's name each time.
+
+- **ACs covered:** AC-58, AC-59, AC-42, AC-44, AC-09
+- **Components:** modal, avatar, button
+- **Responsive:** below `tablet` a bottom sheet.
+
 ## 4. Stretch screens (outline only)
 
 | ID | Screen | Notes for later |
@@ -470,6 +530,8 @@ The design system covers exactly these components.
 | 10 | Modal / sheet | default, confirm, destructive confirm; full-screen sheet on narrow | 04, 06, 07, 10, 12 |
 | 11 | Toast + banner | success, error, info; offline banner | 02, 04, 06, 12 |
 | 12 | Empty state | with action, without action | 02, 04, 05, 13, 14 |
+| 13 | Profile card | default, loading, unavailable, no time zone, yourself (Slice 13) | 04, 05, 06, 09, 17 |
+| 14 | System line | topic set, topic cleared (Slice 13) | 04 |
 
 Smaller elements used inside these (tabs, chip, select, radio group, segmented control, divider, typing indicator, inline error) come from the design system's base set.
 
@@ -535,6 +597,11 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-55 | SCR-04, SCR-05, SCR-09 | Attaching, attachment refused |
 | AC-56 | SCR-04, SCR-05, SCR-09 | With files, image viewer |
 | AC-57 | SCR-04 | File unavailable; the access rule itself is server-side |
+| AC-58 | SCR-10, SCR-04, SCR-06, SCR-17 | Status picker; the emoji after the name; live for others |
+| AC-59 | SCR-10, SCR-17 | Title, time zone and local time; the card opens from names and avatars |
+| AC-60 | SCR-04 | Pin action, "Pins n" header button and list; live |
+| AC-61 | SCR-16, SCR-04 | Saved list; save action; items drop when unreadable |
+| AC-64 | SCR-06, SCR-04 | Topic form (Slice 3) and the system line in the list |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

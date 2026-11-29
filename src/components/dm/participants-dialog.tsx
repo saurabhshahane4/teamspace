@@ -4,6 +4,8 @@ import { Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "@/components/channel/message-list";
+import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
+import { StatusMark } from "@/components/profile/status-mark";
 import { ChannelView, type DmParticipant } from "@/lib/contracts/channels";
 import { MAX_DM_PEOPLE } from "@/lib/contracts/direct-messages";
 import type { ErrorBody } from "@/lib/contracts/errors";
@@ -144,8 +146,11 @@ export function DmParticipantsDialog({
         <ul aria-label="People" className="flex flex-col gap-200">
           {people.map((person) => (
             <li key={person.id} className="flex items-center gap-200">
-              <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
-              <span className="body truncate">{person.displayName}</span>
+              <ProfileAvatar userId={person.id} name={person.displayName}>
+                <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
+              </ProfileAvatar>
+              <ProfileButton userId={person.id} name={person.displayName} className="body" />
+              <StatusMark userId={person.id} />
               {person.id === viewerId && <span className="small text-ink-muted">You</span>}
               {person.role === "guest" && (
                 <span className="small rounded-sm border border-ink-muted px-100 text-ink-muted">

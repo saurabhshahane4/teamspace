@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SystemInfo } from "@/lib/messages/system";
 import type { Attachment } from "./files";
 
 /**
@@ -58,4 +59,10 @@ export interface Message {
   attachments: Attachment[];
   /** Only on the caller's own messages. */
   clientMsgId?: string;
+  /**
+   * `system` for a line the server posted (Slice 13, AC-64: the topic changed), `user` for anything
+   * a person wrote. A system line has an empty body; its words are in `system`.
+   */
+  kind: "user" | "system";
+  system: SystemInfo | null;
 }

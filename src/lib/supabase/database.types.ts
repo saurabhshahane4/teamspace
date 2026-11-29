@@ -299,14 +299,14 @@ isOneToOne: false
                   ]
                 },"message": {
                   Row: {
-                    "author_id": string,"body": string,"change_seq": number,"channel_id": string,"client_msg_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"last_reply_at": string | null,"parent_id": string | null,"reply_count": number,"seq": number
+                    "author_id": string,"body": string,"change_seq": number,"channel_id": string,"client_msg_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"kind": string,"last_reply_at": string | null,"parent_id": string | null,"reply_count": number,"seq": number,"system_text": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id": string,"body": string,"change_seq": number,"channel_id": string,"client_msg_id": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"last_reply_at"?: string | null,"parent_id"?: string | null,"reply_count"?: number,"seq": number
+                    "author_id": string,"body": string,"change_seq": number,"channel_id": string,"client_msg_id": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"kind"?: string,"last_reply_at"?: string | null,"parent_id"?: string | null,"reply_count"?: number,"seq": number,"system_text"?: string | null
                   }
                   Update: {
-                    "author_id"?: string,"body"?: string,"change_seq"?: number,"channel_id"?: string,"client_msg_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"last_reply_at"?: string | null,"parent_id"?: string | null,"reply_count"?: number,"seq"?: number
+                    "author_id"?: string,"body"?: string,"change_seq"?: number,"channel_id"?: string,"client_msg_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"kind"?: string,"last_reply_at"?: string | null,"parent_id"?: string | null,"reply_count"?: number,"seq"?: number,"system_text"?: string | null
                   }
                   Relationships: [
                     {
@@ -361,6 +361,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"message_pin": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"message_id": string,"pinned_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"message_id": string,"pinned_by": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"message_id"?: string,"pinned_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_pin_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_pin_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: true
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_pin_pinned_by_fkey"
+      columns: ["pinned_by"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"message_revision": {
                   Row: {
                     "body": string,"created_at": string,"editor_id": string,"id": string,"message_id": string
@@ -389,14 +421,14 @@ isOneToOne: false
                   ]
                 },"profile": {
                   Row: {
-                    "avatar_color": number,"created_at": string,"display_name": string,"id": string,"last_workspace_id": string | null
+                    "avatar_color": number,"created_at": string,"display_name": string,"id": string,"last_workspace_id": string | null,"time_zone": string | null,"title": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_color": number,"created_at"?: string,"display_name": string,"id": string,"last_workspace_id"?: string | null
+                    "avatar_color": number,"created_at"?: string,"display_name": string,"id": string,"last_workspace_id"?: string | null,"time_zone"?: string | null,"title"?: string | null
                   }
                   Update: {
-                    "avatar_color"?: number,"created_at"?: string,"display_name"?: string,"id"?: string,"last_workspace_id"?: string | null
+                    "avatar_color"?: number,"created_at"?: string,"display_name"?: string,"id"?: string,"last_workspace_id"?: string | null,"time_zone"?: string | null,"title"?: string | null
                   }
                   Relationships: [
                     {
@@ -435,6 +467,58 @@ isOneToOne: false
       foreignKeyName: "reaction_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"saved_message": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"message_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"message_id": string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"message_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "saved_message_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "saved_message_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "saved_message_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"user_status": {
+                  Row: {
+                    "clear_at": string | null,"emoji": string,"text": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "clear_at"?: string | null,"emoji": string,"text"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "clear_at"?: string | null,"emoji"?: string,"text"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_status_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
       referencedRelation: "profile"
       referencedColumns: ["id"]
     }
@@ -517,6 +601,9 @@ isOneToOne: false
 "clear_dnd":
 { Args: { "p_actor": string }; Returns: Json
                            },
+"clear_status":
+{ Args: { "p_actor": string }; Returns: Json
+                           },
 "complete_attachment":
 { Args: { "p_actor": string,"p_attachment": string,"p_content_type": string,"p_kind": string }; Returns: Json
                            },
@@ -588,6 +675,9 @@ isOneToOne: false
 "open_workspace":
 { Args: { "p_actor": string,"p_workspace": string }; Returns: Json
                            },
+"pin_message":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
 "post_message":
 { Args: { "p_actor": string,"p_attachments"?: (string)[],"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
                            },
@@ -600,6 +690,9 @@ isOneToOne: false
 "resend_invitation":
 { Args: { "p_actor": string,"p_invitation": string,"p_request_id"?: string,"p_token_hash": string }; Returns: Json
                            },
+"save_message":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
 "search_messages":
 { Args: { "p_authors"?: (string)[],"p_before_at"?: string,"p_before_id"?: string,"p_in"?: string,"p_limit"?: number,"p_phrases"?: (string)[],"p_prefix"?: string,"p_words"?: (string)[],"ws": string }; Returns: {
               "author_id": string,"body": string,"channel_id": string,"channel_kind": Database["public"]['Enums']["channel_kind"],"channel_name": string,"channel_visibility": Database["public"]['Enums']["channel_visibility"],"created_at": string,"edited_at": string,"message_id": string,"parent_id": string
@@ -610,6 +703,9 @@ isOneToOne: false
                            },
 "set_dnd":
 { Args: { "p_actor": string,"p_until": string }; Returns: Json
+                           },
+"set_status":
+{ Args: { "p_actor": string,"p_clear_at": string,"p_emoji": string,"p_text": string }; Returns: Json
                            },
 "sidebar_state":
 { Args: { "ws": string }; Returns: {
@@ -622,8 +718,17 @@ isOneToOne: false
 "sweep_attachments":
 { Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: Json
                            },
+"unpin_message":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"unsave_message":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
 "update_channel_topic":
 { Args: { "p_actor": string,"p_channel": string,"p_topic": string }; Returns: Json
+                           },
+"update_profile":
+{ Args: { "p_actor": string,"p_patch": Json }; Returns: Json
                            }
           }
           Enums: {

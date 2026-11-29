@@ -176,6 +176,46 @@ export function decideReaction(_action: ReactionAction, facts: ReactionFacts): D
 }
 
 /**
+ * Pins and saved messages (AC-60, AC-61; docs/plans/slice-13.md Q-S13-10, Q-S13-13). Pinning is for
+ * anyone who can post where the message is; saving, for anyone who can read it.
+ */
+export type MarkAction = "pin.add" | "pin.remove" | "saved.add";
+
+export interface MarkFacts {
+  /** null when the message doesn't exist. */
+  message: { deleted: boolean; topLevel: boolean; system: boolean } | null;
+  /** The message's channel's workspace; null when there's no message or channel. */
+  workspaceId: string | null;
+  /** The actor's role in that workspace; null when not a member of it. */
+  role: WorkspaceRole | null;
+  canReadChannel: boolean;
+  isChannelMember: boolean;
+}
+
+/**
+ * The decision for a pin or a save, in `pin_message` / `save_message`'s order: a caller who can't
+ * read the channel may not learn the message exists (AC-37), a deleted message or a system line is
+ * no target (Q-S13-15), then pins need a channel member (a member or admin reading a public channel
+ * gets `not_a_member`) and a top-level message. A denial names the workspace only for its own
+ * members, so the audit row has somewhere to go.
+ */
+export function decideMark(action: MarkAction, facts: MarkFacts): Decision {
+  const deny = (code: ErrorCode): Decision => ({
+    allowed: false,
+    code,
+    workspaceId: facts.role ? facts.workspaceId : null,
+  });
+  if (!facts.message || !facts.canReadChannel || !facts.workspaceId)
+    return deny("message_not_found");
+  if (facts.message.deleted || facts.message.system) return deny("message_not_found");
+  if (action !== "saved.add") {
+    if (!facts.isChannelMember) return deny("not_a_member");
+    if (action === "pin.add" && !facts.message.topLevel) return deny("validation_failed");
+  }
+  return { allowed: true, workspaceId: facts.workspaceId };
+}
+
+/**
  * AC-05 · PRD §2.2 "Create a channel": members and admins of the workspace; guests can't (Q1).
  * An outsider gets no workspace id, so nothing is audited against a workspace they aren't in.
  */
@@ -203,7 +243,8 @@ export type MessageAction = "message.edit" | "message.delete";
 
 export interface MessageFacts {
   /** null when the message doesn't exist. */
-  message: { authorId: string; deleted: boolean } | null;
+  /** `system` is a line the server posted (AC-64): nobody edits or deletes one. */
+  message: { authorId: string; deleted: boolean; system?: boolean } | null;
   canReadChannel: boolean;
   /** The message's channel's workspace; null when there's no message or channel. */
   workspaceId: string | null;
@@ -227,6 +268,7 @@ export function decideMessage(
   });
   if (!facts.message || !facts.canReadChannel || !facts.workspaceId)
     return deny("message_not_found");
+  if (facts.message.system) return deny("forbidden_role"); // AC-64, even for the person it names
   if (facts.message.authorId !== actorId) return deny("forbidden_role");
   if (facts.message.deleted) return deny("message_not_found");
   return { allowed: true, workspaceId: facts.workspaceId };
@@ -294,7 +336,7 @@ export async function authorizeMessage(
 ): Promise<Decision> {
   const { data: message, error } = await db
     .from("message")
-    .select("channel_id, author_id, deleted_at")
+    .select("channel_id, author_id, deleted_at, kind")
     .eq("id", resource.messageId)
     .maybeSingle();
   if (error) throw error;
@@ -307,7 +349,11 @@ export async function authorizeMessage(
 
   const facts = await loadChannelFacts(db, actorId, message.channel_id);
   return decideMessage(action, actorId, {
-    message: { authorId: message.author_id, deleted: message.deleted_at !== null },
+    message: {
+      authorId: message.author_id,
+      deleted: message.deleted_at !== null,
+      system: message.kind !== "user",
+    },
     canReadChannel: canReadChannel(facts),
     workspaceId: facts.channel?.workspaceId ?? null,
   });
@@ -342,6 +388,48 @@ export async function authorizeReaction(
   return {
     ...decideReaction(action, {
       message: { deleted: message.deleted_at !== null },
+      workspaceId: facts.channel?.workspaceId ?? null,
+      role: facts.role,
+      canReadChannel: canReadChannel(facts),
+      isChannelMember: facts.isChannelMember,
+    }),
+    channelId: message.channel_id,
+  };
+}
+
+/** `authorize()` for a pin or a save: loads the message and its channel's facts, then decides. */
+export async function authorizeMark(
+  db: Db,
+  actorId: string,
+  action: MarkAction,
+  resource: { messageId: string },
+): Promise<Decision & { channelId: string | null }> {
+  const { data: message, error } = await db
+    .from("message")
+    .select("channel_id, deleted_at, parent_id, kind")
+    .eq("id", resource.messageId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!message)
+    return {
+      ...decideMark(action, {
+        message: null,
+        workspaceId: null,
+        role: null,
+        canReadChannel: false,
+        isChannelMember: false,
+      }),
+      channelId: null,
+    };
+
+  const facts = await loadChannelFacts(db, actorId, message.channel_id);
+  return {
+    ...decideMark(action, {
+      message: {
+        deleted: message.deleted_at !== null,
+        topLevel: message.parent_id === null,
+        system: message.kind !== "user",
+      },
       workspaceId: facts.channel?.workspaceId ?? null,
       role: facts.role,
       canReadChannel: canReadChannel(facts),
@@ -673,7 +761,8 @@ export function decideMention(_action: MentionAction, actorId: string | null): W
 }
 
 /** Actions on a person's own notification state (Slice 11): opened activity items and do not disturb. */
-export type OwnStateAction = "activity.read" | "dnd.set" | "dnd.clear";
+export type OwnStateAction =
+  "activity.read" | "dnd.set" | "dnd.clear" | "status.set" | "status.clear" | "profile.update";
 
 /**
  * Any signed-in user may change their own activity read marks and do-not-disturb: the functions

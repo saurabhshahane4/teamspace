@@ -4,6 +4,9 @@ import { X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Avatar } from "@/components/channel/message-list";
+import { AboutYou } from "@/components/profile/about-you";
+import { StatusMark } from "@/components/profile/status-mark";
+import { StatusPicker } from "@/components/profile/status-picker";
 import type { PresenceStatus } from "@/lib/contracts/realtime";
 import { NotificationSwitch } from "@/components/notifications/notification-controls";
 import {
@@ -74,7 +77,7 @@ export function ProfileMenu() {
       <dialog
         ref={dialog}
         aria-labelledby={`${id}-title`}
-        className="m-0 h-full max-h-none w-full max-w-none bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-auto tablet:max-w-sm tablet:rounded-lg tablet:shadow-modal"
+        className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-auto tablet:max-h-[90vh] tablet:max-w-sm tablet:rounded-lg tablet:shadow-modal"
       >
         <div className="flex flex-col gap-400">
           <div className="flex items-center justify-between gap-200">
@@ -94,7 +97,12 @@ export function ProfileMenu() {
           <div className="flex items-center gap-300">
             <Avatar name={viewer.displayName} color={viewer.avatarColor} userId={viewer.id} />
             <p className="body-strong truncate">{viewer.displayName}</p>
+            <StatusMark userId={viewer.id} />
           </div>
+
+          {/* AC-58, AC-59 (Slice 13): the custom status and the title and time zone others see. */}
+          <StatusPicker />
+          <AboutYou userId={viewer.id} />
 
           {/* handoff: segmented control, built as a radio group so it reads as one choice. */}
           <fieldset className="flex flex-col gap-200">

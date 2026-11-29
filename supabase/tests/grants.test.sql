@@ -2,14 +2,15 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(140);
+select plan(167);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
         'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction',
-        'activity_read', 'channel_mute', 'do_not_disturb', 'attachment', 'attachment_cleanup'],
-  'Slice 0–12 tables exist in public'
+        'activity_read', 'channel_mute', 'do_not_disturb', 'attachment', 'attachment_cleanup',
+        'user_status', 'message_pin', 'saved_message'],
+  'Slice 0–13 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -273,6 +274,37 @@ select function_privs_are('public', f.name, f.args, r.rolname, r.privs,
     ('activity_unread_count', array['uuid'])
   ) as f(name, args)
   cross join (values ('anon', array[]::text[]), ('authenticated', array['EXECUTE'])) as r(rolname, privs);
+
+-- Slice 13 tables and write functions (docs/data-model.md §4.7f to §4.7h, §5, §6)
+select table_privs_are('public', x, 'authenticated', array['SELECT'],
+  format('AC-58 · authenticated holds SELECT only on %s', x))
+  from unnest(array['user_status', 'message_pin', 'saved_message']) as x;
+select table_privs_are('public', x, 'anon', array[]::text[],
+  format('AC-58 · anon holds no privileges on %s', x))
+  from unnest(array['user_status', 'message_pin', 'saved_message']) as x;
+select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],
+  format('AC-58 · %s cannot execute %s', r.rolname, f.name))
+  from (values
+    ('update_profile', array['uuid', 'jsonb']),
+    ('set_status', array['uuid', 'text', 'text', 'timestamp with time zone']),
+    ('clear_status', array['uuid']),
+    ('pin_message', array['uuid', 'uuid']),
+    ('unpin_message', array['uuid', 'uuid']),
+    ('save_message', array['uuid', 'uuid']),
+    ('unsave_message', array['uuid', 'uuid'])
+  ) as f(name, args)
+  cross join (values ('anon'), ('authenticated')) as r(rolname);
+select function_privs_are('public', f.name, f.args, 'service_role', array['EXECUTE'],
+  format('AC-58 · service_role can execute %s', f.name))
+  from (values
+    ('update_profile', array['uuid', 'jsonb']),
+    ('set_status', array['uuid', 'text', 'text', 'timestamp with time zone']),
+    ('clear_status', array['uuid']),
+    ('pin_message', array['uuid', 'uuid']),
+    ('unpin_message', array['uuid', 'uuid']),
+    ('save_message', array['uuid', 'uuid']),
+    ('unsave_message', array['uuid', 'uuid'])
+  ) as f(name, args);
 
 select * from finish();
 rollback;

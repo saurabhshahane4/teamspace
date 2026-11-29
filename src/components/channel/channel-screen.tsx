@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, Hash, Lock, User, Users } from "lucide-react";
+import { Bell, BellOff, Hash, Lock, Pin, User, Users } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -10,8 +10,11 @@ import { ChannelView } from "@/lib/contracts/channels";
 import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
 import { ReactionsProvider, useReactionsStore } from "@/lib/reactions/provider";
 import { useDraft } from "@/lib/drafts/use-draft";
+import { MarksProvider, type MarksValue } from "@/lib/marks/context";
+import { PIN_LIMIT, SAVED_LIMIT } from "@/lib/contracts/pins";
 import { useMentionCounts } from "@/lib/mentions/counts";
 import { useMutes } from "@/lib/notifications/mutes";
+import { useSaved } from "@/lib/saved/provider";
 import { useMarkReadShortcut } from "@/lib/shortcuts/provider";
 import type { Attachment } from "@/lib/contracts/files";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
@@ -40,6 +43,7 @@ import { useUnreadCounts } from "@/lib/unreads/counts";
 import { Composer, DisabledComposer } from "./composer";
 import { MembersDialog } from "./members-dialog";
 import { MentionViewProvider } from "./mentions";
+import { PinsDialog } from "./pins-dialog";
 import { MessageList, type Row } from "./message-list";
 import { ChannelNotFound } from "./not-found";
 import { ThreadPanel } from "./thread-panel";
@@ -127,6 +131,12 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [muteFailed, setMuteFailed] = useState(false);
   /** SCR-09: the participants dialog of a direct message (AC-43). */
   const [participantsOpen, setParticipantsOpen] = useState(false);
+  // AC-60: the conversation's pinned message ids, newest pin first (read under RLS), the list's
+  // dialog, and a failed pin or save. AC-61: saved ids come from the layout's SavedProvider.
+  const [pins, setPins] = useState<string[]>([]);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const [marksError, setMarksError] = useState<string | null>(null);
+  const saved = useSaved();
   /** Bumped by join_request.created, so an open SCR-06 re-reads its Requests (AC-33). */
   const [requestsVersion, setRequestsVersion] = useState(0);
   // SCR-05 is addressed as ?thread=<messageId>, so it survives a reload (docs/plans/slice-5.md §2).
@@ -195,6 +205,16 @@ export function ChannelScreen(props: ChannelScreenProps) {
     newerPending.current = false;
     setHasNewer(false);
   }, [supabase, workspaceId, channelId, viewer.id]);
+
+  /** AC-60: the pins of this conversation, as the caller (RLS), newest pin first. */
+  const refreshPins = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("message_pin")
+      .select("message_id")
+      .eq("channel_id", channelId)
+      .order("created_at", { ascending: false });
+    if (!error) setPins((data ?? []).map((row) => row.message_id));
+  }, [supabase, channelId]);
 
   /** AC-27: the page after the newest loaded message, until the channel's newest is loaded. */
   const loadNewer = useCallback(async () => {
@@ -284,8 +304,10 @@ export function ChannelScreen(props: ChannelScreenProps) {
       const message = await messageById(supabase, workspaceId, event.messageId, viewer.id);
       if (message) upsert(message);
       else setRows((current) => applyDelete(current, event));
+      // AC-64: a system line means the topic changed; the header shows the new one for everyone.
+      if (message?.kind === "system") void refreshView();
     },
-    [supabase, workspaceId, viewer.id, upsert, threadId, loadToNewest],
+    [supabase, workspaceId, viewer.id, upsert, threadId, loadToNewest, refreshView],
   );
 
   // AC-25: who else is typing here (dropped after 5 s, or when their message arrives), and a
@@ -310,7 +332,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
   /** AC-63: ↑ in an empty composer edits the viewer's newest message here, if there is one. */
   function editLast() {
     const mine = rows.findLast(
-      (row) => row.author.id === viewer.id && row.status === undefined && !row.deleted,
+      (row) =>
+        row.author.id === viewer.id &&
+        row.status === undefined &&
+        !row.deleted &&
+        row.kind === "user", // not the line a topic change left (AC-64)
     );
     if (mine) setEditingId(mine.id);
   }
@@ -345,12 +371,15 @@ export function ChannelScreen(props: ChannelScreenProps) {
       },
       // AC-43: someone joined or left this conversation; ids only, so the view is read again.
       onParticipantsChanged: () => void refreshView(),
+      // AC-60: a pin changed; ids only, so the conversation's pins are read again under RLS.
+      onPinChanged: () => void refreshPins(),
       onJoined: () => {
         // The first join catches up silently (changes between the page render and the join);
         // a rejoin keeps the banner until the missed changes are applied.
         const rejoin = joinedBefore.current;
         joinedBefore.current = true;
         setJoinedOnce(true);
+        void refreshPins(); // pin events may have been missed
         if (rejoin) {
           reactions.refreshAll(); // reaction events missed while offline
           setCatchingUp(true);
@@ -409,6 +438,67 @@ export function ChannelScreen(props: ChannelScreenProps) {
     }
   }
 
+  // AC-60: whoever may read the conversation sees its pins; the list is empty for anyone else.
+  const readable = isMember || isPreview;
+  const shownPins = readable ? pins : [];
+  useEffect(() => {
+    if (!readable) return;
+    let cancelled = false;
+    void supabase
+      .from("message_pin")
+      .select("message_id")
+      .eq("channel_id", channelId)
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (!cancelled && !error) setPins((data ?? []).map((row) => row.message_id));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [readable, supabase, channelId]);
+
+  /** AC-60, AC-61: pins or unpins, saves or unsaves one message; a failure shows in the header. */
+  const changeMark = useCallback(
+    async (kind: "pin" | "saved", messageId: string, on: boolean) => {
+      setMarksError(null);
+      if (kind === "saved") {
+        const outcome = await saved?.set(messageId, on);
+        if (outcome === "limit")
+          setMarksError(`You can save up to ${SAVED_LIMIT} messages. Remove one first.`);
+        else if (outcome === "failed") setMarksError("Couldn't change saved. Try again.");
+        return;
+      }
+      // Optimistic, as the saved one: the count and the mark follow at once, then the truth.
+      setPins((current) =>
+        on
+          ? [messageId, ...current.filter((id) => id !== messageId)]
+          : current.filter((id) => id !== messageId),
+      );
+      try {
+        const response = await fetch(`/api/messages/${messageId}/pin`, {
+          method: on ? "PUT" : "DELETE",
+        });
+        if (!response.ok) {
+          setMarksError(
+            response.status === 409
+              ? `This conversation has ${PIN_LIMIT} pinned messages. Unpin one first.`
+              : "Couldn't change the pin. Try again.",
+          );
+        }
+      } catch {
+        setMarksError("Couldn't change the pin. Try again.");
+      }
+      void refreshPins();
+    },
+    [saved, refreshPins],
+  );
+  const marks: MarksValue = {
+    pinned: new Set(shownPins),
+    canPin: isMember,
+    saved: saved?.ids ?? new Set<string>(),
+    change: (kind, messageId, on) => void changeMark(kind, messageId, on),
+  };
+
   const userLive = useUserTopic(
     viewer.id,
     async (event: MembershipChanged) => {
@@ -436,7 +526,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
     // Q-S9-20 (AC-26): a new message in one of the viewer's other conversations raises its count;
     // the open one has its own topic, which counts it already.
     (event) => {
-      if (event.channelId !== channelId) unreads?.onEvent({ ...event, type: "message.created" });
+      if (event.channelId !== channelId)
+        unreads?.onEvent({ ...event, type: "message.created", kind: "user" });
     },
   );
 
@@ -612,6 +703,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
       mentions: [],
       attachments,
       clientMsgId,
+      kind: "user",
+      system: null,
       status: "sending",
     };
     setDraft(EMPTY_DRAFT);
@@ -763,6 +856,37 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <span />
         )}
         <div className="flex shrink-0 items-center gap-200">
+          {marksError && (
+            <span role="alert" className="small text-danger">
+              {marksError}
+            </span>
+          )}
+          {readable && (shownPins.length > 0 || isMember) && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setPinsOpen(true)}
+              className="small flex h-control items-center gap-100 rounded-md px-200 text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            >
+              <Pin aria-hidden size={16} />
+              {/* The name comes from the content: "Pins", or "Pins 3 pinned messages" (WCAG 2.5.3). */}
+              <span className="max-tablet:sr-only">Pins</span>
+              {shownPins.length > 0 && (
+                <>
+                  <span
+                    aria-hidden
+                    data-pin-count={shownPins.length}
+                    className="rounded-pill bg-badge-bg px-150 small text-badge-text"
+                  >
+                    {formatUnread(shownPins.length)}
+                  </span>
+                  <span className="sr-only">
+                    {shownPins.length} pinned {shownPins.length === 1 ? "message" : "messages"}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
           {isMember && mutes && (
             <>
               {muteFailed && (
@@ -795,6 +919,18 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <ProfileMenu />
         </div>
       </header>
+      {view && readable && (
+        <PinsDialog
+          workspaceId={workspaceId}
+          channelId={channelId}
+          viewerId={viewer.id}
+          ids={shownPins}
+          open={pinsOpen}
+          canUnpin={isMember}
+          onUnpin={(id) => void changeMark("pin", id, false)}
+          onClose={() => setPinsOpen(false)}
+        />
+      )}
       {view && isDm && (
         <DmParticipantsDialog
           workspaceId={workspaceId}
@@ -822,80 +958,54 @@ export function ChannelScreen(props: ChannelScreenProps) {
       ) : (
         <MentionViewProvider viewerId={viewer.id} highlighted={highlighted} onSeen={markSeen}>
           <ReactionsProvider value={reactions.value}>
-            <div className="relative flex min-h-0 flex-1">
-              <div className="flex min-w-0 flex-1 flex-col">
-                {isMember || isPreview ? (
-                  <MessageList
-                    channelName={view.name}
-                    kind={kind}
-                    rows={rows}
-                    live={live}
-                    viewerId={viewer.id}
-                    hasOlder={hasOlder}
-                    loadingOlder={loadingOlder}
-                    onLoadOlder={loadOlder}
-                    editing={editingId}
-                    onEditingChange={setEditingId}
-                    onEdit={edit}
-                    onDelete={remove}
-                    onRetry={retry}
-                    onOpenThread={openThread}
-                    firstUnreadId={firstUnreadId}
-                    targetId={target?.id ?? null}
-                    markTarget={target?.mark ?? false}
-                    hasNewer={hasNewer}
-                    loadingNewer={loadingNewer}
-                    onLoadNewer={loadNewer}
-                    onAtBottom={setAtBottom}
-                  />
-                ) : (
-                  <div className="flex-1" aria-hidden />
-                )}
-                {isMember && <TypingIndicator userIds={typists} />}
-                <div className="border-t border-ink-muted p-400">
-                  {access.kind === "member" ? (
-                    <Composer
-                      channelId={channelId}
+            <MarksProvider value={marks}>
+              <div className="relative flex min-h-0 flex-1">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  {isMember || isPreview ? (
+                    <MessageList
                       channelName={view.name}
                       kind={kind}
-                      draft={draft}
-                      onDraftChange={(next) => {
-                        setDraft(next);
-                        setComposerError(null);
-                        onTyping(next.text);
-                      }}
-                      onEditLast={editLast}
-                      onSend={send}
-                      error={composerError}
+                      rows={rows}
+                      live={live}
+                      viewerId={viewer.id}
+                      hasOlder={hasOlder}
+                      loadingOlder={loadingOlder}
+                      onLoadOlder={loadOlder}
+                      editing={editingId}
+                      onEditingChange={setEditingId}
+                      onEdit={edit}
+                      onDelete={remove}
+                      onRetry={retry}
+                      onOpenThread={openThread}
+                      firstUnreadId={firstUnreadId}
+                      targetId={target?.id ?? null}
+                      markTarget={target?.mark ?? false}
+                      hasNewer={hasNewer}
+                      loadingNewer={loadingNewer}
+                      onLoadNewer={loadNewer}
+                      onAtBottom={setAtBottom}
                     />
                   ) : (
-                    <DisabledComposer
-                      access={access}
-                      joining={joining}
-                      error={joinError}
-                      onJoin={join}
-                      onRequest={requestJoin}
-                    />
+                    <div className="flex-1" aria-hidden />
                   )}
-                </div>
-              </div>
-              {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
-              {threadId && (isMember || isPreview) && (
-                <ThreadPanel
-                  key={threadId}
-                  workspaceId={workspaceId}
-                  channelId={channelId}
-                  channelName={view.name}
-                  kind={kind}
-                  parentId={threadId}
-                  highlightReplyId={replyId}
-                  viewer={viewer}
-                  version={threadVersion}
-                  reconnecting={reconnecting}
-                  onClose={closeThread}
-                  onTyping={onTyping}
-                  disabledComposer={
-                    access.kind === "member" ? null : (
+                  {isMember && <TypingIndicator userIds={typists} />}
+                  <div className="border-t border-ink-muted p-400">
+                    {access.kind === "member" ? (
+                      <Composer
+                        channelId={channelId}
+                        channelName={view.name}
+                        kind={kind}
+                        draft={draft}
+                        onDraftChange={(next) => {
+                          setDraft(next);
+                          setComposerError(null);
+                          onTyping(next.text);
+                        }}
+                        onEditLast={editLast}
+                        onSend={send}
+                        error={composerError}
+                      />
+                    ) : (
                       <DisabledComposer
                         access={access}
                         joining={joining}
@@ -903,11 +1013,39 @@ export function ChannelScreen(props: ChannelScreenProps) {
                         onJoin={join}
                         onRequest={requestJoin}
                       />
-                    )
-                  }
-                />
-              )}
-            </div>
+                    )}
+                  </div>
+                </div>
+                {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
+                {threadId && (isMember || isPreview) && (
+                  <ThreadPanel
+                    key={threadId}
+                    workspaceId={workspaceId}
+                    channelId={channelId}
+                    channelName={view.name}
+                    kind={kind}
+                    parentId={threadId}
+                    highlightReplyId={replyId}
+                    viewer={viewer}
+                    version={threadVersion}
+                    reconnecting={reconnecting}
+                    onClose={closeThread}
+                    onTyping={onTyping}
+                    disabledComposer={
+                      access.kind === "member" ? null : (
+                        <DisabledComposer
+                          access={access}
+                          joining={joining}
+                          error={joinError}
+                          onJoin={join}
+                          onRequest={requestJoin}
+                        />
+                      )
+                    }
+                  />
+                )}
+              </div>
+            </MarksProvider>
           </ReactionsProvider>
         </MentionViewProvider>
       )}

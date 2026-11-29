@@ -67,9 +67,11 @@ All ids are `uuid default gen_random_uuid()` unless noted. All timestamps are `t
 | `display_name` | text | not null, 1–80 chars | AC-17 |
 | `avatar_color` | smallint | 1–6, derived from name at creation | |
 | `last_workspace_id` | uuid | `references workspace on delete set null` | AC-03 |
+| `title` | text | Slice 13: null or 1-80 chars, no control characters; written by `update_profile` | AC-59 |
+| `time_zone` | text | Slice 13: null or an IANA name that exists in `pg_timezone_names` (checked by `update_profile`, at most 64 chars here); null = not set | AC-59 |
 | `created_at` | timestamptz | default `now()` | |
 
-Created by the route handler that creates the auth user (sign-up or accept invitation), in the same request.
+`title` and `time_zone` are columns of `profile`, so the `profile` policy (§6) decides who reads them (AC-09). Created by the route handler that creates the auth user (sign-up or accept invitation), in the same request.
 
 ### 4.2 `workspace`
 
@@ -142,7 +144,10 @@ Leaving deletes the row. Messages keep `author_id` (AC-15).
 | `created_at` | timestamptz | default `now()` | AC-13 |
 | `edited_at` | timestamptz | set on edit; shows "(edited)" | AC-18 |
 | `deleted_at` | timestamptz | soft delete | AC-18, AC-36 |
+| `kind` | text | Slice 13: `user` (default) or `system`; `check (kind in ('user', 'system'))` | AC-64 |
+| `system_text` | text | Slice 13: for a system line the new topic (empty when the topic was cleared); null for `user` | AC-64 |
 
+- A system line (Slice 13, Q-S13-14): `check ((kind = 'user' and system_text is null) or (kind = 'system' and parent_id is null and body = ''))`. Only `update_channel_topic` inserts one, as the person who changed the topic, with a random `client_msg_id`. It has no mention rows, matches no search (its body is empty), isn't counted by `sidebar_state`, and `post_message`, `edit_message`, `delete_message` and `private.reaction_target` refuse it.
 - `unique (channel_id, seq)`, `unique (author_id, client_msg_id)` (AC-31).
 - Indexes: `(channel_id, seq desc) where parent_id is null`, `(parent_id, seq)`, `(channel_id, change_seq)`.
 - Search (Slice 10, ADR-0018): `message_search_idx`, a GIN expression index `to_tsvector('simple', body) where deleted_at is null` (no stored column: no table rewrite), and `message_created_idx` on `(created_at desc, id desc) where deleted_at is null` for the newest-first scan. A deleted message has its body blanked and leaves the partial indexes; an edit replaces `body`, so only the current text is searchable (AC-48).
@@ -225,6 +230,40 @@ Indexes: `(message_id) where message_id is not null` for the per-message read; `
 
 The bucket `attachments` is created by the migration: private, 26214400 bytes. `storage.objects` has RLS on and no policy for `anon` or `authenticated`.
 
+### 4.7f `user_status` (Slice 13, AC-58)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK, `references profile on delete cascade` | AC-58 |
+| `emoji` | text | not null, 1 to 32 characters (the API checks it is one emoji) | AC-58 |
+| `text` | text | not null default `''`, at most 100 characters | AC-58 |
+| `clear_at` | timestamptz | null = doesn't clear; otherwise the end, which `set_status` requires to be in the future and at most 8 days away | AC-58 |
+| `updated_at` | timestamptz | not null default `now()` | |
+
+One row per person, whatever the number of workspaces. A row in force is `clear_at is null or clear_at > now()`; no job deletes expired rows (RLS hides them, `set_status` replaces them), as for `do_not_disturb`.
+
+### 4.7g `message_pin` (Slice 13, AC-60)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `message_id` | uuid | PK, `references message on delete cascade`: a message is pinned once | AC-60 |
+| `channel_id` | uuid | not null, `references channel on delete cascade`; copied from the message so RLS is one helper call | AC-60 |
+| `pinned_by` | uuid | not null, `references profile` | AC-60 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+Index: `(channel_id, created_at desc)`. At most 100 per channel or conversation (`pin_message`). Only top-level, live messages of kind `user`. A trigger on `message` deletes the pin when `deleted_at` is set.
+
+### 4.7h `saved_message` (Slice 13, AC-61)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-61 |
+| `message_id` | uuid | PK part, `references message on delete cascade` | AC-61 |
+| `channel_id` | uuid | not null, `references channel on delete cascade`; copied from the message so RLS is one helper call | AC-61 |
+| `created_at` | timestamptz | not null default `now()`; the list's order | |
+
+Index: `(user_id, created_at desc)`. At most 500 per person (`save_message`). Replies can be saved. The same `message` trigger deletes the rows of a deleted message; a row whose channel the owner can no longer read stays but is invisible (§6) and shows again if access returns.
+
 ### 4.8 `message_revision`
 
 | Column | Type | Rules |
@@ -288,14 +327,14 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 |---|---|---|---|---|
 | `create_workspace(actor, name)` | Creates workspace; actor becomes `admin` | — | — | AC-04, AC-39 |
 | `create_channel(actor, ws, name, visibility, topic)` | Creates channel; creator becomes member | Role is member or admin; name rule and uniqueness; ≤ 200 channels | `channel.created` | AC-05, AC-35 |
-| `update_channel_topic(actor, channel, topic)` | Sets topic | Channel member; not a direct message (`forbidden_role`, or `channel_not_found` for a non-participant) | — | AC-11, AC-45 |
+| `update_channel_topic(actor, channel, topic)` | Sets topic; when it changed (or was cleared), inserts the system line in the same transaction (Slice 13, Q-S13-16) | Channel member; not a guest (`forbidden_role`); not a direct message (`forbidden_role`, or `channel_not_found` for a non-participant); at most 250 characters (`validation_failed`) | — (denials audited by the route as `channel.topic_denied`) | AC-11, AC-45, AC-64 |
 | `join_channel(actor, channel)` | Adds actor | Public: member or admin role. Private: admin only. A direct message is never joinable: `channel_not_found` unless the actor is in it (then `already_member`) | Private: `channel.admin_joined` | AC-06, AC-14 (6), AC-45 |
 | `leave_channel(actor, channel)` | Removes actor. A `group_dm` whose last participant leaves is soft-deleted | Is a member; a one-to-one can't be left (`forbidden_role`) | `channel.left`; `dm.left` for a group DM | AC-10, AC-15, AC-43 |
 | `add_channel_member(actor, channel, user)` | Adds a workspace member | Actor is a channel member (private) or admin; target is a workspace member; a guest target must already have been invited to this channel (J-05 X2). Never for a direct message: `channel_not_found` unless the actor is in it, then `forbidden_role` (use `add_dm_participants`) | `channel.member_added` | AC-08, AC-45 |
 | `remove_channel_member(actor, channel, user)` | Removes someone else | Admin only (assumption: no AC names who may remove; J-07 X6 needs it to exist) | `channel.member_removed` | AC-14 (1) |
-| `post_message(actor, channel, parent, body, client_msg_id, attachments uuid[] default '{}')` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row (before attachments are looked at). Slice 12: at most 10 attachment ids (`too_many_files`); each is the actor's, `ready`, unattached, in this channel and its object exists at the declared size (`attachment_not_found` / `attachment_not_ready`); an empty body needs at least one | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41, AC-55 |
-| `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted; body not empty unless the message has attachments | — | AC-18, AC-55 |
-| `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count`; Slice 12: deletes the message's `attachment` rows and queues their objects in `attachment_cleanup` | Author | — | AC-18, AC-36, AC-57 |
+| `post_message(actor, channel, parent, body, client_msg_id, attachments uuid[] default '{}')` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row (before attachments are looked at). Slice 12: at most 10 attachment ids (`too_many_files`); each is the actor's, `ready`, unattached, in this channel and its object exists at the declared size (`attachment_not_found` / `attachment_not_ready`); an empty body needs at least one; a parent that is a system line is `invalid_parent`. It has no `kind` parameter: it always writes `user` | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41, AC-55 |
+| `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted; not a system line (`forbidden_role`); body not empty unless the message has attachments | — | AC-18, AC-55 |
+| `delete_message(actor, message)` | Revision row; Slice 13: also deletes the message's pins and saved rows (trigger); a system line can't be deleted (`forbidden_role`); `deleted_at`; body blanked; new `change_seq`; parent `reply_count`; Slice 12: deletes the message's `attachment` rows and queues their objects in `attachment_cleanup` | Author | — | AC-18, AC-36, AC-57 |
 | `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, least(seq, channel.last_seq))`: only forward, never past the channel's counter (Q-S6-3) | Member; `seq >= 0` | — (denials audited by the route handler as `channel.read_denied`, Q-S6-4) | AC-27 |
 | `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
 | `add_reaction(actor, message, emoji, request_id)` | Inserts the reaction (idempotent: `changed: false` when it exists) | Message exists and isn't deleted and the actor can read its channel (else `message_not_found`); actor is a channel member (`not_a_member`); emoji 1–32 characters (`validation_failed`); ≤ 20 distinct emoji on the message (`limit_reached`) | — (denials audited by the route handler as `reaction.denied`, Q-S8-6) | AC-46 |
@@ -309,6 +348,13 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `discard_attachment(actor, attachment)` | Deletes the actor's unattached row and queues its object | Row is the actor's and not attached | — | AC-55 |
 | `sweep_attachments(older_than interval default '24 hours', limit int default 50)` | Deletes unattached rows older than the interval, queues their objects, and returns up to `limit` queued paths | — | — | AC-57 |
 | `finish_attachment_cleanup(paths text[])` | Deletes the queue rows for objects the route has removed | — | — | AC-57 |
+| `update_profile(actor, patch jsonb)` | Applies `title` and/or `timeZone` from the patch (a missing key is unchanged; null or an empty title clears it); returns the stored values | Title trimmed, at most 80 characters, no control characters; time zone null or a name in `pg_timezone_names` (`validation_failed`) | — | AC-59 |
+| `set_status(actor, emoji, text, clear_at)` | Upserts the actor's `user_status` | Emoji 1 to 32 characters, text at most 100 (`validation_failed`); `clear_at` null, or after now and at most 8 days away | — | AC-58 |
+| `clear_status(actor)` | Deletes the actor's row (idempotent) | — | — | AC-58 |
+| `pin_message(actor, message)` | Inserts the pin (idempotent: `changed: false` when pinned) | Message exists, isn't deleted, isn't a system line and the actor can read its channel (`message_not_found`); actor is a channel member or DM participant (`not_a_member`); top level (`validation_failed`); fewer than 100 pins in the conversation (`limit_reached`) | — (denials audited by the route as `pin.denied`) | AC-60 |
+| `unpin_message(actor, message)` | Deletes the pin (idempotent) | Same visibility and membership checks | — | AC-60 |
+| `save_message(actor, message)` | Inserts the actor's saved row (idempotent) | Message exists, isn't deleted, isn't a system line and the actor can read its channel (`message_not_found`); fewer than 500 saved (`limit_reached`) | — (denials audited by the route as `saved.denied`) | AC-61 |
+| `unsave_message(actor, message)` | Deletes the actor's own row (idempotent; no readability check, so a person can always clear what they saved) | — | — | AC-61 |
 | `mark_activity_read(actor, message_ids[])` | Inserts `activity_read` rows (idempotent) for the messages the actor can read; ignores the rest and the first 100 are used | Only messages the actor can read (`private.actor_can_read_channel`) | — (nothing is refused) | AC-51 |
 | `set_channel_mute(actor, channel, muted)` | Inserts or deletes the actor's `channel_mute` row (idempotent: `changed`) | The channel exists and the actor can read it (else `channel_not_found`, for a direct message too); the actor is a member of it (`not_a_member`) | — (denials audited by the route handler as `channel.mute_denied`) | AC-53 |
 | `set_dnd(actor, until)` | Upserts the actor's `do_not_disturb` row | `until` null, or after now and at most 72 hours away (`validation_failed`) | — | AC-54 |
@@ -322,7 +368,7 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 
 | Function | Returns | AC |
 |---|---|---|
-| `sidebar_state(ws)` | Per **channel** (`kind = 'channel'`) the caller belongs to: id, name, visibility, unread count, unseen mention count | AC-12, AC-23, AC-26 |
+| `sidebar_state(ws)` | Per **channel** (`kind = 'channel'`) the caller belongs to: id, name, visibility, unread count (system lines don't count, Slice 13), unseen mention count | AC-12, AC-23, AC-26 |
 | `dm_state(ws)` | Per direct message the caller is in, most recent activity first: id, kind, unread count, unseen mention count, the other participants (id, display name, avatar colour, role) | AC-23, AC-26, AC-45 |
 | `dm_candidates(ws, prefix)` | People the caller may message (`private.may_message`), name starts with prefix, max 20 | AC-42, AC-44 |
 | `mention_candidates(channel, prefix)` | Channel members whose name starts with prefix, max 8 | AC-22, AC-21 |
@@ -362,6 +408,9 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `activity_read` | `user_id = auth.uid()` (own rows; the feed itself is limited by `message` RLS) | AC-51 |
 | `channel_mute` | `user_id = auth.uid()` and `private.can_read_channel(channel_id)`: the mute list is private to its owner | AC-53 |
 | `do_not_disturb` | In force (`until is null or until > now()`) **and** (`user_id = auth.uid()` or the caller can read that person's `profile`): teammates see the mark, guests only for people they share a channel with, outsiders nothing, and only `until` is exposed (Q-S11-14) | AC-54, AC-09 |
+| `user_status` | In force (`clear_at is null or clear_at > now()`) **and** (`user_id = auth.uid()` or the caller can read that person's `profile`): the same rule as `do_not_disturb`, so teammates see it, guests only for people they share a channel with, outsiders nothing | AC-58, AC-09 |
+| `message_pin` | `private.can_read_channel(channel_id)`: whoever can read the conversation sees its pins | AC-60 |
+| `saved_message` | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private to the owner, and a message the owner can no longer read drops out of the list by RLS, not by the UI | AC-61 |
 | `attachment` | `status = 'attached' and private.can_read_channel(channel_id)`: whoever can read the message sees its files; unattached uploads are visible to nobody through the API (the composer shows a local preview) | AC-57 |
 | `attachment_cleanup` | never | AC-57 |
 | `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
@@ -396,7 +445,7 @@ All topics are **private** (clients join with `config: { private: true }`).
 | `user:{uuid}` | `uuid = auth.uid()` | never (server only) |
 | `workspace:{uuid}` | `private.ws_role(uuid) is not null` | `extension = 'presence'` and same check |
 
-`dnd.changed` (Slice 11) is sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read` and `mute.changed`.
+`dnd.changed` (Slice 11) and `status.changed` (Slice 13) are sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read`, `mute.changed` and `saved.changed`.
 
 Realtime checks these once, when a client joins a topic (and when its token refreshes), with a probe row that has only `topic` and `extension`. A send policy therefore can't depend on `event` or `payload`; that is why typing has its own topic (ADR-0015).
 
@@ -418,6 +467,10 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `activity_read` insert | `activity.read` | `user:{user_id}` | `messageId` |
 | `channel_mute` insert / delete | `mute.changed` | `user:{user_id}` | `channelId, muted` |
 | `do_not_disturb` insert / update / delete | `dnd.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
+| `message` insert (kind `user` or `system`) | `message.created` also carries `kind` (Slice 13): clients skip a `system` line for unread counts and re-read the channel view for it (the topic changed) | `channel:{channel_id}` | as above plus `kind` |
+| `message_pin` insert / delete | `pin.changed` | `channel:{channel_id}` | `messageId` |
+| `saved_message` insert / delete | `saved.changed` | `user:{user_id}` | `messageId` |
+| `user_status` insert / update / delete | `status.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
@@ -444,6 +497,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-11 | `slice11_activity_notifications` | `activity_read`, `channel_mute`, `do_not_disturb` (each with RLS and SELECT-only grants), `mark_activity_read`, `set_channel_mute`, `set_dnd`, `clear_dnd`, `activity_feed`, `activity_unread_count`, `message_mention_user_idx`, the Slice 11 events (Release 2, Slice 11, ADR-0019; expand only) |
 | R2-12 | `slice12_files` | bucket `attachments`, `attachment` and `attachment_cleanup` (RLS, SELECT-only grant), `message_body_length` relaxed, `create_attachment`, `complete_attachment`, `discard_attachment`, `sweep_attachments`, `finish_attachment_cleanup`; `post_message`, `edit_message`, `delete_message` replaced (Release 2, Slice 12, ADR-0020; expand only) |
 | R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
+| R2-14 | `slice13_profiles_pins_saved` | `profile.title` / `time_zone`, `user_status`, `message_pin`, `saved_message` (RLS, SELECT-only grants), `message.kind` / `system_text`, `update_profile`, `set_status`, `clear_status`, `pin_message`, `unpin_message`, `save_message`, `unsave_message`; `update_channel_topic`, `post_message`, `edit_message`, `delete_message`, `private.reaction_target`, `sidebar_state` and the `message.created` trigger replaced; cleanup and broadcast triggers (Release 2, Slice 13; expand only: new columns have defaults) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

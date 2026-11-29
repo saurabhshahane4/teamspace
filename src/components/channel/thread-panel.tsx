@@ -147,6 +147,8 @@ export function ThreadPanel(props: ThreadPanelProps) {
       mentions: [],
       attachments,
       clientMsgId,
+      kind: "user",
+      system: null,
       status: "sending",
     };
     setDraft(EMPTY_DRAFT);

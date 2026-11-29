@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { parseDndChanged } from "@/lib/contracts/activity";
+import { parseStatusChanged, type UserStatus } from "@/lib/contracts/profile";
 import { type PresenceStatus, workspaceTopic } from "@/lib/contracts/realtime";
 import type { DndState } from "@/lib/notifications/decide";
 import { getBrowserClient } from "@/lib/supabase/browser";
@@ -42,6 +43,14 @@ interface PresenceValue {
   setDnd: (until: string | null) => Promise<boolean>;
   /** Turns it off through `DELETE /api/me/dnd`; false on failure. */
   clearDnd: () => Promise<boolean>;
+  /** AC-58: this person's status while it is in force (for anyone whose profile the viewer can read). */
+  customStatusOf: (userId: string) => UserStatus | null;
+  /** The viewer's own status, while in force. */
+  ownStatus: UserStatus | null;
+  /** Sets the viewer's status through `PUT /api/me/status`; false on failure. */
+  setStatus: (status: UserStatus) => Promise<boolean>;
+  /** Clears it through `DELETE /api/me/status`; false on failure. */
+  clearStatus: () => Promise<boolean>;
 }
 
 const PresenceContext = createContext<PresenceValue | null>(null);
@@ -70,6 +79,10 @@ export function PresenceProvider({
   const [dnd, setDnd] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const [now, setNow] = useState(() => Date.now());
   const refreshDnd = useRef<() => Promise<void>>(async () => {});
+  // AC-58: custom statuses (user id → status), read under RLS like the DND rows, so a person
+  // appears only when the viewer may read their profile; `now` moves when one of them ends.
+  const [statuses, setStatuses] = useState<ReadonlyMap<string, UserStatus>>(() => new Map());
+  const refreshStatuses = useRef<() => Promise<void>>(async () => {});
   const own = useRef<OwnStatus | null>(null);
   const track = useRef<(status: PresenceStatus) => void>(() => {});
 
@@ -102,6 +115,10 @@ export function PresenceProvider({
       current.on("broadcast", { event: "dnd.changed" }, ({ payload }) => {
         if (parseDndChanged(payload)) void refreshDnd.current();
       });
+      // AC-58: `status.changed` carries a user id only; the rows are read again under RLS.
+      current.on("broadcast", { event: "status.changed" }, ({ payload }) => {
+        if (parseStatusChanged(payload)) void refreshStatuses.current();
+      });
       current.subscribe((state) => {
         if (cancelled) return;
         joined = state === "SUBSCRIBED";
@@ -110,6 +127,7 @@ export function PresenceProvider({
         if (joined) {
           void current.track({ userId: viewer.id, status: status.status() });
           void refreshDnd.current(); // events may have been missed while it was down
+          void refreshStatuses.current();
         }
       });
     })();
@@ -141,6 +159,42 @@ export function PresenceProvider({
       refreshDnd.current = async () => {};
     };
   }, [workspaceId, viewer.id]);
+
+  useEffect(() => {
+    const supabase = getBrowserClient();
+    let latest = 0;
+    refreshStatuses.current = async () => {
+      const request = ++latest;
+      const { data, error } = await supabase
+        .from("user_status")
+        .select("user_id, emoji, text, clear_at");
+      if (error || request !== latest) return;
+      setStatuses(
+        new Map(
+          (data ?? []).map((row) => [
+            row.user_id,
+            { emoji: row.emoji, text: row.text, clearAt: row.clear_at },
+          ]),
+        ),
+      );
+      setNow(Date.now());
+    };
+    void refreshStatuses.current();
+    return () => {
+      latest = Number.MAX_SAFE_INTEGER;
+      refreshStatuses.current = async () => {};
+    };
+  }, [workspaceId, viewer.id]);
+
+  // A status leaves by itself when its time comes: wake up at the earliest end still ahead.
+  useEffect(() => {
+    const ends = [...statuses.values()]
+      .map((status) => (status.clearAt === null ? NaN : Date.parse(status.clearAt)))
+      .filter((at) => at > Date.now());
+    if (ends.length === 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(...ends) - Date.now() + 250);
+    return () => clearTimeout(timer);
+  }, [statuses, now]);
 
   // The mark leaves by itself when a do not disturb ends: wake up at the earliest end still ahead.
   useEffect(() => {
@@ -199,6 +253,58 @@ export function PresenceProvider({
     [request, viewer.id],
   );
 
+  const customStatusOf = useCallback(
+    (userId: string) => {
+      const status = statuses.get(userId);
+      if (!status) return null;
+      return status.clearAt === null || Date.parse(status.clearAt) > now ? status : null;
+    },
+    [statuses, now],
+  );
+
+  // As DND: the viewer's own change is applied as soon as the API says yes, then re-read.
+  const sendStatus = useCallback(
+    async (init: RequestInit, apply: (current: Map<string, UserStatus>) => void) => {
+      try {
+        const response = await fetch("/api/me/status", {
+          ...init,
+          headers: { "content-type": "application/json" },
+        });
+        if (!response.ok) return false;
+        setStatuses((current) => {
+          const next = new Map(current);
+          apply(next);
+          return next;
+        });
+        setNow(Date.now());
+        void refreshStatuses.current();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [],
+  );
+  const setOwnStatus = useCallback(
+    (status: UserStatus) =>
+      sendStatus(
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            emoji: status.emoji,
+            text: status.text,
+            clearAt: status.clearAt,
+          }),
+        },
+        (map) => map.set(viewer.id, status),
+      ),
+    [sendStatus, viewer.id],
+  );
+  const clearOwnStatus = useCallback(
+    () => sendStatus({ method: "DELETE" }, (map) => map.delete(viewer.id)),
+    [sendStatus, viewer.id],
+  );
+
   const choose = useCallback((status: PresenceStatus) => {
     own.current?.choose(status);
     setChosen(status);
@@ -213,6 +319,7 @@ export function PresenceProvider({
     () => (dndOf(viewer.id) ? { until: dnd.get(viewer.id) ?? null } : null),
     [dndOf, dnd, viewer.id],
   );
+  const ownStatus = useMemo(() => customStatusOf(viewer.id), [customStatusOf, viewer.id]);
   const value = useMemo(
     () => ({
       viewer,
@@ -223,8 +330,25 @@ export function PresenceProvider({
       ownDnd,
       setDnd: setOwnDnd,
       clearDnd: clearOwnDnd,
+      customStatusOf,
+      ownStatus,
+      setStatus: setOwnStatus,
+      clearStatus: clearOwnStatus,
     }),
-    [viewer, statusOf, chosen, choose, dndOf, ownDnd, setOwnDnd, clearOwnDnd],
+    [
+      viewer,
+      statusOf,
+      chosen,
+      choose,
+      dndOf,
+      ownDnd,
+      setOwnDnd,
+      clearOwnDnd,
+      customStatusOf,
+      ownStatus,
+      setOwnStatus,
+      clearOwnStatus,
+    ],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;

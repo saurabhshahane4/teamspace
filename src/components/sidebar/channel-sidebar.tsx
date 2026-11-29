@@ -1,4 +1,4 @@
-import { Compass, Search, UserPlus } from "lucide-react";
+import { Bookmark, Compass, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ActivityLink } from "./activity-link";
@@ -36,6 +36,8 @@ interface ChannelSidebarProps {
   searchActive?: boolean;
   /** Marks "Activity" as the current page (SCR-11). */
   activityActive?: boolean;
+  /** Marks "Saved" as the current page (SCR-16). */
+  savedActive?: boolean;
 }
 
 /**
@@ -57,12 +59,23 @@ export function ChannelList({
   inviteActive = false,
   searchActive = false,
   activityActive = false,
+  savedActive = false,
 }: ChannelSidebarProps) {
   return (
     <>
       <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
         {/* Slice 11 (SCR-02, AC-51): everyone has an Activity view, guests too. */}
         <ActivityLink workspaceId={workspaceId} active={activityActive} />
+        {/* Slice 13 (SCR-02, AC-61): everyone has a private Saved list, guests too. */}
+        <Link
+          href={`/w/${workspaceId}/saved`}
+          data-sidebar-item
+          aria-current={savedActive ? "page" : undefined}
+          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+        >
+          <Bookmark aria-hidden size={14} className="shrink-0" />
+          Saved
+        </Link>
         {/* Slice 10 (SCR-02, AC-48): everyone searches, guests too (they find only what they can read). */}
         <Link
           href={`/w/${workspaceId}/search`}
