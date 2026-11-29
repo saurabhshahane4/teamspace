@@ -443,6 +443,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 
 | R2-11 | `slice11_activity_notifications` | `activity_read`, `channel_mute`, `do_not_disturb` (each with RLS and SELECT-only grants), `mark_activity_read`, `set_channel_mute`, `set_dnd`, `clear_dnd`, `activity_feed`, `activity_unread_count`, `message_mention_user_idx`, the Slice 11 events (Release 2, Slice 11, ADR-0019; expand only) |
 | R2-12 | `slice12_files` | bucket `attachments`, `attachment` and `attachment_cleanup` (RLS, SELECT-only grant), `message_body_length` relaxed, `create_attachment`, `complete_attachment`, `discard_attachment`, `sweep_attachments`, `finish_attachment_cleanup`; `post_message`, `edit_message`, `delete_message` replaced (Release 2, Slice 12, ADR-0020; expand only) |
+| R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

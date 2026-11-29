@@ -114,7 +114,20 @@ The owner delegated these: **decided by Claude on the owner's behalf, 2026-11-29
 
 ## 7. Results (local, 2026-11-29, owner's Mac; CI is blocked by GitHub billing)
 
-Filled in at the end of the slice.
+| Command | Result |
+|---|---|
+| `pnpm lint && pnpm typecheck` | green |
+| `pnpm test` | 50 files, 482 tests passed |
+| `supabase db reset` then `supabase test db` | 49 files, 1056 tests passed (`attachments.test.sql` 73) |
+| `pnpm test:integration` (fresh seed) | 17 files, 212 tests passed (`attachments.test.ts` 31). Re-running the suite on a database that already holds earlier runs failed one older test, `direct-messages.test.ts` AC-45 c4, which reads the newest audit row without an `ORDER BY`; it passes on a fresh seed and alone |
+| `pnpm db:check-rls` | passed |
+| `pnpm trace` | green; AC-55 50 tests, AC-56 14, AC-57 15 |
+| `pnpm exec playwright test e2e/files.spec.ts --workers=1` on a production build | 8 of 8 passed (axe at 360 and 1280 px included) |
+| the whole e2e suite, 201 tests, `--workers=2`, production build | 186 passed, 9 failed (activity-notifications 2, direct-messages 1, join-requests 2, private-channel 1, send-reliability 1, threads 1, unreads 1), none in `files.spec.ts`; every failing file passed when re-run alone with `--workers=1` (send-reliability and private-channel 13 tests, threads, unreads and direct-messages 22, activity-notifications and join-requests 25), the same load-dependent pattern as Slice 11 |
+
+Found while testing and fixed: reading the first bytes of an object with `reader.cancel()` hung inside Next's patched `fetch` for any file over 32 bytes, so `complete` never answered (aborting the request instead fixed it); and the 30-upload cap locked a person out for a day after abandoned composers (Q-S12-6 now reclaims their own stale uploads at the cap, second migration).
+
+Not done here: the keyboard and VoiceOver pass, a real-browser check of drag and drop and paste from the OS (the tests dispatch the events), a staging smoke test, and a timer for the sweep.
 
 ## 8. After this slice
 
