@@ -1,9 +1,15 @@
 import { NotificationPrompt } from "@/components/notifications/notification-controls";
+import { ThemeSync } from "@/components/settings/theme-sync";
+import { AccessWatch } from "@/components/workspace/access-watch";
+import { DeactivatedNotice } from "@/components/workspace/deactivated-notice";
 import { ProfileCardProvider } from "@/components/profile/profile-card";
 import { DefaultTimeZone } from "@/components/profile/default-time-zone";
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
 import { ActivityCountProvider } from "@/lib/activity/counts";
 import { readMutedIds, readUnreadCount } from "@/lib/activity/read";
+import { parseDensity, parseTheme } from "@/lib/settings/theme";
+import { AvatarsProvider } from "@/lib/profile/avatars";
+import { DeactivatedProvider } from "@/lib/profile/deactivated";
 import { MuteProvider } from "@/lib/notifications/mutes";
 import { NotificationsProvider } from "@/lib/notifications/provider";
 import { PresenceProvider } from "@/lib/presence/provider";
@@ -23,16 +29,59 @@ export default async function WorkspaceLayout({
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return children; // each page sends a signed-out visitor to SCR-01
-  const [{ data: profile }, unread, muted] = await Promise.all([
-    supabase
-      .from("profile")
-      .select("last_workspace_id, display_name, avatar_color, time_zone")
-      .eq("id", auth.user.id)
-      .maybeSingle(),
-    // Slice 11: the sidebar's Activity count and the muted channels, read as the person (RLS).
-    readUnreadCount(supabase, workspaceId),
-    readMutedIds(supabase),
-  ]);
+
+  // AC-71: a person an admin has deactivated here has no workspace_member row any more, so every
+  // read below would come back empty. They see why instead of an empty app (the pages themselves
+  // answer not-found to anyone who was never a member).
+  const { data: live } = await supabase
+    .from("workspace_member")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", auth.user.id)
+    .maybeSingle();
+  if (!live) {
+    const { data: dead } = await supabase
+      .from("workspace_member_deactivated")
+      .select("user_id")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", auth.user.id)
+      .maybeSingle();
+    if (!dead) return children;
+    const { data: others } = await supabase
+      .from("workspace_member")
+      .select("workspace_id, workspace(name)")
+      .eq("user_id", auth.user.id);
+    return (
+      <DeactivatedNotice
+        others={(others ?? []).flatMap((row) =>
+          row.workspace ? [{ id: row.workspace_id, name: row.workspace.name }] : [],
+        )}
+      />
+    );
+  }
+
+  const [{ data: profile }, unread, muted, { data: pictures }, { data: deactivated }] =
+    await Promise.all([
+      supabase
+        .from("profile")
+        .select(
+          "last_workspace_id, display_name, avatar_color, time_zone, theme, density, notify_dms, notify_mentions, notify_replies",
+        )
+        .eq("id", auth.user.id)
+        .maybeSingle(),
+      // Slice 11: the sidebar's Activity count and the muted channels, read as the person (RLS).
+      readUnreadCount(supabase, workspaceId),
+      readMutedIds(supabase),
+      // AC-66: who has a picture (the profiles the viewer may read, AC-09) and AC-71: who is deactivated.
+      supabase.from("profile").select("id, avatar_updated_at").not("avatar_path", "is", null),
+      supabase
+        .from("workspace_member_deactivated")
+        .select("user_id")
+        .eq("workspace_id", workspaceId),
+    ]);
+  const pictureVersions = Object.fromEntries(
+    (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
+  );
   const opened = profile?.last_workspace_id === workspaceId;
 
   // AC-24: presence on workspace:{id} for every workspace page, kept across navigation; the
@@ -52,7 +101,25 @@ export default async function WorkspaceLayout({
         <UserEventsProvider userId={auth.user.id}>
           <MuteProvider initial={muted}>
             <ActivityCountProvider workspaceId={workspaceId} initial={unread}>
-              <NotificationsProvider userId={auth.user.id}>
+              <NotificationsProvider
+                userId={auth.user.id}
+                kinds={
+                  profile
+                    ? {
+                        notifyDms: profile.notify_dms,
+                        notifyMentions: profile.notify_mentions,
+                        notifyReplies: profile.notify_replies,
+                      }
+                    : null
+                }
+              >
+                {/* AC-68: this browser follows the profile's theme and spacing (ADR-0021). */}
+                <ThemeSync
+                  theme={parseTheme(profile?.theme)}
+                  density={parseDensity(profile?.density)}
+                />
+                {/* AC-71: heartbeat and access.changed, so a deactivation reaches an open tab. */}
+                <AccessWatch workspaceId={workspaceId} />
                 {!opened && <OpenWorkspace workspaceId={workspaceId} />}
                 {/* AC-59 (Q-S13-7): a person with no saved time zone gets the browser's, once. */}
                 {!profile?.time_zone && <DefaultTimeZone />}
@@ -61,21 +128,25 @@ export default async function WorkspaceLayout({
                   {/* AC-58, AC-59: the profile card every name and avatar opens (SCR-17); AC-61: the
                       viewer's saved ids for the whole layout. */}
                   <SavedProvider>
-                    <ProfileCardProvider workspaceId={workspaceId} viewerId={auth.user.id}>
-                      {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
+                    <AvatarsProvider versions={pictureVersions}>
+                      <DeactivatedProvider ids={(deactivated ?? []).map((row) => row.user_id)}>
+                        <ProfileCardProvider workspaceId={workspaceId} viewerId={auth.user.id}>
+                          {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
           backdrop and a rounded window holding the page's sidebar and main area. On narrow
           screens the window fills the screen. */}
-                      <div className="flex h-dvh flex-col bg-chrome">
-                        <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
-                          <span className="body-strong text-sidebar-strong">teamspace</span>
-                        </div>
-                        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
-                          {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
-                          <NotificationPrompt />
-                          {children}
-                        </div>
-                      </div>
-                    </ProfileCardProvider>
+                          <div className="flex h-dvh flex-col bg-chrome">
+                            <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
+                              <span className="body-strong text-sidebar-strong">teamspace</span>
+                            </div>
+                            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
+                              {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
+                              <NotificationPrompt />
+                              {children}
+                            </div>
+                          </div>
+                        </ProfileCardProvider>
+                      </DeactivatedProvider>
+                    </AvatarsProvider>
                   </SavedProvider>
                 </ShortcutsProvider>
               </NotificationsProvider>

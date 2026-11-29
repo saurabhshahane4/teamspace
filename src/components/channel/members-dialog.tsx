@@ -439,7 +439,7 @@ function AddPeople({
           <ul aria-label="People" className="flex flex-col gap-200">
             {matches.map((person) => (
               <li key={person.id} className="flex items-center gap-200">
-                <Avatar name={person.displayName} color={person.avatarColor} />
+                <Avatar name={person.displayName} color={person.avatarColor} person={person.id} />
                 <span className="body flex-1 truncate">{person.displayName}</span>
                 {inChannel.has(person.id) ? (
                   <span className="small text-ink-muted">In channel</span>

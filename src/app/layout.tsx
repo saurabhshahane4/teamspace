@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
+import {
+  DENSITY_COOKIE,
+  THEME_COOKIE,
+  documentAttributes,
+  parseDensity,
+  parseTheme,
+} from "@/lib/settings/theme";
 import { themeScript } from "./theme-script";
 
 // ADR-0011 (A18): next/font downloads IBM Plex at build time and serves it from our own domain.
@@ -25,13 +33,22 @@ export const metadata: Metadata = {
   description: "Team messaging with channels, threads, mentions and strict access rules.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // ADR-0021: the person's choice is mirrored in cookies, so a chosen Light or Dark is written into
+  // the first HTML (no flash); Match system (the default) is left to themeScript, which runs
+  // before first paint and sets data-theme from the system setting.
+  const store = await cookies();
+  const attributes = documentAttributes(
+    parseTheme(store.get(THEME_COOKIE)?.value),
+    parseDensity(store.get(DENSITY_COOKIE)?.value),
+  );
   return (
-    // data-theme is set by themeScript before React hydrates, so the attribute differs from the server render.
+    // For Match system, themeScript sets data-theme before React hydrates, so it differs from the server render.
     <html
       lang="en"
       className={`${plexSans.variable} ${plexMono.variable}`}
       suppressHydrationWarning
+      {...attributes}
     >
       <head>
         <script>{themeScript}</script>

@@ -208,7 +208,11 @@ function ActivityRow({
       onClick={onOpen}
       className="flex items-start gap-300 px-200 py-300 hover:bg-sidebar-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
     >
-      <Avatar name={item.author?.displayName ?? "?"} color={item.author?.avatarColor ?? 1} />
+      <Avatar
+        name={item.author?.displayName ?? "?"}
+        color={item.author?.avatarColor ?? 1}
+        person={item.author?.id}
+      />
       <span className="flex min-w-0 flex-1 flex-col gap-050">
         <span className="flex items-center gap-150">
           <Icon aria-hidden size={14} className="shrink-0 text-ink-muted" />

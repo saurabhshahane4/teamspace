@@ -3,7 +3,7 @@
 // by the composer itself (it depends on the field being empty) but is listed here for `?`.
 
 export type GlobalShortcut =
-  "switcher" | "sidebar-next" | "sidebar-previous" | "list" | "mark-read";
+  "switcher" | "settings" | "sidebar-next" | "sidebar-previous" | "list" | "mark-read";
 
 /** The parts of a keyboard event the matcher needs, so it can be tested without a DOM. */
 export interface KeyInfo {
@@ -35,6 +35,9 @@ export function matchShortcut(event: KeyInfo): GlobalShortcut | null {
 
   if (key.toLowerCase() === "k" && (ctrlKey || metaKey) && !altKey && !shiftKey) return "switcher";
 
+  // AC-65: Ctrl/⌘+, opens Settings from anywhere, text fields included (it is a modified key).
+  if (key === "," && (ctrlKey || metaKey) && !altKey && !shiftKey) return "settings";
+
   if ((key === "ArrowDown" || key === "ArrowUp") && altKey && !ctrlKey && !metaKey && !shiftKey)
     return key === "ArrowDown" ? "sidebar-next" : "sidebar-previous";
 
@@ -48,7 +51,7 @@ export function matchShortcut(event: KeyInfo): GlobalShortcut | null {
 }
 
 export interface ShortcutEntry {
-  id: "switcher" | "edit-last" | "mark-read" | "sidebar" | "list";
+  id: "switcher" | "settings" | "edit-last" | "mark-read" | "sidebar" | "list";
   /** What it does, as the `?` list says it. */
   label: string;
   keys: string[];
@@ -59,6 +62,7 @@ export interface ShortcutEntry {
 /** Every shortcut, for the `?` list (AC-63). */
 export const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: "switcher", label: "Open the quick switcher", keys: ["Ctrl", "K"], macKeys: ["⌘", "K"] },
+  { id: "settings", label: "Open Settings", keys: ["Ctrl", ","], macKeys: ["⌘", ","] },
   { id: "edit-last", label: "Edit your last message (in an empty composer)", keys: ["↑"] },
   { id: "mark-read", label: "Mark the conversation as read", keys: ["Esc"] },
   { id: "sidebar", label: "Move between sidebar items", keys: ["Alt", "↑ / ↓"] },

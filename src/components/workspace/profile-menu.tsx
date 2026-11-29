@@ -1,6 +1,7 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Settings, X } from "lucide-react";
+import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Avatar } from "@/components/channel/message-list";
@@ -16,6 +17,7 @@ import {
   type DndChoiceValue,
 } from "@/lib/notifications/tomorrow";
 import { usePresence } from "@/lib/presence/provider";
+import { useShortcuts } from "@/lib/shortcuts/provider";
 
 const STATUSES: { value: PresenceStatus; label: string }[] = [
   { value: "online", label: "Online" },
@@ -26,11 +28,12 @@ const STATUSES: { value: PresenceStatus; label: string }[] = [
  * SCR-02 header: the user's avatar with presence, opening SCR-10 · Profile + presence (J-12
  * step 3, AC-24): avatar, display name, status (online / away) and "Sign out". A chosen away
  * holds until online is chosen; online hands back to the idle timer (ADR-0014). Name and avatar
- * editing aren't designed (handoff), and the status isn't stored, so there are no saving states.
+ * editing moved to Settings (SCR-15, Slice 14), which this dialog links to.
  * Narrow: a full-screen sheet.
  */
 export function ProfileMenu() {
   const presence = usePresence();
+  const shortcuts = useShortcuts();
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   // AC-54: which choice was made in this dialog (an end already in force is matched below).
@@ -168,6 +171,18 @@ export function ProfileMenu() {
           </fieldset>
 
           <NotificationSwitch />
+
+          {/* AC-65 (SCR-10): name, avatar and every preference live in Settings. */}
+          {shortcuts && (
+            <Link
+              href={`/w/${shortcuts.workspaceId}/settings`}
+              onClick={() => dialog.current?.close()}
+              className="flex h-control w-fit items-center gap-200 rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            >
+              <Settings aria-hidden size={16} />
+              Settings
+            </Link>
+          )}
 
           <div>
             <SignOutButton />

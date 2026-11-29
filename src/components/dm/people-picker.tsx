@@ -183,7 +183,7 @@ export function PeoplePicker({
               }}
               className="flex h-row cursor-pointer items-center gap-150 px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
             >
-              <Avatar name={person.displayName} color={person.avatarColor} />
+              <Avatar name={person.displayName} color={person.avatarColor} person={person.id} />
               <span className="truncate">{person.displayName}</span>
               {person.role === "guest" && <span className="small">Guest</span>}
             </li>

@@ -253,7 +253,11 @@ export function Composer(props: ComposerProps) {
                   }}
                   className="flex h-row cursor-pointer items-center gap-200 rounded-sm px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
                 >
-                  <Avatar name={person.display_name} color={person.avatar_color} />
+                  <Avatar
+                    name={person.display_name}
+                    color={person.avatar_color}
+                    person={person.id}
+                  />
                   {person.display_name}
                 </li>
               ))}

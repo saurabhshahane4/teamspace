@@ -17,6 +17,16 @@ const press = (key: string, init: Partial<KeyInfo> = {}): KeyInfo => ({
 const inField = { tagName: "TEXTAREA", isContentEditable: false } as const;
 
 describe("AC-63 · matchShortcut", () => {
+  it("AC-65 · Ctrl+, and ⌘+, open Settings, even from a text field; a bare comma or a shifted one doesn't", () => {
+    expect(matchShortcut(press(",", { ctrlKey: true }))).toBe("settings");
+    expect(matchShortcut(press(",", { metaKey: true }))).toBe("settings");
+    expect(matchShortcut(press(",", { ctrlKey: true, target: inField }))).toBe("settings");
+    expect(matchShortcut(press(","))).toBeNull();
+    expect(matchShortcut(press(",", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(matchShortcut(press(",", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(matchShortcut(press(",", { ctrlKey: true, isComposing: true }))).toBeNull();
+  });
+
   it("AC-63 · Ctrl+K and ⌘+K open the quick switcher, even from a text field", () => {
     expect(matchShortcut(press("k", { ctrlKey: true }))).toBe("switcher");
     expect(matchShortcut(press("k", { metaKey: true }))).toBe("switcher");
@@ -89,7 +99,7 @@ describe("AC-63 · matchShortcut", () => {
 describe("AC-63 · the list of shortcuts", () => {
   it("AC-63 · lists every shortcut of the AC, each once, with a label and keys", () => {
     expect(SHORTCUTS.map((s) => s.id).sort()).toEqual(
-      ["edit-last", "list", "mark-read", "sidebar", "switcher"].sort(),
+      ["edit-last", "list", "mark-read", "settings", "sidebar", "switcher"].sort(),
     );
     for (const shortcut of SHORTCUTS) {
       expect(shortcut.label.length).toBeGreaterThan(5);

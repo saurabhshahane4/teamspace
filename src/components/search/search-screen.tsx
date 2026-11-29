@@ -209,7 +209,11 @@ function ResultCard({
       href={resultHref(workspaceId, result)}
       className="flex gap-200 rounded-md border border-transparent p-200 hover:border-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
     >
-      <Avatar name={author?.displayName ?? "?"} color={author?.avatarColor ?? 1} />
+      <Avatar
+        name={author?.displayName ?? "?"}
+        color={author?.avatarColor ?? 1}
+        person={author?.id}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-200 gap-y-0">
           <span className="body-strong">{author?.displayName ?? "Someone"}</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -86,6 +87,7 @@ export function ShortcutsProvider({
   workspaceId: string;
   children: ReactNode;
 }) {
+  const router = useRouter();
   const [listOpen, setListOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -123,6 +125,11 @@ export function ShortcutsProvider({
         return;
       }
       if (modal) return;
+      if (shortcut === "settings") {
+        event.preventDefault(); // the browser's own Ctrl/⌘+, would open its preferences
+        router.push(`/w/${workspaceId}/settings`);
+        return;
+      }
       if (shortcut === "list") {
         event.preventDefault();
         setListOpen(true);
@@ -143,7 +150,7 @@ export function ShortcutsProvider({
       document.removeEventListener("keydown", onKeyDown);
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
-  }, []);
+  }, [router, workspaceId]);
 
   const value = useMemo<ShortcutsValue>(
     () => ({ userId, workspaceId, registerMarkRead }),
