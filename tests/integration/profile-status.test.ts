@@ -65,7 +65,7 @@ describe("PATCH /api/me/profile", () => {
       { title: "t".repeat(81) },
       { title: "bad\u0007bell" },
       {},
-      { displayName: "Someone else" },
+      { email: "someone@else.test" },
       { title: "ok", extra: 1 },
       { timeZone: 5 },
     ]) {
