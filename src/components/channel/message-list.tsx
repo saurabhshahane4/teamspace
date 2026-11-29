@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Loader2, MessageSquare, Moon, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
@@ -251,6 +251,26 @@ export function Avatar({ name, color, userId }: { name: string; color: number; u
     <span className="relative flex shrink-0 self-start">
       {face}
       <PresenceDot userId={userId} />
+      <DndMark userId={userId} />
+    </span>
+  );
+}
+
+/**
+ * AC-54: a small moon at the avatar's bottom left while the person is in do not disturb, for anyone
+ * who can read their profile (the rows are read under RLS). Its name doesn't rely on the icon.
+ */
+export function DndMark({ userId }: { userId: string }) {
+  const presence = usePresence();
+  if (!presence?.dndOf(userId)) return null;
+  return (
+    <span
+      role="img"
+      aria-label="Do not disturb"
+      data-dnd
+      className="absolute -bottom-050 -left-050 flex size-300 items-center justify-center rounded-pill border-2 border-surface bg-surface text-ink-muted"
+    >
+      <Moon aria-hidden size={8} />
     </span>
   );
 }

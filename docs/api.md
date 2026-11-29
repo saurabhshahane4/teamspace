@@ -181,6 +181,14 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 }
 ```
 
+### 3.5a Activity and mute (Slice 11, ADR-0019)
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/activity/read` | signed in | `{ messageIds: string[] }` (1 to 100) → 204. Marks those activity items read for the caller; messages the caller can't read are ignored, so the call never tells them whether a message exists. Idempotent | 400 | AC-51 |
+| `PUT /api/channels/:id/mute` | channel member (any role), or participant of a conversation | — → 204. Idempotent | 403 `not_a_member` (a public channel the caller can read but isn't in; audited as `channel.mute_denied`), 404 `channel_not_found` (a private channel or conversation the caller isn't in, an admin included, a guest outside it; audited as `channel.mute_denied` when the channel exists) | AC-53 |
+| `DELETE /api/channels/:id/mute` | same | — → 204. Idempotent | same | AC-53 |
+
 ### 3.6 Invitations
 
 | Method · Path | Who | Body → Response | Errors | AC |
@@ -195,6 +203,8 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 | Method · Path | Who | Body → Response | AC |
 |---|---|---|---|
 | `PATCH /api/me` | signed in | `{ displayName }` → 200 `Profile` | SCR-10 |
+| `PUT /api/me/dnd` | signed in | `{ until: string \| null }` → 200 `{ until }`. `until` is an ISO 8601 time in the future and at most 72 hours away, or `null` for "until turned off". The browser works out "30 minutes", "1 hour" and "tomorrow" (09:00 the next calendar day in its own time zone) and sends the time (Q-S11-13) | 400 `validation_failed` (past, too far, not a time) | AC-54 |
+| `DELETE /api/me/dnd` | signed in | — → 204. Idempotent | | AC-54 |
 | `GET /api/health` | anyone | → 200 `{ ok: true, db: "up" }` or 503 | ADR-0013 |
 
 ---
@@ -210,6 +220,9 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | People to message | `rpc('dm_candidates', { ws, prefix })`: only people the caller may message (AC-44), max 20 | SCR-09 | AC-42, AC-44 |
 | Search | `rpc('search_messages', { ws, p_words, p_phrases, p_prefix, p_in, p_authors, p_before_at, p_before_id, p_limit })`: messages and thread replies the caller can read now, newest first, 20 per page (asks for 21). The application parses the box text (`src/lib/search/query.ts`), resolves `from:@name` to ids through `profile` as the caller, and reads author names as the caller. There is no endpoint, no audit row and no new error code: what the caller can't read is simply absent (ADR-0018) | SCR-08 | AC-48, AC-07, AC-21, AC-45 |
 | Quick switcher | `channel` where `workspace_id`, `kind = 'channel'` (own and public channels under RLS), `rpc('dm_state')`, `rpc('find_people', { ws, q })` (max 8); choosing a person calls `POST /api/workspaces/:wsId/dms` (§3.3a) | SCR-04 | AC-50, AC-44 |
+| Activity | `rpc('activity_feed', { ws, p_before_at, p_before_id, p_limit, p_unread_only })` (20 per page, asks for 21) and `rpc('activity_unread_count', { ws })`. As search, the application reads author names and conversation titles as the caller; there is no endpoint, no audit row and no new error code | SCR-11, SCR-02 | AC-51 |
+| Mutes and DND | `channel_mute` (own rows), `do_not_disturb` (own and visible people's rows in force) | SCR-02, SCR-04, SCR-10 | AC-53, AC-54 |
+| Notification text | `message` by id, with its author's `profile` and its `channel`, read in the browser as the caller just before showing a notification; no row, no notification | ADR-0019 | AC-52 |
 | Open at a message | `message` by id (for its `seq`), then 25 top-level messages with `seq <=` it and 25 with `seq >` it, as for "Open at first unread"; the page reads `?at=<messageId>` | SCR-04 | AC-49, AC-19 |
 | Latest messages | `message` where `channel_id`, `parent_id is null`, order `seq desc`, limit 50 | SCR-04 | AC-17, AC-19 |
 | Older or newer page | same with `seq < cursor` or `seq > cursor` | SCR-04 | AC-19 |
@@ -261,6 +274,11 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `read_state.updated` | `user:{id}` | `{ channelId, lastReadSeq }` | Clear the count in every tab | AC-27 |
 | `mention.created` | `user:{id}` | `{ messageId, channelId }` | Bump mention badge | AC-23 |
 | `join_request.decided` | `user:{id}` | `{ requestId, channelId, status }` | Update the request state | AC-33 |
+| `activity.created` | `user:{id}` | `{ messageId, channelId }` | A reply in a thread the person is in: re-read the Activity count (and list) under RLS | AC-51 |
+| `activity.read` | `user:{id}` | `{ messageId }` | Items were opened in another tab or device: re-read the count and list | AC-51 |
+| `mute.changed` | `user:{id}` | `{ channelId, muted }` | Re-read mutes: bold, unread badge and notifications follow | AC-53 |
+| `dnd.changed` | `workspace:{id}` | `{ userId }` | Re-read `do_not_disturb` under RLS: show or clear the mark on that person's avatar; for the person themselves, stop or resume browser notifications | AC-54 |
+| (browser notification) | — | Not an event: `mention.created` and `dm.message.created` on `user:{id}` make a tab read the message under RLS and, if the rules in ADR-0019 say so, show it | Show one notification in one tab | AC-52 |
 | presence | `workspace:{id}` | `{ userId, status: "online" \| "away" }` | Update dots | AC-24 |
 
 **Client rules:** apply events idempotently by id and `changeSeq`; on a gap or a resubscribe, run catch-up (§4) before applying newer events; never trust an event's content, always refetch under RLS.

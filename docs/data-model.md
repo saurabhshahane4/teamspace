@@ -170,6 +170,36 @@ Index: `(user_id) where seen_at is null` for the badge count.
 
 Index: `(message_id)` for the per-message read. Counts are computed on read; there's no counter column. Rows of a soft-deleted message stay but nothing shows them (Q-S8-7).
 
+### 4.7b `activity_read` (Slice 11, AC-51)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-51 |
+| `message_id` | uuid | PK part, `references message on delete cascade` | AC-51 |
+| `read_at` | timestamptz | not null default `now()` | AC-51 |
+
+The activity items the person has opened (Q-S11-3). It stores no text and no channel; whether an item is still visible is decided by RLS on `message` when the feed is read. Index: the primary key.
+
+### 4.7c `channel_mute` (Slice 11, AC-53)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-53 |
+| `channel_id` | uuid | PK part, `references channel on delete cascade`; a channel or a direct message | AC-53 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+A trigger deletes the row when the person leaves the channel (`channel_member` delete), so a later rejoin starts unmuted. Private to its owner.
+
+### 4.7d `do_not_disturb` (Slice 11, AC-54)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK, `references profile on delete cascade` | AC-54 |
+| `until` | timestamptz | null = until turned off; otherwise the end, which `set_dnd` requires to be in the future and at most 72 hours away | AC-54 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+A row in force is `until is null or until > now()`. There is no job that deletes expired rows: RLS hides them, and `set_dnd` replaces them. One row per person, whatever the number of workspaces (Q-S11-13 to Q-S11-16).
+
 ### 4.8 `message_revision`
 
 | Column | Type | Rules |
@@ -249,6 +279,10 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `decide_join_request(actor, request, approve, request_id)` | Approves (adds member through `add_channel_member`) or declines | Actor is a channel member and not a guest; request still pending (`join_request_not_found`) and not expired (`join_request_expired`) | `join_request.approved` / `declined` (+ `channel.member_added`) | AC-33, AC-34, AC-14 (5) |
 | `start_dm(actor, ws, users[], request_id)` | One other person: the existing one-to-one, or a new `dm` (`created: false` / `true`; unique `dm_key`, `on conflict do nothing`). 2 to 7 others: a new `group_dm`. Every participant becomes a member | Actor is in the workspace (`workspace_not_found`); 1 to 7 distinct people other than the actor (`validation_failed`); `private.may_message` for each person, and for every pair that includes a guest in a group (`channel_not_found`) | `dm.created` (new only) | AC-42, AC-43, AC-44 |
 | `add_dm_participants(actor, channel, users[], request_id)` | Adds people to a `group_dm` | Actor is a participant (else `channel_not_found`, admins included); the conversation is a group (`forbidden_role` for a one-to-one); pair rule for each new person against everyone present (`channel_not_found`); already in (`already_member`); ≤ 8 in all (`limit_reached`) | `dm.participant_added` per person | AC-43, AC-44 |
+| `mark_activity_read(actor, message_ids[])` | Inserts `activity_read` rows (idempotent) for the messages the actor can read; ignores the rest and the first 100 are used | Only messages the actor can read (`private.actor_can_read_channel`) | — (nothing is refused) | AC-51 |
+| `set_channel_mute(actor, channel, muted)` | Inserts or deletes the actor's `channel_mute` row (idempotent: `changed`) | The channel exists and the actor can read it (else `channel_not_found`, for a direct message too); the actor is a member of it (`not_a_member`) | — (denials audited by the route handler as `channel.mute_denied`) | AC-53 |
+| `set_dnd(actor, until)` | Upserts the actor's `do_not_disturb` row | `until` null, or after now and at most 72 hours away (`validation_failed`) | — | AC-54 |
+| `clear_dnd(actor)` | Deletes the actor's row (idempotent) | — | — | AC-54 |
 | `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel, each a live **`kind = 'channel'`** channel (a DM can't be named, ADR-0017) | `invitation.created` | RULE-2, AC-28, AC-29 |
 | `resend_invitation(actor, invitation, token_hash)` | Revokes old, creates new with a fresh 7-day expiry | Actor is admin | `invitation.resent` | AC-30 |
 | `accept_invitation(user, token_hash)` | Adds workspace member and, for guests, channel members | Pending, not expired, email matches the user's | `invitation.accepted` | AC-28, AC-30, AC-38 |
@@ -263,6 +297,8 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 | `dm_candidates(ws, prefix)` | People the caller may message (`private.may_message`), name starts with prefix, max 20 | AC-42, AC-44 |
 | `mention_candidates(channel, prefix)` | Channel members whose name starts with prefix, max 8 | AC-22, AC-21 |
 | `search_messages(ws, words, phrases, prefix, in, authors, before_at, before_id, limit)` | Messages and thread replies in the workspace whose current text matches, newest first (keyset on `(created_at, id)`), max 51. **`security definer`, `authenticated` only**: it lists the channels `private.can_read_channel` allows for `auth.uid()` and searches only those (see §6); no actor argument. Returns ids, body, times, channel name (channels only), kind and visibility, not author names (read under `profile` RLS) | AC-48, AC-07, AC-21, AC-45 |
+| `activity_feed(ws, before_at, before_id, limit, unread_only)` | The caller's activity items in a workspace (Q-S11-1 to Q-S11-4): mentions of them, top-level messages in their conversations, replies in threads they started or replied in; not their own, not deleted, the last 30 days, newest first (keyset on `(created_at, id)`). Returns the message's id, channel, parent, kind (`mention`, `dm`, `reply`), body, author, time, the channel's name, kind and visibility, `muted` and `unread`. **`security invoker`**: `message`, `channel` and `message_mention` are read under the caller's RLS, so what they can't read isn't listed | AC-51, AC-07, AC-21, AC-45 |
+| `activity_unread_count(ws)` | How many feed items are unread (counted up to 100). Unread: not in `activity_read` and, for a mention, `seen_at` null; for a conversation message, newer than `last_read_seq`; for a reply, nothing else. Items of a muted channel or conversation never count unless they are mentions (AC-53) | AC-51, AC-53 |
 | `find_people(ws, q)` | People the caller may message (`private.can_message`) whose name or any word of it starts with `q`, never the caller, max 8 (`security invoker`) | AC-50, AC-44 |
 
 ---
@@ -293,6 +329,9 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `message` | `private.can_read_channel(channel_id)` | **AC-14**, AC-21, RULE-4 |
 | `message_mention` | `user_id = auth.uid() and private.can_read_channel(channel_id)` | AC-23 |
 | `message_revision` | never | ADR-0007 |
+| `activity_read` | `user_id = auth.uid()` (own rows; the feed itself is limited by `message` RLS) | AC-51 |
+| `channel_mute` | `user_id = auth.uid()` and `private.can_read_channel(channel_id)`: the mute list is private to its owner | AC-53 |
+| `do_not_disturb` | In force (`until is null or until > now()`) **and** (`user_id = auth.uid()` or the caller can read that person's `profile`): teammates see the mark, guests only for people they share a channel with, outsiders nothing, and only `until` is exposed (Q-S11-14) | AC-54, AC-09 |
 | `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
 | `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
@@ -325,6 +364,8 @@ All topics are **private** (clients join with `config: { private: true }`).
 | `user:{uuid}` | `uuid = auth.uid()` | never (server only) |
 | `workspace:{uuid}` | `private.ws_role(uuid) is not null` | `extension = 'presence'` and same check |
 
+`dnd.changed` (Slice 11) is sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read` and `mute.changed`.
+
 Realtime checks these once, when a client joins a topic (and when its token refreshes), with a probe row that has only `topic` and `extension`. A send policy therefore can't depend on `event` or `payload`; that is why typing has its own topic (ADR-0015).
 
 ### 7.2 Triggers that send events
@@ -341,6 +382,10 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `reaction` insert / delete | `reaction.changed` | `channel:{channel_id}` | `messageId` |
 | `channel_member` insert / delete of a direct message | `participants.changed` | `channel:{channel_id}` | `channelId` |
 | `message` insert in a direct message | `dm.message.created`, once per other participant | `user:{participant_id}` | `channelId, messageId, parentId, authorId, seq, changeSeq` (the sidebar can't subscribe to every conversation: Q-S9-20) |
+| `message` insert of a reply | `activity.created`, once per person in the thread (its author and everyone who replied) other than the replier | `user:{person_id}` | `messageId, channelId` (the feed is re-read under RLS; a person who can no longer read the channel gets an id and nothing else) |
+| `activity_read` insert | `activity.read` | `user:{user_id}` | `messageId` |
+| `channel_mute` insert / delete | `mute.changed` | `user:{user_id}` | `channelId, muted` |
+| `do_not_disturb` insert / update / delete | `dnd.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
@@ -363,6 +408,8 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-8 | `slice8_reactions` | `reaction`, RLS, `add_reaction` / `remove_reaction`, `reaction.changed` trigger (Release 2, Slice 8) |
 | R2-9 | `slice9_direct_messages` | `channel_kind`, `channel.kind` / `dm_key`, `may_message`, `start_dm`, `add_dm_participants`, `dm_state`, `dm_candidates`, `participants.changed`; generic channel functions made "channels only" (Release 2, Slice 9, ADR-0017) |
 | R2-10 | `slice10_search` | `message_search_idx`, `message_created_idx`, `private.search_tsquery`, `search_messages`, `find_people` (Release 2, Slice 10, ADR-0018; expand only, no table rewrite) |
+
+| R2-11 | `slice11_activity_notifications` | `activity_read`, `channel_mute`, `do_not_disturb` (each with RLS and SELECT-only grants), `mark_activity_read`, `set_channel_mute`, `set_dnd`, `clear_dnd`, `activity_feed`, `activity_unread_count`, `message_mention_user_idx`, the Slice 11 events (Release 2, Slice 11, ADR-0019; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

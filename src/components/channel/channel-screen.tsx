@@ -1,6 +1,6 @@
 "use client";
 
-import { Hash, Lock, User, Users } from "lucide-react";
+import { Bell, BellOff, Hash, Lock, User, Users } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -11,6 +11,7 @@ import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
 import { ReactionsProvider, useReactionsStore } from "@/lib/reactions/provider";
 import { useDraft } from "@/lib/drafts/use-draft";
 import { useMentionCounts } from "@/lib/mentions/counts";
+import { useMutes } from "@/lib/notifications/mutes";
 import { useMarkReadShortcut } from "@/lib/shortcuts/provider";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
@@ -120,6 +121,9 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
+  // AC-53: the header's Mute button (members and participants only).
+  const mutes = useMutes();
+  const [muteFailed, setMuteFailed] = useState(false);
   /** SCR-09: the participants dialog of a direct message (AC-43). */
   const [participantsOpen, setParticipantsOpen] = useState(false);
   /** Bumped by join_request.created, so an open SCR-06 re-reads its Requests (AC-33). */
@@ -743,7 +747,38 @@ export function ChannelScreen(props: ChannelScreenProps) {
         ) : (
           <span />
         )}
-        <ProfileMenu />
+        <div className="flex shrink-0 items-center gap-200">
+          {isMember && mutes && (
+            <>
+              {muteFailed && (
+                <span role="alert" className="small text-danger">
+                  Couldn&apos;t change mute. Try again.
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label={mutes.isMuted(channelId) ? "Unmute" : "Mute"}
+                aria-pressed={mutes.isMuted(channelId)}
+                onClick={async () => {
+                  setMuteFailed(false);
+                  const ok = await mutes.setMuted(channelId, !mutes.isMuted(channelId));
+                  if (!ok) setMuteFailed(true);
+                }}
+                className="small flex h-control items-center gap-100 rounded-md px-200 text-ink-muted hover:text-ink aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              >
+                {mutes.isMuted(channelId) ? (
+                  <BellOff aria-hidden size={16} />
+                ) : (
+                  <Bell aria-hidden size={16} />
+                )}
+                <span aria-hidden className="hidden tablet:inline">
+                  {mutes.isMuted(channelId) ? "Unmute" : "Mute"}
+                </span>
+              </button>
+            </>
+          )}
+          <ProfileMenu />
+        </div>
       </header>
       {view && isDm && (
         <DmParticipantsDialog

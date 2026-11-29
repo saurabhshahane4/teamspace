@@ -24,6 +24,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0016](0016-app-on-aws-lightsail.md) | Host the app on AWS Lightsail containers | — | Accepted |
 | [0017](0017-direct-messages-as-channels.md) | Direct messages are channels with a kind | — | Accepted |
 | [0018](0018-search-with-postgres-full-text.md) | Search is Postgres full-text, scoped by the readable-channel helper | — | Accepted |
+| [0019](0019-browser-notifications-from-open-tabs.md) | Browser notifications come from open tabs, not from a push service | — | Accepted (extends 0010) |
 
 ## Template
 

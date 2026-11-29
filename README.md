@@ -48,6 +48,7 @@ Open two browsers (or a normal and a private window) so you can watch things arr
 3. **Threads and mentions (AC-20–23):** reply in a thread, type `@` to mention someone, and watch their sidebar badge and highlighted row.
 4. **Presence, typing and unreads (AC-24–27):** start typing to show "… is typing" to the other window; post in a channel the other user isn't viewing to see the bold count; set yourself away from the avatar in the header.
 5. **Invitations and guests (AC-28–30, AC-09):** as Arjun, "Invite people" sends a guest invitation for `#general` to a new address. Open the email in the mail catcher, accept it, and the guest sees only that channel.
+6. **Activity, mute, do not disturb and notifications (AC-51–54):** mention Priya from Vikram's window and watch "Activity" in her sidebar count up; open Activity, click the item and the message opens highlighted. "Mute" in a channel's header quiets its bold and count (a mention still counts). The profile dialog (your avatar) has **Do not disturb** (the other window shows a moon on your avatar) and a notifications switch: turn it on from the banner's "Turn on", put the tab in the background, and mention yourself from the other window. Notifications come only from open tabs ([ADR-0019](docs/adr/0019-browser-notifications-from-open-tabs.md)).
 
 ### Tests
 
