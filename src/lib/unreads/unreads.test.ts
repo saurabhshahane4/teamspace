@@ -86,6 +86,14 @@ describe("applyUnreadEvent", () => {
       });
   });
 
+  it("AC-64 c6 · a system line (a topic change) is not an unread message", () => {
+    const line = created({ kind: "system", seq: 15 });
+    expect(applyUnreadEvent(loaded, line, options)).toEqual({ counts: loaded, reread: false });
+    // A message that follows still counts, from its own seq.
+    const next = applyUnreadEvent(loaded, created({ seq: 16 }), options);
+    expect(next.counts[OPS]).toEqual({ count: 1, newestSeq: 16 });
+  });
+
   it("AC-26 · the channel being read (open, visible, newest in view) doesn't count", () => {
     const result = applyUnreadEvent(loaded, created(), { viewerId: ME, readingChannelId: OPS });
     expect(result.counts[OPS].count).toBe(0);
