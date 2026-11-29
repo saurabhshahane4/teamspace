@@ -105,7 +105,7 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 |---|---|---|---|---|
 | `POST /api/workspaces/:wsId/channels` | member, admin | `{ name, visibility, topic? }` → 201 `Channel` | 400, 403 `forbidden_role`, 409 `channel_name_taken` / `limit_reached` | AC-05, AC-35 |
 | `GET /api/channels/:id` | workspace member | → 200 `ChannelView` (below) | 404 `channel_not_found` | AC-07, AC-11, AC-37 |
-| `PATCH /api/channels/:id` | channel member | `{ topic }` → 200 `Channel` | 403, 404 | AC-11 |
+| `PATCH /api/channels/:id` | channel member (not a guest) | `{ topic }` (at most 250 characters, empty clears) → 200 `Channel`. When the topic changed, a system line is posted in the channel in the same transaction (Slice 13, Q-S13-16): a `message.created` with `kind: "system"` that every member's client applies and uses to re-read the header | 400, 403 `forbidden_role` (guest, or a direct message; audited as `channel.topic_denied`), 403 `not_a_member` (audited), 404 | AC-11, AC-64 |
 | `POST /api/channels/:id/join` | member, admin (public); admin (private) | — → 200 `ChannelView` | 403 `forbidden_role`, 404 | AC-06, AC-14 (6) |
 | `POST /api/channels/:id/leave` | channel member | — → 204 | 403 | AC-10 |
 | `POST /api/channels/:id/members` | channel member (private), admin | `{ userId }` → 201 | 403, 404, 409 `already_member` | AC-08 |
@@ -170,6 +170,10 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 | `DELETE /api/messages/:id` | author | — → 204 | 403, 404 | AC-18, AC-36 |
 | `PUT /api/messages/:id/reactions/:emoji` | channel member (any role) | — → 204. Idempotent; `:emoji` is one emoji, URL-encoded (Q-S8-3, Q-S8-4) | 400 `validation_failed` (not one emoji), 403 `not_a_member` (audited as `reaction.denied`), 404 `message_not_found` (also deleted messages and channels the caller can't read), 409 `limit_reached` (20 distinct emoji) | AC-46 |
 | `DELETE /api/messages/:id/reactions/:emoji` | channel member (any role) | — → 204. Idempotent: removing a reaction you don't have is 204 too | 400, 403 `not_a_member`, 404 | AC-46 |
+| `PUT /api/messages/:id/pin` | channel member (any role) or DM participant | — → 204. Idempotent. Top-level messages only; at most 100 pins per conversation (Q-S13-10, Q-S13-11) | 400 `validation_failed` (a reply), 403 `not_a_member` (audited as `pin.denied`), 404 `message_not_found` (also deleted messages, system lines and conversations the caller can't read), 409 `limit_reached` | AC-60 |
+| `DELETE /api/messages/:id/pin` | same | — → 204. Idempotent | 403, 404 | AC-60 |
+| `PUT /api/messages/:id/saved` | whoever can read the message | — → 204. Idempotent. At most 500 per person (Q-S13-13) | 404 `message_not_found` (also deleted messages, system lines and conversations the caller can't read; audited as `saved.denied` for a workspace member), 409 `limit_reached` | AC-61 |
+| `DELETE /api/messages/:id/saved` | the person who saved it | — → 204. Idempotent; works whether or not the caller can still read the message | 404 (not a uuid) | AC-61 |
 | `POST /api/mentions/seen` | signed in | `{ messageIds: string[] }` (max 100) → 204 | 400 | AC-23 |
 
 `Message`:
@@ -184,8 +188,12 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
   mentions: string[];           // user ids
   attachments: Attachment[];    // in upload order; [] when none (Slice 12)
   clientMsgId?: string;         // only on the author's own messages
+  kind: "user" | "system";      // Slice 13: a system line is posted by the server only (the topic changed)
+  system: { event: "topic_changed"; topic: string | null } | null; // set for a system line; its `body` is ""
 }
 ```
+
+A system line is a top-level `Message` by the person who changed the topic. `POST /api/channels/:id/messages` can't make one (the contract has no `kind`; `post_message` always writes `user`); `PATCH` and `DELETE /api/messages/:id` answer 403 `forbidden_role`, replying answers 422 `invalid_parent`, and reacting, pinning or saving answer 404 `message_not_found`.
 
 `Attachment` (never a URL: open a file through `GET /api/attachments/:id/content`):
 ```ts
@@ -224,7 +232,10 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
 
 | Method · Path | Who | Body → Response | AC |
 |---|---|---|---|
-| `PATCH /api/me` | signed in | `{ displayName }` → 200 `Profile` | SCR-10 |
+| `PATCH /api/me` | signed in | `{ displayName }` → 200 `Profile` (Slice 14, AC-66; not built in Slice 13) | SCR-10 |
+| `PATCH /api/me/profile` | signed in | `{ title?: string \| null, timeZone?: string \| null }` (strict; a missing key is unchanged; at least one key) → 200 `{ title, timeZone }`. `title` is trimmed, at most 80 characters, empty or `null` clears it. `timeZone` is an IANA name the server knows (checked with `Intl` and `pg_timezone_names`), `null` clears it (Q-S13-6) | 400 `validation_failed` (too long, unknown zone) | AC-59 |
+| `PUT /api/me/status` | signed in | `{ emoji, text, clearAt: string \| null }` → 200 `{ emoji, text, clearAt }`. `emoji` is exactly one emoji, `text` is 0 to 100 characters, `clearAt` is an ISO 8601 time in the future and at most 8 days away, or `null` for "don't clear". The browser works out "30 minutes", "1 hour", "today" (next midnight) and "this week" (next Monday 00:00) in its own time zone (Q-S13-2) | 400 `validation_failed` | AC-58 |
+| `DELETE /api/me/status` | signed in | — → 204. Idempotent | | AC-58 |
 | `PUT /api/me/dnd` | signed in | `{ until: string \| null }` → 200 `{ until }`. `until` is an ISO 8601 time in the future and at most 72 hours away, or `null` for "until turned off". The browser works out "30 minutes", "1 hour" and "tomorrow" (09:00 the next calendar day in its own time zone) and sends the time (Q-S11-13) | 400 `validation_failed` (past, too far, not a time) | AC-54 |
 | `DELETE /api/me/dnd` | signed in | — → 204. Idempotent | | AC-54 |
 | `GET /api/health` | anyone | → 200 `{ ok: true, db: "up" }` or 503 | ADR-0013 |
@@ -244,6 +255,10 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Quick switcher | `channel` where `workspace_id`, `kind = 'channel'` (own and public channels under RLS), `rpc('dm_state')`, `rpc('find_people', { ws, q })` (max 8); choosing a person calls `POST /api/workspaces/:wsId/dms` (§3.3a) | SCR-04 | AC-50, AC-44 |
 | Activity | `rpc('activity_feed', { ws, p_before_at, p_before_id, p_limit, p_unread_only })` (20 per page, asks for 21) and `rpc('activity_unread_count', { ws })`. As search, the application reads author names and conversation titles as the caller; there is no endpoint, no audit row and no new error code | SCR-11, SCR-02 | AC-51 |
 | Mutes and DND | `channel_mute` (own rows), `do_not_disturb` (own and visible people's rows in force) | SCR-02, SCR-04, SCR-10 | AC-53, AC-54 |
+| Statuses | `user_status` (rows in force of people whose profile the caller can read); the layout reads them once and again on `status.changed` | SCR-04, SCR-06, SCR-10, SCR-17 | AC-58, AC-09 |
+| Profile card | `profile` by id (`display_name`, `avatar_color`, `title`, `time_zone`) and `workspace_member.role`, as the caller; no row = "not available" | SCR-17 | AC-59, AC-09 |
+| Pins | `message_pin` where `channel_id` (count and ids), then the messages by id as the caller; two small reads, no endpoint | SCR-04 | AC-60 |
+| Saved | `saved_message` of the caller (RLS hides what they can't read), then the messages by id, their authors and channels as the caller; 20 per page, keyset on `(created_at, message_id)`; the open channel reads its own saved ids to mark rows | SCR-16, SCR-04 | AC-61 |
 | Notification text | `message` by id, with its author's `profile` and its `channel`, read in the browser as the caller just before showing a notification; no row, no notification | ADR-0019 | AC-52 |
 | Open at a message | `message` by id (for its `seq`), then 25 top-level messages with `seq <=` it and 25 with `seq >` it, as for "Open at first unread"; the page reads `?at=<messageId>` | SCR-04 | AC-49, AC-19 |
 | Latest messages | `message` where `channel_id`, `parent_id is null`, order `seq desc`, limit 50 | SCR-04 | AC-17, AC-19 |
@@ -285,12 +300,15 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 
 | Event | Topic | Payload | Client does | AC |
 |---|---|---|---|---|
-| `message.created` | `channel:{id}` | `{ messageId, parentId, authorId, seq, changeSeq }` | Gap check; fetch message; append, or bump reply count; update sidebar unread | AC-16, AC-20, AC-26 |
+| `message.created` | `channel:{id}` | `{ messageId, parentId, authorId, seq, changeSeq, kind }` (`kind` is `user` or `system`, Slice 13: a `system` line isn't counted unread, and the client re-reads the channel view because the topic changed) | Gap check; fetch message; append, or bump reply count; update sidebar unread | AC-16, AC-20, AC-26 |
 | `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
 | `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
 | `reaction.changed` | `channel:{id}` | `{ messageId }` | Reread that message's reactions under RLS (and every watched message after a rejoin) | AC-46 |
 | `dm.message.created` | `user:{id}` (direct messages only) | `{ channelId, messageId, parentId, authorId, seq, changeSeq }` | Count it as an unread top-level message of that conversation, unless it is the open one (its own `channel:{id}` topic counts it) | AC-26, AC-45 |
 | `participants.changed` | `channel:{id}` (direct messages only) | `{ channelId }` | Re-read the conversation's `ChannelView` (header and participants list) | AC-43 |
+| `pin.changed` | `channel:{id}` | `{ messageId }` | Re-read the conversation's pins under RLS: the header count, the list and the pin mark on rows | AC-60 |
+| `saved.changed` | `user:{id}` | `{ messageId }` | Re-read the person's saved ids (and the Saved list if open) | AC-61 |
+| `status.changed` | `workspace:{id}` | `{ userId }` | Re-read `user_status` under RLS: show, change or clear that person's status emoji | AC-58 |
 | `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
 | `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |
