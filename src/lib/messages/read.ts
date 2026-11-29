@@ -218,3 +218,24 @@ export async function messagesAroundUnread(
   const rows = [...(before.data ?? []).reverse(), ...(after.data ?? [])];
   return toMessages(db, workspaceId, viewerId, rows);
 }
+
+/**
+ * Opening a channel at one message (AC-49; docs/api.md §4 "Open at a message"): the top-level
+ * messages on either side of `seq`, the message itself included, oldest first, read as the caller.
+ * It is the same window as opening at the first unread, with the message in place of the line.
+ * `hasOlder` and `hasNewer` say whether a full half was returned, so there may be more.
+ */
+export async function messagesAround(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+  seq: number,
+) {
+  const messages = await messagesAroundUnread(db, workspaceId, channelId, viewerId, seq);
+  return {
+    messages,
+    hasOlder: messages.filter((m) => m.seq <= seq).length >= AROUND_UNREAD,
+    hasNewer: messages.filter((m) => m.seq > seq).length >= AROUND_UNREAD,
+  };
+}

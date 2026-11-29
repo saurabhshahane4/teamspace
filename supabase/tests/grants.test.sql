@@ -2,7 +2,7 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(111);
+select plan(116);
 
 select tables_are(
   'public',
@@ -226,6 +226,16 @@ select function_privs_are('public', f.name, f.args, 'authenticated', array['EXEC
 select function_privs_are('public', f.name, f.args, 'anon', array[]::text[],
   format('AC-45 · anon cannot execute %s', f.name))
   from (values ('dm_state', array['uuid']), ('dm_candidates', array['uuid', 'text'])) as f(name, args);
+
+-- Slice 10 (AC-48, AC-50): search_messages is a definer function for signed-in people only (it
+-- searches as auth.uid(), so service_role has no business with it); find_people runs as the caller
+select function_privs_are('public', 'search_messages',
+  array['uuid', 'text[]', 'text[]', 'text', 'text', 'uuid[]', 'timestamp with time zone', 'uuid', 'integer'],
+  r.rolname, r.privs, format('AC-48 · %s on search_messages: %s', r.rolname, r.privs::text))
+  from (values ('anon', array[]::text[]), ('service_role', array[]::text[]), ('authenticated', array['EXECUTE'])) as r(rolname, privs);
+select function_privs_are('public', 'find_people', array['uuid', 'text'], r.rolname, r.privs,
+  format('AC-50 · %s on find_people: %s', r.rolname, r.privs::text))
+  from (values ('anon', array[]::text[]), ('authenticated', array['EXECUTE'])) as r(rolname, privs);
 
 select * from finish();
 rollback;

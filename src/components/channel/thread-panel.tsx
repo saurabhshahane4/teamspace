@@ -9,7 +9,7 @@ import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
 import { useDraft } from "@/lib/drafts/use-draft";
 import type { Message } from "@/lib/contracts/messages";
 import { applyChange, type Row } from "@/lib/messages/apply";
-import { messageById, threadReplies } from "@/lib/messages/read";
+import { messageById, PAGE_SIZE, threadReplies } from "@/lib/messages/read";
 import { useSupabase } from "@/lib/realtime/provider";
 import { Composer } from "./composer";
 import { DeleteDialog, MessageRow } from "./message-list";
@@ -20,6 +20,8 @@ interface ThreadPanelProps {
   channelName: string;
   kind?: ChannelKind;
   parentId: string;
+  /** A search result for a reply (AC-49): this reply is loaded, brought into view and marked. */
+  highlightReplyId?: string | null;
   viewer: Message["author"];
   /** The SCR-04 disabled-with-reason composer when the viewer can't post (AC-14 (1), AC-21). */
   disabledComposer: ReactNode | null;
@@ -42,7 +44,7 @@ type Load = "loading" | "error" | "ready";
  */
 export function ThreadPanel(props: ThreadPanelProps) {
   const { workspaceId, channelId, channelName, parentId, viewer, version, reconnecting } = props;
-  const { kind = "channel" } = props;
+  const { kind = "channel", highlightReplyId = null } = props;
   const supabase = useSupabase();
   const [load, setLoad] = useState<Load>("loading");
   const [parent, setParent] = useState<Message | null>(null);
@@ -64,10 +66,24 @@ export function ThreadPanel(props: ThreadPanelProps) {
     async (showLoading: boolean) => {
       if (showLoading) setLoad("loading");
       try {
-        const [message, list] = await Promise.all([
+        const [message, firstPage] = await Promise.all([
           messageById(supabase, workspaceId, parentId, viewer.id),
           threadReplies(supabase, workspaceId, parentId, viewer.id),
         ]);
+        // AC-49: a reply beyond the first page is found by reading on, a page at a time (bounded).
+        const list = [...firstPage];
+        let page = firstPage;
+        for (
+          let pages = 0;
+          highlightReplyId &&
+          pages < 20 &&
+          page.length >= PAGE_SIZE &&
+          !list.some((reply) => reply.id === highlightReplyId);
+          pages++
+        ) {
+          page = await threadReplies(supabase, workspaceId, parentId, viewer.id, page.at(-1)!.seq);
+          list.push(...page);
+        }
         // Only a top-level message of this channel has a thread here.
         if (!message || message.channelId !== channelId || message.parentId !== null) {
           setLoad("error");
@@ -86,7 +102,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
         if (showLoading) setLoad("error");
       }
     },
-    [supabase, workspaceId, channelId, parentId, viewer.id],
+    [supabase, workspaceId, channelId, parentId, viewer.id, highlightReplyId],
   );
 
   // The panel is keyed by the thread id, so each thread starts in "loading". Live: the channel
@@ -105,7 +121,11 @@ export function ThreadPanel(props: ThreadPanelProps) {
   useEffect(() => {
     if (load !== "ready" || scrolled.current) return;
     scrolled.current = true;
-    panel.current?.querySelector('[data-mentions-you="true"]')?.scrollIntoView({ block: "center" });
+    // AC-49 first (a search result), then E-06 (a mention).
+    (
+      panel.current?.querySelector("[data-search-target]") ??
+      panel.current?.querySelector('[data-mentions-you="true"]')
+    )?.scrollIntoView({ block: "center" });
   }, [load]);
 
   function send(body: string) {
@@ -306,6 +326,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
                   <MessageRow
                     key={row.clientMsgId ?? row.id}
                     row={row}
+                    searchTarget={row.id === highlightReplyId}
                     own={row.author.id === viewer.id && row.status === undefined}
                     editing={editing === row.id}
                     onStartEdit={() => setEditing(row.id)}

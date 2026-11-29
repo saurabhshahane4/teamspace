@@ -410,6 +410,11 @@ isOneToOne: false
 "edit_message":
 { Args: { "p_actor": string,"p_body": string,"p_message": string }; Returns: Json
                            },
+"find_people":
+{ Args: { "q": string,"ws": string }; Returns: {
+              "avatar_color": number,"display_name": string,"id": string,"role": Database["public"]['Enums']["workspace_role"]
+            }[]
+                           },
 "join_channel":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
                            },
@@ -444,6 +449,11 @@ isOneToOne: false
                            },
 "resend_invitation":
 { Args: { "p_actor": string,"p_invitation": string,"p_request_id"?: string,"p_token_hash": string }; Returns: Json
+                           },
+"search_messages":
+{ Args: { "p_authors"?: (string)[],"p_before_at"?: string,"p_before_id"?: string,"p_in"?: string,"p_limit"?: number,"p_phrases"?: (string)[],"p_prefix"?: string,"p_words"?: (string)[],"ws": string }; Returns: {
+              "author_id": string,"body": string,"channel_id": string,"channel_kind": Database["public"]['Enums']["channel_kind"],"channel_name": string,"channel_visibility": Database["public"]['Enums']["channel_visibility"],"created_at": string,"edited_at": string,"message_id": string,"parent_id": string
+            }[]
                            },
 "sidebar_state":
 { Args: { "ws": string }; Returns: {

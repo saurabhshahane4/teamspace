@@ -21,7 +21,7 @@ import {
 // typing; modified ones work anywhere.
 
 const listDialog = (page: Page) => page.getByRole("dialog", { name: "Keyboard shortcuts" });
-const switcher = (page: Page) => page.getByRole("dialog", { name: "Switch channel" });
+const switcher = (page: Page) => page.getByRole("dialog", { name: "Quick switcher" });
 
 test.describe("shortcuts @smoke", () => {
   test("AC-63 · ? lists every shortcut, Esc closes it, and typing ? in the composer doesn't open it", async ({
@@ -64,13 +64,17 @@ test.describe("shortcuts @smoke", () => {
     await composer(page, one.name).focus();
     await page.keyboard.press("ControlOrMeta+k");
     await expect(switcher(page)).toBeVisible();
-    const input = switcher(page).getByRole("combobox", { name: "Go to a channel" });
+    const input = switcher(page).getByRole("combobox", {
+      name: "Go to a channel, conversation or person",
+    });
     await expect(input).toBeFocused();
     // The caller's own channels are listed (and only theirs: AC-07).
     await expect(switcher(page).getByRole("option", { name: new RegExp(two.name) })).toBeVisible();
 
     await input.fill(two.name);
-    await expect(switcher(page).getByRole("option")).toHaveCount(1);
+    await expect(
+      switcher(page).getByRole("option", { name: new RegExp(`^${two.name}`) }),
+    ).toHaveCount(1);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`${two.id}$`));
     await expect(switcher(page)).toBeHidden();
@@ -86,7 +90,7 @@ test.describe("shortcuts @smoke", () => {
     // Ctrl/⌘+K again opens it again, and an unknown name has an empty state.
     await page.keyboard.press("ControlOrMeta+k");
     await switcher(page).getByRole("combobox").fill("zzzz-no-such-channel");
-    await expect(switcher(page)).toContainText("No channels match");
+    await expect(switcher(page)).toContainText("No matches");
   });
 
   test("AC-63 · the switcher doesn't offer a private channel the caller isn't in (AC-07)", async ({
@@ -98,9 +102,9 @@ test.describe("shortcuts @smoke", () => {
     await priya.keyboard.press("ControlOrMeta+k");
     await expect(switcher(priya)).toBeVisible();
     await switcher(priya).getByRole("combobox").fill("finance");
-    await expect(switcher(priya)).toContainText("No channels match");
+    await expect(switcher(priya)).toContainText("No matches");
     await switcher(priya).getByRole("combobox").fill("general");
-    await expect(switcher(priya).getByRole("option", { name: /general/ })).toBeVisible();
+    await expect(switcher(priya).getByRole("option", { name: /^general/ })).toBeVisible();
   });
 
   test("AC-63 · ↑ in an empty composer edits your last message; elsewhere it does nothing", async ({

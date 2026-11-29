@@ -1,26 +1,34 @@
 "use client";
 
-import { Hash, Lock, User, Users } from "lucide-react";
+import { Hash, Lock, Search, User, UserRound, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { readDms } from "@/lib/sidebar/read";
-
-interface Entry {
-  id: string;
-  name: string;
-  visibility: "public" | "private";
-  /** A direct message is listed by its people's names (Q-S9-16). */
-  kind: "channel" | "dm" | "group_dm";
-}
+import { buildItems, type SwitcherItem, type SwitcherSource } from "@/lib/switcher/items";
 
 /**
- * Ctrl/⌘+K (AC-63, docs/plans/slice-8.md Q-S8-9): a minimal switcher over the channels and direct
- * messages in the caller's sidebar. They come from `sidebar_state` and `dm_state` under RLS, so a
- * private channel the caller isn't in never appears (AC-07), nor a conversation they aren't part
- * of (AC-45). Slice 10 (AC-50) replaces the source with search over direct messages, people and
- * public channels. A combobox with a listbox: type to filter, ↑/↓ move, Enter opens.
+ * Ctrl/⌘+K (AC-50, AC-63; docs/screens.md SCR-04 "Quick switcher"; docs/plans/slice-10.md
+ * Q-S10-15 to Q-S10-17): channels the person can see, their conversations and the people they may
+ * message, then a search of messages. Every source is read as the signed-in person, so what RLS
+ * hides never appears: private channels they aren't in (AC-07), conversations they aren't part of
+ * (AC-45), people they may not message (AC-44). The WAI-ARIA combobox with a listbox: focus stays
+ * in the field, `aria-activedescendant` points at the highlighted option, ↑/↓ move and wrap, Enter
+ * opens, Esc closes.
  */
+
+interface Loaded {
+  channels: SwitcherSource["channels"];
+  dms: SwitcherSource["dms"];
+}
+
+const GROUPS = [
+  { type: "channel", label: "Channels" },
+  { type: "dm", label: "Direct messages" },
+  { type: "person", label: "People" },
+  { type: "search", label: "Search" },
+] as const;
+
 export function QuickSwitcher({
   workspaceId,
   open,
@@ -33,9 +41,15 @@ export function QuickSwitcher({
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [channels, setChannels] = useState<Entry[] | null>(null);
+  const ids = useId();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [people, setPeople] = useState<{ for: string; list: SwitcherSource["people"] } | null>(
+    null,
+  );
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     const el = dialog.current;
@@ -47,137 +61,274 @@ export function QuickSwitcher({
     if (!open && el.open) el.close();
   }, [open]);
 
-  // Read the list when the switcher opens, so it matches the sidebar the caller has right now.
+  // Read the places when the switcher opens, so they match the sidebar the person has right now.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     const supabase = getBrowserClient();
     void Promise.all([
       supabase.rpc("sidebar_state", { ws: workspaceId }),
+      // Own channels and public ones (RLS decides which rows exist), not conversations.
+      supabase
+        .from("channel")
+        .select("id, name, visibility")
+        .eq("workspace_id", workspaceId)
+        .eq("kind", "channel")
+        .is("deleted_at", null)
+        .order("name"),
       readDms(supabase, workspaceId),
-    ]).then(([channelRows, dms]) => {
+    ]).then(([mine, readable, dms]) => {
       if (cancelled) return;
-      setChannels([
-        ...(channelRows.data ?? []).map((row): Entry => ({
+      const own = (mine.data ?? []).map((row) => row.id);
+      const ownSet = new Set(own);
+      const byId = new Map((readable.data ?? []).map((row) => [row.id, row]));
+      // The sidebar's order first, then the public channels the person could join.
+      const channels: Loaded["channels"] = [
+        ...(mine.data ?? []).map((row) => ({
           id: row.id,
           name: row.name,
           visibility: row.visibility,
-          kind: "channel",
+          joined: true,
         })),
-        ...dms.map((dm): Entry => ({
+        ...(readable.data ?? [])
+          .filter((row) => !ownSet.has(row.id) && byId.has(row.id))
+          .map((row) => ({
+            id: row.id,
+            name: row.name,
+            visibility: row.visibility,
+            joined: false,
+          })),
+      ];
+      setLoaded({
+        channels,
+        dms: dms.map((dm) => ({
           id: dm.id,
-          name: dm.title,
-          visibility: "private",
           kind: dm.kind,
+          title: dm.title,
+          otherIds: dm.participants.map((participant) => participant.id),
         })),
-      ]);
+      });
     });
     return () => {
       cancelled = true;
     };
   }, [open, workspaceId]);
 
-  const needle = query.trim().toLowerCase();
-  const shown = (channels ?? []).filter((channel) => channel.name.toLowerCase().includes(needle));
-  const current = Math.min(active, Math.max(shown.length - 1, 0));
+  // People are looked up as the person types (a little after the last key).
+  const text = query.trim();
+  useEffect(() => {
+    if (!open || text === "") return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void getBrowserClient()
+        .rpc("find_people", { ws: workspaceId, q: text })
+        .then(({ data }) => {
+          if (cancelled) return;
+          setPeople({
+            for: text,
+            list: (data ?? []).map((row) => ({ id: row.id, displayName: row.display_name })),
+          });
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, text, workspaceId]);
+
+  const items = useMemo<SwitcherItem[]>(
+    () =>
+      loaded
+        ? buildItems(
+            { ...loaded, people: people && people.for === text && text !== "" ? people.list : [] },
+            query,
+          )
+        : [],
+    [loaded, people, query, text],
+  );
+  const current = Math.min(active, Math.max(items.length - 1, 0));
+
+  useEffect(() => {
+    document.getElementById(`${ids}-option-${current}`)?.scrollIntoView({ block: "nearest" });
+  }, [current, ids, items]);
 
   function close() {
     setQuery("");
     setActive(0);
+    setError(null);
     onClose();
   }
 
-  function go(entry: Entry | undefined) {
-    if (!entry) return;
-    close();
-    router.push(`/w/${workspaceId}/c/${entry.id}`);
+  async function choose(item: SwitcherItem | undefined) {
+    if (!item || starting) return;
+    setError(null);
+    if (item.type === "channel" || item.type === "dm") {
+      close();
+      router.push(`/w/${workspaceId}/c/${item.id}`);
+    } else if (item.type === "search") {
+      close();
+      router.push(`/w/${workspaceId}/search?q=${encodeURIComponent(item.query)}`);
+    } else {
+      // A person: the one-to-one opens, or starts (AC-42, the same call as "Message" in SCR-06).
+      setStarting(true);
+      try {
+        const response = await fetch(`/api/workspaces/${workspaceId}/dms`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ userIds: [item.id] }),
+        });
+        if (response.ok) {
+          const view = (await response.json()) as { id: string };
+          close();
+          router.push(`/w/${workspaceId}/c/${view.id}`);
+        } else {
+          setError(
+            response.status === 404
+              ? "You can't message that person."
+              : "Couldn't start the conversation. Try again.",
+          );
+        }
+      } catch {
+        setError("Couldn't start the conversation. Try again.");
+      } finally {
+        setStarting(false);
+      }
+    }
   }
+
+  const status =
+    loaded === null
+      ? "Loading"
+      : items.filter((item) => item.type !== "search").length === 0
+        ? text === ""
+          ? "Nothing to show yet"
+          : "No matches"
+        : `${items.length} ${items.length === 1 ? "result" : "results"}`;
+  const labelOf = (type: SwitcherItem["type"]) =>
+    GROUPS.find((group) => group.type === type)!.label;
+  const indexOf = (item: SwitcherItem) => items.indexOf(item);
 
   return (
     <dialog
       ref={dialog}
       data-quick-switcher
-      aria-labelledby="switcher-title"
+      aria-labelledby={`${ids}-title`}
       onClose={close}
-      className="m-auto mt-[15vh] w-full max-w-md rounded-lg bg-surface p-400 text-ink shadow-modal backdrop:bg-ink/40"
+      className="m-auto mt-[15vh] w-full max-w-md rounded-lg bg-surface p-400 text-ink shadow-modal backdrop:bg-ink/40 max-tablet:mt-0 max-tablet:h-dvh max-tablet:max-w-none max-tablet:rounded-none"
     >
-      <h2 id="switcher-title" className="title">
-        Switch channel
+      <h2 id={`${ids}-title`} className="title">
+        Quick switcher
       </h2>
       <input
         ref={input}
         role="combobox"
-        aria-label="Go to a channel"
-        aria-expanded={shown.length > 0}
-        aria-controls="switcher-list"
-        aria-activedescendant={shown.length > 0 ? `switcher-option-${current}` : undefined}
+        aria-label="Go to a channel, conversation or person"
+        aria-expanded={items.length > 0}
+        aria-controls={`${ids}-list`}
+        aria-autocomplete="list"
+        aria-activedescendant={items.length > 0 ? `${ids}-option-${current}` : undefined}
         autoComplete="off"
         value={query}
-        placeholder="Type a channel name"
+        placeholder="Type a name"
         onChange={(event) => {
           setQuery(event.target.value);
           setActive(0);
+          setError(null);
         }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            if (shown.length > 0)
+            if (items.length > 0)
               setActive(
-                (event.key === "ArrowDown" ? current + 1 : current - 1 + shown.length) %
-                  shown.length,
+                (event.key === "ArrowDown" ? current + 1 : current - 1 + items.length) %
+                  items.length,
               );
           } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
-            go(shown[current]);
+            void choose(items[current]);
           }
         }}
         className="body mt-300 h-input w-full rounded-md border border-ink-muted bg-surface px-200 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       />
-      {channels === null ? (
-        <p role="status" className="small mt-200 text-ink-muted">
-          Loading channels
+      <p role="status" className="small mt-200 text-ink-muted">
+        {status}
+      </p>
+      {error && (
+        <p role="alert" className="small mt-100 text-danger">
+          {error}
         </p>
-      ) : shown.length === 0 ? (
-        <p role="status" className="small mt-200 text-ink-muted">
-          No channels match
-        </p>
-      ) : (
-        <ul
-          id="switcher-list"
-          role="listbox"
-          aria-label="Channels"
-          className="mt-200 max-h-80 overflow-y-auto"
-        >
-          {shown.map((channel, index) => (
-            <li
-              key={channel.id}
-              id={`switcher-option-${index}`}
-              role="option"
-              aria-selected={index === current}
-              onMouseDown={(event) => {
-                event.preventDefault(); // keep focus in the field
-                go(channel);
-              }}
-              className="flex h-row cursor-pointer items-center gap-150 rounded-sm px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
-            >
-              {channel.kind === "dm" ? (
-                <User aria-hidden size={14} className="shrink-0" />
-              ) : channel.kind === "group_dm" ? (
-                <Users aria-hidden size={14} className="shrink-0" />
-              ) : channel.visibility === "private" ? (
-                <Lock aria-hidden size={14} className="shrink-0" />
-              ) : (
-                <Hash aria-hidden size={14} className="shrink-0" />
-              )}
-              <span className="truncate">{channel.name}</span>
-              {channel.kind === "channel" && channel.visibility === "private" && (
-                <span className="sr-only">(private)</span>
-              )}
-              {channel.kind !== "channel" && <span className="sr-only">(direct message)</span>}
-            </li>
-          ))}
-        </ul>
       )}
+      <div
+        id={`${ids}-list`}
+        role="listbox"
+        aria-label="Results"
+        className="mt-100 max-h-80 overflow-y-auto"
+      >
+        {GROUPS.map(({ type }) => {
+          const group = items.filter((item) => item.type === type);
+          if (group.length === 0) return null;
+          const headingId = `${ids}-group-${type}`;
+          return (
+            <div key={type} role="group" aria-labelledby={headingId}>
+              <div
+                id={headingId}
+                role="presentation"
+                className="small px-200 pt-100 text-ink-muted"
+              >
+                {labelOf(type)}
+              </div>
+              {group.map((item) => {
+                const index = indexOf(item);
+                return (
+                  <div
+                    key={item.key}
+                    id={`${ids}-option-${index}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={index === current}
+                    onMouseDown={(event) => {
+                      event.preventDefault(); // keep focus in the field
+                      void choose(item);
+                    }}
+                    className="flex h-row cursor-pointer items-center gap-150 rounded-sm px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
+                  >
+                    <Icon item={item} />
+                    <span className="truncate">{item.label}</span>
+                    <Hint item={item} />
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
     </dialog>
   );
+}
+
+function Icon({ item }: { item: SwitcherItem }) {
+  const props = { "aria-hidden": true, size: 14, className: "shrink-0" } as const;
+  if (item.type === "search") return <Search {...props} />;
+  if (item.type === "person") return <UserRound {...props} />;
+  if (item.type === "dm") return item.kind === "dm" ? <User {...props} /> : <Users {...props} />;
+  return item.visibility === "private" ? <Lock {...props} /> : <Hash {...props} />;
+}
+
+/** What a screen reader needs beyond the name, and the "Not joined" tag everyone sees. */
+function Hint({ item }: { item: SwitcherItem }) {
+  if (item.type === "channel")
+    return (
+      <>
+        {item.visibility === "private" && <span className="sr-only">(private channel)</span>}
+        {!item.joined && <span className="small shrink-0 opacity-80">Not joined</span>}
+      </>
+    );
+  if (item.type === "dm")
+    return (
+      <span className="sr-only">
+        {item.kind === "dm" ? "(direct message)" : "(group conversation)"}
+      </span>
+    );
+  if (item.type === "person") return <span className="sr-only">(person)</span>;
+  return null;
 }

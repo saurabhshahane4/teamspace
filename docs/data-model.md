@@ -145,6 +145,7 @@ Leaving deletes the row. Messages keep `author_id` (AC-15).
 
 - `unique (channel_id, seq)`, `unique (author_id, client_msg_id)` (AC-31).
 - Indexes: `(channel_id, seq desc) where parent_id is null`, `(parent_id, seq)`, `(channel_id, change_seq)`.
+- Search (Slice 10, ADR-0018): `message_search_idx`, a GIN expression index `to_tsvector('simple', body) where deleted_at is null` (no stored column: no table rewrite), and `message_created_idx` on `(created_at desc, id desc) where deleted_at is null` for the newest-first scan. A deleted message has its body blanked and leaves the partial indexes; an edit replaces `body`, so only the current text is searchable (AC-48).
 
 ### 4.7 `message_mention`
 
@@ -261,6 +262,8 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 | `dm_state(ws)` | Per direct message the caller is in, most recent activity first: id, kind, unread count, unseen mention count, the other participants (id, display name, avatar colour, role) | AC-23, AC-26, AC-45 |
 | `dm_candidates(ws, prefix)` | People the caller may message (`private.may_message`), name starts with prefix, max 20 | AC-42, AC-44 |
 | `mention_candidates(channel, prefix)` | Channel members whose name starts with prefix, max 8 | AC-22, AC-21 |
+| `search_messages(ws, words, phrases, prefix, in, authors, before_at, before_id, limit)` | Messages and thread replies in the workspace whose current text matches, newest first (keyset on `(created_at, id)`), max 51. **`security definer`, `authenticated` only**: it lists the channels `private.can_read_channel` allows for `auth.uid()` and searches only those (see §6); no actor argument. Returns ids, body, times, channel name (channels only), kind and visibility, not author names (read under `profile` RLS) | AC-48, AC-07, AC-21, AC-45 |
+| `find_people(ws, q)` | People the caller may message (`private.can_message`) whose name or any word of it starts with `q`, never the caller, max 8 (`security invoker`) | AC-50, AC-44 |
 
 ---
 
@@ -275,6 +278,8 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `private.can_read_channel(ch)` | Channel not deleted, and caller is a member, **or** the channel is public (`kind = 'channel'` only) and the caller's role in its workspace is `member` or `admin`. A direct message therefore reads for its participants alone: no admin branch (AC-45) |
 | `private.shares_channel(user)` | Caller and `user` are members of at least one common channel (a direct message counts, so participants can read each other's profile; the pair rule below decides who may start one) |
 | `private.may_message(a, b)` | `a` and `b` are different people in one workspace and, if either is a guest, they are members of a common live channel with `kind = 'channel'` (a DM never counts) — AC-44, R2-5 |
+
+**Search is not a second rule.** `search_messages` is a `security definer` function because under RLS Postgres can't use the text index (the `@@` operator isn't leakproof; ADR-0018). It calls `private.can_read_channel` for every channel of the workspace and searches only the channels that pass, so it returns a message exactly when the `message` policy would (private channels the caller isn't in, direct messages they aren't part of, admins who aren't members, and channels they left all give nothing). `supabase/tests/search.test.sql` asserts that equivalence for every role. Anything that changes `can_read_channel` changes search with it.
 
 `SELECT` policies for `authenticated` (no other policies exist):
 
@@ -357,6 +362,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | 0008 | `invitations` | tables, RLS, column grants, functions |
 | R2-8 | `slice8_reactions` | `reaction`, RLS, `add_reaction` / `remove_reaction`, `reaction.changed` trigger (Release 2, Slice 8) |
 | R2-9 | `slice9_direct_messages` | `channel_kind`, `channel.kind` / `dm_key`, `may_message`, `start_dm`, `add_dm_participants`, `dm_state`, `dm_candidates`, `participants.changed`; generic channel functions made "channels only" (Release 2, Slice 9, ADR-0017) |
+| R2-10 | `slice10_search` | `message_search_idx`, `message_created_idx`, `private.search_tsquery`, `search_messages`, `find_people` (Release 2, Slice 10, ADR-0018; expand only, no table rewrite) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 
