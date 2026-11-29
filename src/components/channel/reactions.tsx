@@ -138,7 +138,7 @@ export function ReactionPicker({ messageId }: { messageId: string }) {
         <div
           role="group"
           aria-label="Choose a reaction"
-          className={`absolute right-0 z-20 grid w-max ${upward ? "bottom-full mb-100" : "top-full mt-100"} grid-cols-6 gap-050 rounded-md border border-ink-muted bg-surface p-100 shadow-modal`}
+          className={`absolute right-0 max-tablet:right-auto max-tablet:left-0 z-20 grid w-max ${upward ? "bottom-full mb-100" : "top-full mt-100"} grid-cols-6 gap-050 rounded-md border border-ink-muted bg-surface p-100 shadow-modal`}
         >
           {REACTION_PALETTE.map((emoji) => (
             <button

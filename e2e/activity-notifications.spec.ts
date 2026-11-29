@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import {
   activityItem,
@@ -25,6 +25,9 @@ import { sql } from "./support/users";
 // AC-51 to AC-54, ADR-0019). Each test makes its own users and channels.
 
 const activityPath = `/w/${WORKSPACE}/activity`;
+// Slice 13 gave the profile dialog a status picker with choices of its own ("30 minutes", "1 hour"):
+// the do-not-disturb ones are looked up inside their group.
+const dnd = (dialog: Locator) => dialog.getByRole("group", { name: "Do not disturb" });
 
 test.describe("activity view @smoke", () => {
   test("AC-51 · a mention arrives live in the sidebar count and the list, opening it marks it read and jumps to the message", async ({
@@ -261,8 +264,8 @@ test.describe("do not disturb @smoke", () => {
     await live(a.page);
     await profileButton(a.page).click();
     const dialog = a.page.getByRole("dialog", { name: "Profile" });
-    await dialog.getByRole("button", { name: "1 hour" }).click();
-    await expect(dialog.getByRole("button", { name: "1 hour" })).toHaveAttribute(
+    await dnd(dialog).getByRole("button", { name: "1 hour" }).click();
+    await expect(dnd(dialog).getByRole("button", { name: "1 hour" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -291,8 +294,8 @@ test.describe("do not disturb @smoke", () => {
     const dialog = a.page.getByRole("dialog", { name: "Profile" });
     const until = () => a.page.locator("[data-dnd-until]").first().getAttribute("data-dnd-until");
 
-    await dialog.getByRole("button", { name: "30 minutes" }).click();
-    await expect(dialog.getByRole("button", { name: "30 minutes" })).toHaveAttribute(
+    await dnd(dialog).getByRole("button", { name: "30 minutes" }).click();
+    await expect(dnd(dialog).getByRole("button", { name: "30 minutes" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -331,7 +334,7 @@ test.describe("do not disturb @smoke", () => {
     await page.goto(`/w/${WORKSPACE}`);
     await profileButton(page).click();
     const dialog = page.getByRole("dialog", { name: "Profile" });
-    await dialog.getByRole("button", { name: "30 minutes" }).click();
+    await dnd(dialog).getByRole("button", { name: "30 minutes" }).click();
     await expect(dialog.getByRole("button", { name: "Turn off" })).toBeVisible();
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 800 });
