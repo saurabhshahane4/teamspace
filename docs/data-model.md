@@ -69,6 +69,11 @@ All ids are `uuid default gen_random_uuid()` unless noted. All timestamps are `t
 | `last_workspace_id` | uuid | `references workspace on delete set null` | AC-03 |
 | `title` | text | Slice 13: null or 1-80 chars, no control characters; written by `update_profile` | AC-59 |
 | `time_zone` | text | Slice 13: null or an IANA name that exists in `pg_timezone_names` (checked by `update_profile`, at most 64 chars here); null = not set | AC-59 |
+| `avatar_path` | text | Slice 14: null, or the object path in bucket `avatars` (`{id}/{uuid}.{ext}`); set by `set_avatar` | AC-66 |
+| `avatar_updated_at` | timestamptz | Slice 14: null without an avatar; the cache-busting version of the picture | AC-66 |
+| `theme` | text | Slice 14: `system` (default), `light` or `dark`; mirrored in the cookie `ts-theme` (ADR-0021) | AC-68 |
+| `density` | text | Slice 14: `comfortable` (default) or `compact`; mirrored in the cookie `ts-density` | AC-68 |
+| `notify_dms`, `notify_mentions`, `notify_replies` | boolean | Slice 14: default true; which kinds of browser notification the person wants (Q-S14-4). Activity is unaffected | AC-67 |
 | `created_at` | timestamptz | default `now()` | |
 
 `title` and `time_zone` are columns of `profile`, so the `profile` policy (§6) decides who reads them (AC-09). Created by the route handler that creates the auth user (sign-up or accept invitation), in the same request.
@@ -92,6 +97,20 @@ All ids are `uuid default gen_random_uuid()` unless noted. All timestamps are `t
 | `joined_at` | timestamptz | default `now()` | |
 
 Max 500 members per workspace (BRD §8), checked in `accept_invitation`.
+
+Slice 14 adds `last_active_at timestamptz` (null until the first heartbeat; written by `touch_member` at most every 5 minutes; Q-S14-11). **A row here means "active member".** An admin's deactivation moves the row to `workspace_member_deactivated` (§4.3a), so every policy and function that reads this table denies a deactivated person without being edited (`docs/plans/slice-14.md` §5).
+
+### 4.3a `workspace_member_deactivated` (Slice 14, AC-71)
+
+| Column | Type | Rules |
+|---|---|---|
+| `workspace_id`, `user_id` | uuid | PK; same references as `workspace_member` |
+| `role` | workspace_role | the role they had; restored on reactivation |
+| `joined_at`, `last_active_at` | timestamptz | copied from the live row |
+| `deactivated_at` | timestamptz | default `now()` |
+| `deactivated_by` | uuid | `references profile`, the admin |
+
+RLS: SELECT for the person themselves, for non-guest members of the workspace, and for a guest who shares a (dormant) channel with them, so names can be labelled "deactivated" (§6). SELECT-only grant. Written only by `set_member_status`.
 
 ### 4.4 `channel`
 
@@ -126,6 +145,10 @@ Max 500 members per workspace (BRD §8), checked in `accept_invitation`.
 | `last_read_seq` | bigint | not null default 0; only moves forward | AC-26, AC-27 |
 
 Leaving deletes the row. Messages keep `author_id` (AC-15).
+
+### 4.5a `channel_member_dormant` (Slice 14, AC-71)
+
+The `channel_member` rows of a deactivated person, same columns plus `set_aside_at`; PK `(channel_id, user_id)`. RLS on with no policy for `authenticated` (nobody reads it from the browser; the visibility helper in §6 is a definer function); SELECT-only grant. `set_member_status` moves rows here and back, so unread position, join date and `added_by` return on reactivation. DM rows move too and return through `teamspace.dm_members` (ADR-0017). A channel deleted meanwhile cascades its dormant rows away.
 
 ### 4.6 `message`
 
@@ -264,6 +287,18 @@ Index: `(channel_id, created_at desc)`. At most 100 per channel or conversation 
 
 Index: `(user_id, created_at desc)`. At most 500 per person (`save_message`). Replies can be saved. The same `message` trigger deletes the rows of a deleted message; a row whose channel the owner can no longer read stays but is invisible (§6) and shows again if access returns.
 
+### 4.7i `dnd_schedule` (Slice 14, AC-67)
+
+| Column | Type | Rules |
+|---|---|---|
+| `user_id` | uuid | PK, `references profile on delete cascade` |
+| `enabled` | boolean | not null |
+| `days` | smallint[] | values 0 (Sunday) to 6, no duplicates, at least one when enabled |
+| `start_minute`, `end_minute` | smallint | minutes after midnight, 0 to 1439, different; a window with `end < start` crosses midnight and belongs to its start day |
+| `updated_at` | timestamptz | |
+
+Evaluated by clients in the person's `profile.time_zone` (Q-S14-15; `src/lib/settings/schedule.ts`). RLS as `do_not_disturb`: the person and anyone who can see the profile (`private.can_see_person`); SELECT-only grant; written by `set_dnd_schedule`; its changes send `dnd.changed` (§7.2).
+
 ### 4.8 `message_revision`
 
 | Column | Type | Rules |
@@ -359,6 +394,15 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `set_channel_mute(actor, channel, muted)` | Inserts or deletes the actor's `channel_mute` row (idempotent: `changed`) | The channel exists and the actor can read it (else `channel_not_found`, for a direct message too); the actor is a member of it (`not_a_member`) | — (denials audited by the route handler as `channel.mute_denied`) | AC-53 |
 | `set_dnd(actor, until)` | Upserts the actor's `do_not_disturb` row | `until` null, or after now and at most 72 hours away (`validation_failed`) | — | AC-54 |
 | `clear_dnd(actor)` | Deletes the actor's row (idempotent) | — | — | AC-54 |
+| `update_profile(actor, patch)` | Slice 14: patch may also hold `displayName` (trimmed, 1 to 80, no control characters) | `validation_failed` | — | AC-66 |
+| `set_avatar(actor, path)` / `clear_avatar(actor)` | Sets or clears `avatar_path` and bumps `avatar_updated_at`; returns the previous path for the route to delete | path starts with the actor's id | — | AC-66 |
+| `update_preferences(actor, patch)` | Writes `theme`, `density`, `notify_*` | values in their sets (`validation_failed`) | — | AC-67, AC-68 |
+| `set_dnd_schedule(actor, patch)` | Upserts the actor's `dnd_schedule` | shape in §4.7i (`validation_failed`) | — | AC-67 |
+| `rename_workspace(actor, ws, name, request_id)` | Renames | Actor is admin (`forbidden_role`); 1 to 80 characters after trimming | `workspace.renamed` | AC-70 |
+| `set_member_role(actor, ws, user, role, request_id)` | Changes member to admin or back | Actor is admin; target is a member or admin of the workspace (not a guest, not deactivated); locks the workspace's admin set, then refuses a change that leaves no admin (`last_admin`) | `member.role_changed` | AC-71 |
+| `set_member_status(actor, ws, user, active, request_id)` | Deactivates (moves `workspace_member` and `channel_member` rows aside, cancels the person's pending join requests, clears `last_workspace_id`, sends `access.changed`) or reactivates (moves them back; cap of 500) | Actor is admin; not oneself when deactivating; same lock and `last_admin` rule | `member.deactivated`, `member.reactivated` | AC-71 |
+| `touch_member(actor, ws)` | Sets `last_active_at` when older than 5 minutes; returns the role | Actor is an active member | — | AC-71 |
+| `list_members(actor, ws, q)` | Everyone in the workspace, with email (from `auth.users`), role, status, last active; matches name or email; service role only | Actor is admin | — | AC-71 |
 | `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel, each a live **`kind = 'channel'`** channel (a DM can't be named, ADR-0017) | `invitation.created` | RULE-2, AC-28, AC-29 |
 | `resend_invitation(actor, invitation, token_hash)` | Revokes old, creates new with a fresh 7-day expiry | Actor is admin | `invitation.resent` | AC-30 |
 | `accept_invitation(user, token_hash)` | Adds workspace member and, for guests, channel members | Pending, not expired, email matches the user's | `invitation.accepted` | AC-28, AC-30, AC-38 |
@@ -391,13 +435,18 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `private.shares_channel(user)` | Caller and `user` are members of at least one common channel (a direct message counts, so participants can read each other's profile; the pair rule below decides who may start one) |
 | `private.may_message(a, b)` | `a` and `b` are different people in one workspace and, if either is a guest, they are members of a common live channel with `kind = 'channel'` (a DM never counts) — AC-44, R2-5 |
 
+**`private.can_see_person(user)` (Slice 14)** is the profile rule without the deactivated exception: the caller is `user`, shares a workspace as a non-guest, or shares a channel. `user_status`, `do_not_disturb` and `dnd_schedule` use it, so a deactivated person's status and hours stop showing while their name stays on past messages.
+
 **Search is not a second rule.** `search_messages` is a `security definer` function because under RLS Postgres can't use the text index (the `@@` operator isn't leakproof; ADR-0018). It calls `private.can_read_channel` for every channel of the workspace and searches only the channels that pass, so it returns a message exactly when the `message` policy would (private channels the caller isn't in, direct messages they aren't part of, admins who aren't members, and channels they left all give nothing). `supabase/tests/search.test.sql` asserts that equivalence for every role. Anything that changes `can_read_channel` changes search with it.
 
 `SELECT` policies for `authenticated` (no other policies exist):
 
 | Table | Readable when | AC |
 |---|---|---|
-| `profile` | Own row; or `private.shares_channel(id)`; or a common workspace where the caller's role isn't `guest` | AC-09 (guests only see people in their channels) |
+| `profile` | Own row; or `private.shares_channel(id)`; or a common workspace where the caller's role isn't `guest`; or (Slice 14) `private.sees_deactivated(id)`: the person was deactivated in a workspace where the caller is an active non-guest member, or shares a (dormant) channel with them, so past messages keep a name | AC-09 (guests only see people in their channels) |
+| `workspace_member_deactivated` | Own row; or the caller is an active `member` or `admin` of that workspace; or a guest who shares a dormant channel with the person (Slice 14) | AC-71 |
+| `channel_member_dormant` | never (read only by definer helpers) | AC-71 |
+| `dnd_schedule` | `user_id = auth.uid()` or `private.can_see_person(user_id)` (Slice 14: whoever may see the profile; Q-S14-15) | AC-67 |
 | `workspace` | `private.ws_role(id) is not null` | |
 | `workspace_member` | Caller's role in that workspace isn't `guest`; or own row; or `private.shares_channel(user_id)` | AC-09 |
 | `channel` | `private.can_read_channel(id)` (a direct message: its participants only, whatever their role) | AC-07, AC-09, AC-12, AC-45 |
@@ -445,7 +494,7 @@ All topics are **private** (clients join with `config: { private: true }`).
 | `user:{uuid}` | `uuid = auth.uid()` | never (server only) |
 | `workspace:{uuid}` | `private.ws_role(uuid) is not null` | `extension = 'presence'` and same check |
 
-`dnd.changed` (Slice 11) and `status.changed` (Slice 13) are sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read`, `mute.changed` and `saved.changed`.
+`dnd.changed` (Slice 11), `status.changed` (Slice 13) and `workspace.renamed` (Slice 14) are sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read`, `mute.changed`, `saved.changed` and `access.changed` (Slice 14).
 
 Realtime checks these once, when a client joins a topic (and when its token refreshes), with a probe row that has only `topic` and `extension`. A send policy therefore can't depend on `event` or `payload`; that is why typing has its own topic (ADR-0015).
 
@@ -466,7 +515,9 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `message` insert of a reply | `activity.created`, once per person in the thread (its author and everyone who replied) other than the replier | `user:{person_id}` | `messageId, channelId` (the feed is re-read under RLS; a person who can no longer read the channel gets an id and nothing else) |
 | `activity_read` insert | `activity.read` | `user:{user_id}` | `messageId` |
 | `channel_mute` insert / delete | `mute.changed` | `user:{user_id}` | `channelId, muted` |
-| `do_not_disturb` insert / update / delete | `dnd.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
+| `do_not_disturb` insert / update / delete, and `dnd_schedule` insert / update | `dnd.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
+| `workspace` update of `name` (Slice 14) | `workspace.renamed` | `workspace:{id}` | `workspaceId` |
+| `set_member_status` (Slice 14) | `access.changed` | `user:{person_id}` | `workspaceId, change` |
 | `message` insert (kind `user` or `system`) | `message.created` also carries `kind` (Slice 13): clients skip a `system` line for unread counts and re-read the channel view for it (the topic changed) | `channel:{channel_id}` | as above plus `kind` |
 | `message_pin` insert / delete | `pin.changed` | `channel:{channel_id}` | `messageId` |
 | `saved_message` insert / delete | `saved.changed` | `user:{user_id}` | `messageId` |
@@ -498,6 +549,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-12 | `slice12_files` | bucket `attachments`, `attachment` and `attachment_cleanup` (RLS, SELECT-only grant), `message_body_length` relaxed, `create_attachment`, `complete_attachment`, `discard_attachment`, `sweep_attachments`, `finish_attachment_cleanup`; `post_message`, `edit_message`, `delete_message` replaced (Release 2, Slice 12, ADR-0020; expand only) |
 | R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
 | R2-14 | `slice13_profiles_pins_saved` | `profile.title` / `time_zone`, `user_status`, `message_pin`, `saved_message` (RLS, SELECT-only grants), `message.kind` / `system_text`, `update_profile`, `set_status`, `clear_status`, `pin_message`, `unpin_message`, `save_message`, `unsave_message`; `update_channel_topic`, `post_message`, `edit_message`, `delete_message`, `private.reaction_target`, `sidebar_state` and the `message.created` trigger replaced; cleanup and broadcast triggers (Release 2, Slice 13; expand only: new columns have defaults) |
+| R2-15 | `slice14_settings` | `profile` avatar, theme, density and notification columns, `workspace_member.last_active_at`, `workspace_member_deactivated`, `channel_member_dormant`, `dnd_schedule`, bucket `avatars`, `set_member_role`, `set_member_status`, `touch_member`, `list_members`, `rename_workspace`, `set_avatar`, `clear_avatar`, `update_preferences`, `set_dnd_schedule`, `private.can_see_person`, `private.sees_deactivated`, policy changes, `accept_invitation` guard (Release 2, Slice 14; file `20261129150000`) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

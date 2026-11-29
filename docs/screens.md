@@ -32,7 +32,7 @@
 | SCR-12 | Invite people | Modal | MVP | US-14 | J-14 |
 | SCR-13 | Browse channels | Main area | MVP | US-04 | J-04 |
 | SCR-14 | Accept invitation | Page | MVP | US-15 | J-15 |
-| SCR-15 | Settings (Profile, Notifications, Appearance, Account; Workspace, Members for admins) | Page | Release 2 (Slice 14) | US-28, US-29 | to be written |
+| SCR-15 | Settings (Profile, Notifications, Appearance, Account; Workspace, Members for admins) | Page | Release 2 (Slice 14) | US-28, US-29 | — |
 | SCR-16 | Saved items | Page | Release 2 (Slice 13) | US-26 | — |
 | SCR-17 | Profile card | Dialog (shared) | Release 2 (Slice 13) | US-25 | — |
 
@@ -339,9 +339,9 @@
 
 ### SCR-10 · Profile + presence
 
-- **Purpose:** Set name, avatar and status; sign out.
+- **Purpose:** Set status and presence; sign out; open Settings (Slice 14: name and avatar are edited in SCR-15).
 - **Entry points:** user avatar in the SCR-02 header
-- **Key elements:** avatar · display name · status: online / away · "Sign out"
+- **Key elements:** avatar · display name · status: online / away · **"Settings" link (Slice 14, to `/w/:id/settings`, with a gear icon, above "Sign out")** · "Sign out"
 
 | State | When | What the user sees | AC |
 |---|---|---|---|
@@ -463,6 +463,33 @@ The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, botto
 - **Responsive:** single column at all widths.
 
 ---
+
+### SCR-15 · Settings
+
+- **Purpose:** One place for personal preferences and, for admins, the workspace and its people (US-28, US-29; R2-14).
+- **Entry points:** "Settings" in SCR-10 (the profile menu); Ctrl/⌘+, from any workspace page (listed on `?`, AC-63); the URL `/w/:id/settings/<section>`.
+- **Frame:** the workspace frame without the channel sidebar. Left, a section list (`nav`, "Settings sections", each a link; the open one has `aria-current="page"`): Profile, Notifications, Appearance, Account and, for admins only, Workspace and Members. Right, the open section (`main`, `h1` is the section name). **Narrow (below 768 px): the list and the section show one at a time**: `/settings` shows the list; a section shows a "Settings" back link above its `h1` and no list. From 768 px both show and `/settings` redirects to Profile (Q-S14-18).
+- **A non-admin on `/settings/workspace` or `/settings/members`** gets the not-found page of SCR-04 (AC-37), status 404 (Q-S14-1).
+- **Saving (AC-72, Q-S14-16).** No Save button. A text field saves on blur or Enter, a switch or choice on change. Each control has an indicator line (`role="status"`, polite) that says "Saving…" while a request runs, "Saved" for about two seconds, or an inline error (`role="alert"`, `text-danger`) and the field returns to the last saved value. Controls stay usable while another one saves.
+
+| Section | Controls | States |
+|---|---|---|
+| **Profile** (AC-66) | Avatar (96 px) with "Upload" and, if set, "Remove"; choosing a file opens a crop dialog (square frame, a zoom slider, "Use this picture" and "Cancel"); then the upload saves. Display name (1 to 80), Title (up to 80), Time zone (a text field with the IANA zones as suggestions, detected from the browser when empty, Slice 13) | Default; saving; saved; error with the old value back; avatar errors: "Use a PNG, JPEG or WebP picture up to 5 MB." Without a picture, initials on the person's colour |
+| **Notifications** (AC-67) | Switch "Browser notifications on this browser" (as SCR-10, states off, on, blocked, unsupported); group "Notify me about" with three switches: Direct messages, Mentions, Thread replies (these affect browser notifications only; Activity keeps everything, Q-S14-4); "Muted conversations": a list with the conversation's name and an "Unmute" button, "No muted conversations" when empty; "Do not disturb schedule": a switch, day buttons Mon to Sun (`aria-pressed`), "From" and "To" time fields, and the line "Uses your time zone, Asia/Kolkata. Colleagues can see these hours." | Default; each control saving; error; blocked; empty muted list |
+| **Appearance** (AC-68) | Radio group "Theme": Light, Dark, Match system; radio group "Message spacing": Comfortable, Compact. Each choice applies at once and saves | Default (Match system, Comfortable); saving; error puts the previous choice back |
+| **Account** (AC-69) | "Email" (read-only text, "You sign in with this address."); "Change password": Current password, New password, Confirm new password, "Change password" button; "Sign out of all other sessions" button (the result reads "Other sessions were signed out.") | Default; wrong current password ("Current password is incorrect." on the field); rate limited ("Too many attempts. Try again in 12 minutes."); weak new password; success ("Password changed. Your other sessions were signed out."); confirmation mismatch |
+| **Workspace** (AC-70, admins) | Workspace name (1 to 80), saves on blur or Enter | Default; saving; error; the new name shows in the header and sidebar of everyone at once |
+| **Members** (AC-71, admins) | Search box ("Search by name or email"); a table (cards below 768 px) with name and avatar, email, Role (a select: Member, Admin; read-only text "Guest" for a guest), Status ("Active" or "Deactivated"), Last active ("5 minutes ago", "Never"), and a button "Deactivate" or "Reactivate". Deactivate asks for confirmation ("Deactivate Priya? She will be signed out of this workspace and lose access to everything in it. Her messages stay and show 'deactivated'. You can reactivate her later.") | Default; empty search ("No one matches"); row saving; error inline in the row ("A workspace needs at least one admin."); you can't deactivate yourself (the button is disabled with a reason) |
+
+**Deactivated notice (AC-71).** A person who is deactivated in the workspace they open sees, in place of the page, a centred message "Your access to Acme was turned off" ("Ask an admin if this is a mistake."), a link to any other workspace of theirs and "Sign out". An open tab changes to it at once (`access.changed`) or within about 30 s (heartbeat).
+
+**"Deactivated" label.** In message rows and thread replies, the name of a person who is deactivated is followed by "(deactivated)" in `ink-muted`; their avatar stays. They don't appear in mention menus, the quick switcher, the people picker or the members dialog.
+
+**Avatars.** Everywhere an avatar shows a person it shows their picture when they have one, otherwise initials. The picture is a round crop of the 256 px square.
+
+- **ACs covered:** AC-65, AC-66, AC-67, AC-68, AC-69, AC-70, AC-71, AC-72
+- **Components:** page frame, input, button, switch, segmented control, select, table, avatar, dialog (crop and confirm)
+- **Responsive:** list and section one at a time below 768 px; the members table becomes stacked cards; the crop dialog is a full-screen sheet.
 
 ### SCR-16 · Saved items
 
@@ -602,6 +629,14 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-60 | SCR-04 | Pin action, "Pins n" header button and list; live |
 | AC-61 | SCR-16, SCR-04 | Saved list; save action; items drop when unreadable |
 | AC-64 | SCR-06, SCR-04 | Topic form (Slice 3) and the system line in the list |
+| AC-65 | SCR-15, SCR-10 | Section list, narrow one-at-a-time, the Settings link and Ctrl/⌘+, |
+| AC-66 | SCR-15 | Name, title, time zone, avatar upload and crop; initials |
+| AC-67 | SCR-15 | Browser switch, kinds, muted list, do-not-disturb schedule |
+| AC-68 | SCR-15 | Theme and spacing, applied at once |
+| AC-69 | SCR-15 | Email, change password, sign out of other sessions |
+| AC-70 | SCR-15 | Workspace name |
+| AC-71 | SCR-15, SCR-04 | Members table, deactivate and reactivate, the notice and the "deactivated" label |
+| AC-72 | SCR-15 | Saving indicator, inline error, previous value back |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.
