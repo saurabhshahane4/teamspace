@@ -2,6 +2,8 @@
 
 import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { conversationLabel } from "@/lib/channels/label";
+import type { ChannelKind } from "@/lib/contracts/channels";
 import type { Row } from "@/lib/messages/apply";
 import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
@@ -14,6 +16,8 @@ export type { Row } from "@/lib/messages/apply";
 
 interface MessageListProps {
   channelName: string;
+  /** A direct message is named by its people, not "#name" (SCR-09). */
+  kind?: ChannelKind;
   rows: Row[];
   /** The `channel:{id}` subscription status, exposed as `data-realtime` for tests. */
   live: TopicStatus;
@@ -53,6 +57,7 @@ interface MessageListProps {
  */
 export function MessageList(props: MessageListProps) {
   const { channelName, rows, live, viewerId, hasOlder, loadingOlder, onLoadOlder } = props;
+  const { kind = "channel" } = props;
   const { firstUnreadId = null, hasNewer = false, loadingNewer = false } = props;
   const scroller = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -131,7 +136,7 @@ export function MessageList(props: MessageListProps) {
   return (
     <section
       ref={scroller}
-      aria-label={`Messages in #${channelName}`}
+      aria-label={`Messages in ${conversationLabel(kind, channelName)}`}
       aria-busy={loadingOlder}
       data-realtime={live}
       className="flex-1 overflow-y-auto"

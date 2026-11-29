@@ -1,21 +1,25 @@
 "use client";
 
-import { Hash, Lock } from "lucide-react";
+import { Hash, Lock, User, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { readDms } from "@/lib/sidebar/read";
 
 interface Entry {
   id: string;
   name: string;
   visibility: "public" | "private";
+  /** A direct message is listed by its people's names (Q-S9-16). */
+  kind: "channel" | "dm" | "group_dm";
 }
 
 /**
- * Ctrl/⌘+K (AC-63, docs/plans/slice-8.md Q-S8-9): a minimal switcher over the channels in the
- * caller's sidebar. They come from `sidebar_state` under RLS, so a private channel the caller isn't
- * in never appears (AC-07). Slice 10 (AC-50) replaces the source with search over direct messages,
- * people and public channels. A combobox with a listbox: type to filter, ↑/↓ move, Enter opens.
+ * Ctrl/⌘+K (AC-63, docs/plans/slice-8.md Q-S8-9): a minimal switcher over the channels and direct
+ * messages in the caller's sidebar. They come from `sidebar_state` and `dm_state` under RLS, so a
+ * private channel the caller isn't in never appears (AC-07), nor a conversation they aren't part
+ * of (AC-45). Slice 10 (AC-50) replaces the source with search over direct messages, people and
+ * public channels. A combobox with a listbox: type to filter, ↑/↓ move, Enter opens.
  */
 export function QuickSwitcher({
   workspaceId,
@@ -47,14 +51,27 @@ export function QuickSwitcher({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void getBrowserClient()
-      .rpc("sidebar_state", { ws: workspaceId })
-      .then(({ data }) => {
-        if (!cancelled)
-          setChannels(
-            (data ?? []).map((row) => ({ id: row.id, name: row.name, visibility: row.visibility })),
-          );
-      });
+    const supabase = getBrowserClient();
+    void Promise.all([
+      supabase.rpc("sidebar_state", { ws: workspaceId }),
+      readDms(supabase, workspaceId),
+    ]).then(([channelRows, dms]) => {
+      if (cancelled) return;
+      setChannels([
+        ...(channelRows.data ?? []).map((row): Entry => ({
+          id: row.id,
+          name: row.name,
+          visibility: row.visibility,
+          kind: "channel",
+        })),
+        ...dms.map((dm): Entry => ({
+          id: dm.id,
+          name: dm.title,
+          visibility: "private",
+          kind: dm.kind,
+        })),
+      ]);
+    });
     return () => {
       cancelled = true;
     };
@@ -143,13 +160,20 @@ export function QuickSwitcher({
               }}
               className="flex h-row cursor-pointer items-center gap-150 rounded-sm px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
             >
-              {channel.visibility === "private" ? (
+              {channel.kind === "dm" ? (
+                <User aria-hidden size={14} className="shrink-0" />
+              ) : channel.kind === "group_dm" ? (
+                <Users aria-hidden size={14} className="shrink-0" />
+              ) : channel.visibility === "private" ? (
                 <Lock aria-hidden size={14} className="shrink-0" />
               ) : (
                 <Hash aria-hidden size={14} className="shrink-0" />
               )}
               <span className="truncate">{channel.name}</span>
-              {channel.visibility === "private" && <span className="sr-only">(private)</span>}
+              {channel.kind === "channel" && channel.visibility === "private" && (
+                <span className="sr-only">(private)</span>
+              )}
+              {channel.kind !== "channel" && <span className="sr-only">(direct message)</span>}
             </li>
           ))}
         </ul>

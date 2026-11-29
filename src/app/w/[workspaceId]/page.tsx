@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
 import { CreateChannelButton } from "@/components/sidebar/create-channel-button";
+import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
 
@@ -17,7 +18,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/sign-in");
 
-  const [role, sidebar] = await Promise.all([
+  const [role, sidebar, dms] = await Promise.all([
     supabase
       .from("workspace_member")
       .select("role")
@@ -25,6 +26,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
       .eq("user_id", auth.user.id)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
+    readDms(supabase, workspaceId),
   ]);
   if (!role.data) redirect("/");
 
@@ -45,6 +47,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
   const nav = {
     workspaceId,
     channels,
+    dms,
     activeChannelId: null,
     browseActive: false,
     canBrowse,

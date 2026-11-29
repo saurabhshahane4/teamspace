@@ -22,6 +22,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0014](0014-presence-status-details.md) | Presence status details | A3 (part) | Accepted |
 | [0015](0015-typing-on-its-own-topic.md) | Typing on its own Realtime topic | A4 (part) | Accepted |
 | [0016](0016-app-on-aws-lightsail.md) | Host the app on AWS Lightsail containers | — | Accepted |
+| [0017](0017-direct-messages-as-channels.md) | Direct messages are channels with a kind | — | Accepted |
 
 ## Template
 

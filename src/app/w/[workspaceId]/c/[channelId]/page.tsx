@@ -7,6 +7,7 @@ import type { ChannelView } from "@/lib/contracts/channels";
 import { MentionCountsProvider } from "@/lib/mentions/counts";
 import { AROUND_UNREAD, latestMessages, messagesAroundUnread } from "@/lib/messages/read";
 import { RealtimeProvider } from "@/lib/realtime/provider";
+import { countMaps, readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { UnreadCountsProvider } from "@/lib/unreads/counts";
 
@@ -39,7 +40,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     if (!own) view = null;
   }
 
-  const [profile, role, sidebar] = await Promise.all([
+  const [profile, role, sidebar, dms] = await Promise.all([
     supabase.from("profile").select("display_name, avatar_color").eq("id", userId).maybeSingle(),
     supabase
       .from("workspace_member")
@@ -48,6 +49,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
+    readDms(supabase, workspaceId),
   ]);
   const channels = (sidebar.data ?? []).map(
     ({ id, name, visibility, mention_count, unread_count }) => ({
@@ -58,8 +60,8 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       unreadCount: unread_count,
     }),
   );
-  const mentionCounts = Object.fromEntries(channels.map((c) => [c.id, c.mentionCount]));
-  const unreadCounts = Object.fromEntries(channels.map((c) => [c.id, c.unreadCount]));
+  // Channels and direct messages count the same way (AC-23, AC-26, AC-45).
+  const { unread: unreadCounts, mention: mentionCounts } = countMaps(channels, dms);
   // AC-27 (api.md §4, hld §4.6): a member with unreads opens at the first one, 25 either side of
   // last_read_seq, and the "New messages" line uses this visit's starting value; otherwise the
   // latest page.
@@ -78,7 +80,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
   const mentions = view && readable ? await unseenMentions(supabase, channelId) : [];
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const canInvite = role.data?.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse, canInvite };
+  const nav = { workspaceId, channels, dms, activeChannelId: channelId, canBrowse, canInvite };
 
   return (
     <RealtimeProvider>
@@ -88,6 +90,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
           viewerId={userId}
           openChannelId={view?.membership === "member" ? channelId : null}
           initial={unreadCounts}
+          directIds={dms.map((dm) => dm.id)}
         >
           <div className="flex min-h-0 flex-1">
             <ChannelSidebar {...nav} />

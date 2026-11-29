@@ -28,6 +28,12 @@ import {
   typingTopic,
   userTopic,
 } from "@/lib/contracts/realtime";
+import {
+  type DmMessageCreated,
+  parseDmMessageCreated,
+  parseParticipantsChanged,
+  type ParticipantsChanged,
+} from "@/lib/contracts/direct-messages";
 import { parseReactionChanged, type ReactionChanged } from "@/lib/contracts/reactions";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
@@ -149,21 +155,27 @@ export interface ChannelHandlers {
   onJoinRequestCreated?: (event: JoinRequestCreated) => void;
   /** A reaction on one of the channel's messages changed (AC-46): read that message's reactions. */
   onReactionChanged?: (event: ReactionChanged) => void;
+  /** Someone joined or left this direct message (AC-43): re-read the conversation. */
+  onParticipantsChanged?: (event: ParticipantsChanged) => void;
 }
 
 /**
  * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
- * `message.deleted`, `reaction.changed` and `join_request.created` (api.md §6). Clients only
+ * `message.deleted`, `reaction.changed`, `participants.changed` (direct messages) and
+ * `join_request.created` (api.md §6). Clients only
  * listen here; database triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted,join_request.created,reaction.changed",
+    "message.created,message.updated,message.deleted,join_request.created,reaction.changed,participants.changed",
     (event, payload) => {
       if (event === "reaction.changed") {
         const parsed = parseReactionChanged(payload);
         if (parsed) handlers.onReactionChanged?.(parsed);
+      } else if (event === "participants.changed") {
+        const parsed = parseParticipantsChanged(payload);
+        if (parsed) handlers.onParticipantsChanged?.(parsed);
       } else if (event === "join_request.created") {
         const parsed = parseJoinRequestCreated(payload);
         if (parsed) handlers.onJoinRequestCreated?.(parsed);
@@ -230,7 +242,8 @@ export function useChannelCreated(
 
 /**
  * `user:{id}`: `membership.changed` (AC-14 (5), AC-12), `mention.created` (AC-23),
- * `read_state.updated` (AC-27) and `join_request.decided` (AC-33) events for the signed-in user.
+ * `read_state.updated` (AC-27), `join_request.decided` (AC-33) and `dm.message.created` (Q-S9-20,
+ * a new message in one of their direct messages) events for the signed-in user.
  */
 export function useUserTopic(
   userId: string,
@@ -238,10 +251,11 @@ export function useUserTopic(
   onMentionCreated?: (event: MentionCreated) => void,
   onReadStateUpdated?: (event: ReadStateUpdated) => void,
   onJoinRequestDecided?: (event: JoinRequestDecided) => void,
+  onDmMessageCreated?: (event: DmMessageCreated) => void,
 ) {
   return usePrivateTopic(
     userTopic(userId),
-    "membership.changed,mention.created,read_state.updated,join_request.decided",
+    "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created",
     (event, payload) => {
       if (event === "mention.created") {
         const parsed = parseMentionCreated(payload);
@@ -251,6 +265,11 @@ export function useUserTopic(
       if (event === "read_state.updated") {
         const parsed = parseReadStateUpdated(payload);
         if (parsed) onReadStateUpdated?.(parsed);
+        return;
+      }
+      if (event === "dm.message.created") {
+        const parsed = parseDmMessageCreated(payload);
+        if (parsed) onDmMessageCreated?.(parsed);
         return;
       }
       if (event === "join_request.decided") {

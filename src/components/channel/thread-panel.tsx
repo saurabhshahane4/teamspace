@@ -2,6 +2,8 @@
 
 import { ArrowLeft, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { conversationLabel } from "@/lib/channels/label";
+import type { ChannelKind } from "@/lib/contracts/channels";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
 import { useDraft } from "@/lib/drafts/use-draft";
@@ -16,6 +18,7 @@ interface ThreadPanelProps {
   workspaceId: string;
   channelId: string;
   channelName: string;
+  kind?: ChannelKind;
   parentId: string;
   viewer: Message["author"];
   /** The SCR-04 disabled-with-reason composer when the viewer can't post (AC-14 (1), AC-21). */
@@ -39,6 +42,7 @@ type Load = "loading" | "error" | "ready";
  */
 export function ThreadPanel(props: ThreadPanelProps) {
   const { workspaceId, channelId, channelName, parentId, viewer, version, reconnecting } = props;
+  const { kind = "channel" } = props;
   const supabase = useSupabase();
   const [load, setLoad] = useState<Load>("loading");
   const [parent, setParent] = useState<Message | null>(null);
@@ -244,7 +248,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
           <X aria-hidden size={16} className="max-tablet:hidden" />
         </button>
         <h2 ref={heading} tabIndex={-1} className="title truncate focus:outline-none">
-          Thread · #{channelName}
+          Thread · {conversationLabel(kind, channelName)}
         </h2>
       </header>
 
@@ -325,6 +329,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
             label="Reply"
             placeholder="Reply…"
             channelName={channelName}
+            kind={kind}
             draft={draft}
             onDraftChange={(next) => {
               setDraft(next);

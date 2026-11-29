@@ -41,6 +41,7 @@ export async function landingPath(supabase: ServerSupabase, userId: string): Pro
     .from("channel")
     .select("id, name")
     .in("id", ids)
+    .eq("kind", "channel") // never land on a direct message (Q-S9-15)
     .is("deleted_at", null)
     .order("name");
   const channel = channels?.find((c) => c.name === "general") ?? channels?.[0];

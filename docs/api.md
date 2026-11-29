@@ -50,7 +50,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 403 | `forbidden_origin` | Missing or foreign `Origin` | Generic error |
 | 403 | `not_a_member` | Caller isn't in the channel | Non-member state, composer disabled with reason (AC-14 (1)) |
 | 403 | `forbidden_role` | Caller's role can't do this | Hide or disable the action |
-| 404 | `channel_not_found` | Doesn't exist, deleted, or caller may not know it exists | Not found state (AC-37) |
+| 404 | `channel_not_found` | Doesn't exist, deleted, or caller may not know it exists. Also a direct message the caller isn't in, and a person they may not message (AC-44, AC-45) | Not found state (AC-37) |
 | 404 | `message_not_found` | Doesn't exist or not visible | Toast |
 | 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
@@ -59,7 +59,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 409 | `already_member` | Already in the workspace or channel | Inline |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
 | 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
-| 409 | `limit_reached` | 500 members, 200 channels (BRD §8) or 20 distinct emoji on one message (Q-S8-3) | Inline, or the picker does nothing |
+| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) or more than 8 people in a group conversation (AC-43) | Inline, or the picker does nothing |
 | 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
 | 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
 | 413 | `message_too_long` | Over 4,000 characters (AC-41) | Counter state |
@@ -111,6 +111,8 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 ```ts
 {
   id: string; name: string; visibility: "public" | "private";
+  kind: "channel" | "dm" | "group_dm";   // Slice 9; "channel" when absent. For a DM, `name` is the other participants' names and visibility is "private"
+  participants?: { id: string; displayName: string; avatarColor: number; role: "member" | "admin" | "guest" }[];  // DMs only: every current participant, the caller included
   membership: "member" | "none";
   // present only when membership = "member", or public and role isn't guest:
   topic?: string; memberCount?: number; lastSeq?: number; lastReadSeq?: number;
@@ -123,7 +125,17 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
   pendingRequests?: number;           // join requests pending and not past expires_at (AC-33, AC-34; Q-S7-4)
 }
 ```
-A guest or outsider opening a channel they can't see gets 404 `channel_not_found`, never a `ChannelView` (AC-37).
+A guest or outsider opening a channel they can't see gets 404 `channel_not_found`, never a `ChannelView` (AC-37). The same holds for a direct message and anyone who isn't a participant, admins included: a `ChannelView` of a DM exists only for its participants (AC-45).
+
+### 3.3a Direct messages (Slice 9, ADR-0017)
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/workspaces/:wsId/dms` | workspace member (any role) | `{ userIds: string[] }`, 1 to 7 other people → **201** `ChannelView` for a new conversation (`kind` `dm` for one person, `group_dm` for 2 to 7), or **200** with the existing one-to-one | 400 `validation_failed` (none, yourself, duplicates, more than 7), 404 `channel_not_found` (anyone the caller may not message, AC-44; for a group, any pair that includes a guest and shares no channel), 404 `workspace_not_found` | AC-42, AC-43, AC-44 |
+| `POST /api/channels/:id/participants` | participant of a group DM | `{ userIds: string[] }`, 1 to 7 → 201 `ChannelView` (atomic: all or none) | 400, 403 `forbidden_role` (a one-to-one can't be extended), 404 `channel_not_found` (not a participant, admins included; or someone the caller may not message), 409 `already_member`, 409 `limit_reached` (more than 8 in all) | AC-43, AC-44 |
+| `POST /api/channels/:id/leave` | participant of a group DM | — → 204 | 403 `forbidden_role` (a one-to-one can't be left), 404 | AC-43 |
+
+Every other channel endpoint treats a DM as a channel the caller can't see unless they are a participant: `GET /api/channels/:id`, `…/messages`, `…/read`, `…/join`, `…/members`, `…/join-requests` answer 404 `channel_not_found` to a non-participant (audited, with the DM id as the channel), and for a participant `join` is 409 `already_member` while `members`, `PATCH` (topic) and `join-requests` are 403 `forbidden_role`/409 `already_member`. There is no endpoint that lets someone become a DM participant except these two (Q-S9-8).
 
 ### 3.4 Join requests
 
@@ -193,7 +205,9 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 
 | Read | Query | Used by | AC |
 |---|---|---|---|
-| Sidebar | `rpc('sidebar_state', { ws })` | SCR-02 | AC-12, AC-23, AC-26 |
+| Sidebar | `rpc('sidebar_state', { ws })` (channels only) | SCR-02 | AC-12, AC-23, AC-26 |
+| Direct messages | `rpc('dm_state', { ws })`: id, kind, unread, mentions, the other participants, newest activity first | SCR-02 | AC-23, AC-26, AC-45 |
+| People to message | `rpc('dm_candidates', { ws, prefix })`: only people the caller may message (AC-44), max 20 | SCR-09 | AC-42, AC-44 |
 | Latest messages | `message` where `channel_id`, `parent_id is null`, order `seq desc`, limit 50 | SCR-04 | AC-17, AC-19 |
 | Older or newer page | same with `seq < cursor` or `seq > cursor` | SCR-04 | AC-19 |
 | Open at first unread | 25 with `seq <= last_read_seq` + 25 with `seq > last_read_seq` | SCR-04 | AC-27 |
@@ -220,6 +234,7 @@ Server components use the same queries with the server client for the first rend
 | Messages | 10 per user per 10 s | `post_message` | 429 `rate_limited` |
 | Join requests | 10 per user per hour (every request created, whatever its status; Q-S7-10) | `request_join` | 429 `rate_limited` with `retryAfter` |
 | Reactions | none beyond 20 distinct emoji per message (`add_reaction`, 409 `limit_reached`; Q-S8-8) | `add_reaction` | 409 |
+| Direct messages | none beyond 8 people per conversation (`add_dm_participants`, 409 `limit_reached`) and the message limit above (Q-S9-18) | `start_dm`, `add_dm_participants` | 409 |
 | Invitations | 100 per workspace per hour | `create_invitation` | 429 |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 
@@ -235,6 +250,8 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `message.updated` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Refetch; show "(edited)" or new reply count | AC-18 |
 | `message.deleted` | `channel:{id}` | `{ messageId, parentId, changeSeq }` | Remove, or show placeholder if it has replies | AC-18, AC-36 |
 | `reaction.changed` | `channel:{id}` | `{ messageId }` | Reread that message's reactions under RLS (and every watched message after a rejoin) | AC-46 |
+| `dm.message.created` | `user:{id}` (direct messages only) | `{ channelId, messageId, parentId, authorId, seq, changeSeq }` | Count it as an unread top-level message of that conversation, unless it is the open one (its own `channel:{id}` topic counts it) | AC-26, AC-45 |
+| `participants.changed` | `channel:{id}` (direct messages only) | `{ channelId }` | Re-read the conversation's `ChannelView` (header and participants list) | AC-43 |
 | `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
 | `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |

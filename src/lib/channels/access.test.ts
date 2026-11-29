@@ -3,7 +3,11 @@ import type { ChannelView } from "@/lib/contracts/channels";
 import { accessOf, declinedDetail } from "./access";
 
 // SCR-04 states chosen from ChannelView (docs/plans/slice-1.md task 4.1, ADR-0004 A12).
-const base = { id: "c0000000-0000-4000-8000-000000000002", name: "finance" } as const;
+const base = {
+  id: "c0000000-0000-4000-8000-000000000002",
+  name: "finance",
+  kind: "channel",
+} as const;
 
 describe("accessOf", () => {
   it("AC-14 c1 · a non-member of a private channel gets the disabled-with-reason state", () => {
