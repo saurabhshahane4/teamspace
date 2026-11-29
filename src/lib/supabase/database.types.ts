@@ -161,6 +161,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"channel_member_dormant": {
+                  Row: {
+                    "added_by": string | null,"channel_id": string,"joined_at": string,"last_read_seq": number,"set_aside_at": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_by"?: string | null,"channel_id": string,"joined_at": string,"last_read_seq"?: number,"set_aside_at"?: string,"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "added_by"?: string | null,"channel_id"?: string,"joined_at"?: string,"last_read_seq"?: number,"set_aside_at"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "channel_member_dormant_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_member_dormant_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_member_dormant_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_member_dormant_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"channel_mute": {
                   Row: {
                     "channel_id": string,"created_at": string,"user_id": string
@@ -183,6 +221,26 @@ isOneToOne: false
       foreignKeyName: "channel_mute_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"dnd_schedule": {
+                  Row: {
+                    "days": (number)[],"enabled": boolean,"end_minute": number,"start_minute": number,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "days": (number)[],"enabled": boolean,"end_minute": number,"start_minute": number,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "days"?: (number)[],"enabled"?: boolean,"end_minute"?: number,"start_minute"?: number,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "dnd_schedule_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
       referencedRelation: "profile"
       referencedColumns: ["id"]
     }
@@ -421,14 +479,14 @@ isOneToOne: false
                   ]
                 },"profile": {
                   Row: {
-                    "avatar_color": number,"created_at": string,"display_name": string,"id": string,"last_workspace_id": string | null,"time_zone": string | null,"title": string | null
+                    "avatar_color": number,"avatar_path": string | null,"avatar_updated_at": string | null,"created_at": string,"density": string,"display_name": string,"id": string,"last_workspace_id": string | null,"notify_dms": boolean,"notify_mentions": boolean,"notify_replies": boolean,"theme": string,"time_zone": string | null,"title": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_color": number,"created_at"?: string,"display_name": string,"id": string,"last_workspace_id"?: string | null,"time_zone"?: string | null,"title"?: string | null
+                    "avatar_color": number,"avatar_path"?: string | null,"avatar_updated_at"?: string | null,"created_at"?: string,"density"?: string,"display_name": string,"id": string,"last_workspace_id"?: string | null,"notify_dms"?: boolean,"notify_mentions"?: boolean,"notify_replies"?: boolean,"theme"?: string,"time_zone"?: string | null,"title"?: string | null
                   }
                   Update: {
-                    "avatar_color"?: number,"created_at"?: string,"display_name"?: string,"id"?: string,"last_workspace_id"?: string | null,"time_zone"?: string | null,"title"?: string | null
+                    "avatar_color"?: number,"avatar_path"?: string | null,"avatar_updated_at"?: string | null,"created_at"?: string,"density"?: string,"display_name"?: string,"id"?: string,"last_workspace_id"?: string | null,"notify_dms"?: boolean,"notify_mentions"?: boolean,"notify_replies"?: boolean,"theme"?: string,"time_zone"?: string | null,"title"?: string | null
                   }
                   Relationships: [
                     {
@@ -545,14 +603,14 @@ isOneToOne: false
                   ]
                 },"workspace_member": {
                   Row: {
-                    "joined_at": string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                    "joined_at": string,"last_active_at": string | null,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "joined_at"?: string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                    "joined_at"?: string,"last_active_at"?: string | null,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
                   }
                   Update: {
-                    "joined_at"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"user_id"?: string,"workspace_id"?: string
+                    "joined_at"?: string,"last_active_at"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -563,6 +621,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "workspace_member_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_member_deactivated": {
+                  Row: {
+                    "deactivated_at": string,"deactivated_by": string | null,"joined_at": string,"last_active_at": string | null,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "deactivated_at"?: string,"deactivated_by"?: string | null,"joined_at": string,"last_active_at"?: string | null,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "deactivated_at"?: string,"deactivated_by"?: string | null,"joined_at"?: string,"last_active_at"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_member_deactivated_deactivated_by_fkey"
+      columns: ["deactivated_by"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_member_deactivated_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_member_deactivated_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspace"
@@ -597,6 +687,9 @@ isOneToOne: false
                            },
 "channel_preview":
 { Args: { "p_actor": string,"p_channel": string }; Returns: Json
+                           },
+"clear_avatar":
+{ Args: { "p_actor": string }; Returns: Json
                            },
 "clear_dnd":
 { Args: { "p_actor": string }; Returns: Json
@@ -655,6 +748,11 @@ isOneToOne: false
 "leave_channel":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
                            },
+"list_members":
+{ Args: { "p_actor": string,"p_q"?: string,"p_workspace": string }; Returns: {
+              "display_name": string,"email": string,"last_active_at": string,"role": Database["public"]['Enums']["workspace_role"],"status": string,"user_id": string
+            }[]
+                           },
 "lookup_invitation":
 { Args: { "p_token_hash": string }; Returns: Json
                            },
@@ -684,6 +782,9 @@ isOneToOne: false
 "remove_reaction":
 { Args: { "p_actor": string,"p_emoji": string,"p_message": string }; Returns: Json
                            },
+"rename_workspace":
+{ Args: { "p_actor": string,"p_name": string,"p_request_id"?: string,"p_workspace": string }; Returns: Json
+                           },
 "request_join":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
                            },
@@ -698,11 +799,23 @@ isOneToOne: false
               "author_id": string,"body": string,"channel_id": string,"channel_kind": Database["public"]['Enums']["channel_kind"],"channel_name": string,"channel_visibility": Database["public"]['Enums']["channel_visibility"],"created_at": string,"edited_at": string,"message_id": string,"parent_id": string
             }[]
                            },
+"set_avatar":
+{ Args: { "p_actor": string,"p_path": string }; Returns: Json
+                           },
 "set_channel_mute":
 { Args: { "p_actor": string,"p_channel": string,"p_muted": boolean }; Returns: Json
                            },
 "set_dnd":
 { Args: { "p_actor": string,"p_until": string }; Returns: Json
+                           },
+"set_dnd_schedule":
+{ Args: { "p_actor": string,"p_patch": Json }; Returns: Json
+                           },
+"set_member_role":
+{ Args: { "p_actor": string,"p_request_id"?: string,"p_role": string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"set_member_status":
+{ Args: { "p_active": boolean,"p_actor": string,"p_request_id"?: string,"p_user": string,"p_workspace": string }; Returns: Json
                            },
 "set_status":
 { Args: { "p_actor": string,"p_clear_at": string,"p_emoji": string,"p_text": string }; Returns: Json
@@ -718,6 +831,9 @@ isOneToOne: false
 "sweep_attachments":
 { Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: Json
                            },
+"touch_member":
+{ Args: { "p_actor": string,"p_workspace": string }; Returns: Json
+                           },
 "unpin_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
                            },
@@ -726,6 +842,9 @@ isOneToOne: false
                            },
 "update_channel_topic":
 { Args: { "p_actor": string,"p_channel": string,"p_topic": string }; Returns: Json
+                           },
+"update_preferences":
+{ Args: { "p_actor": string,"p_patch": Json }; Returns: Json
                            },
 "update_profile":
 { Args: { "p_actor": string,"p_patch": Json }; Returns: Json

@@ -8,6 +8,7 @@ import { Avatar } from "./message-list";
 
 interface Request {
   id: string;
+  requesterId: string;
   displayName: string;
   avatarColor: number;
   createdAt: string;
@@ -53,7 +54,9 @@ export function JoinRequests({ channelId, version, onDecided, onToast }: JoinReq
   const read = useCallback(async (): Promise<Requests> => {
     const { data, error } = await supabase
       .from("join_request")
-      .select("id, created_at, profile!join_request_requester_id_fkey(display_name, avatar_color)")
+      .select(
+        "id, created_at, requester_id, profile!join_request_requester_id_fkey(display_name, avatar_color)",
+      )
       .eq("channel_id", channelId)
       .eq("status", "pending")
       .gt("expires_at", new Date().toISOString())
@@ -63,6 +66,7 @@ export function JoinRequests({ channelId, version, onDecided, onToast }: JoinReq
       kind: "ready",
       requests: (data ?? []).map((row) => ({
         id: row.id,
+        requesterId: row.requester_id,
         displayName: row.profile?.display_name ?? "",
         avatarColor: row.profile?.avatar_color ?? 0,
         createdAt: row.created_at,
@@ -133,7 +137,11 @@ export function JoinRequests({ channelId, version, onDecided, onToast }: JoinReq
       <ul aria-label="Join requests" className="flex flex-col gap-200">
         {state.requests.map((request) => (
           <li key={request.id} className="flex items-center gap-200">
-            <Avatar name={request.displayName} color={request.avatarColor} />
+            <Avatar
+              name={request.displayName}
+              color={request.avatarColor}
+              person={request.requesterId}
+            />
             <div className="min-w-0 flex-1">
               <p className="body truncate">{request.displayName}</p>
               <p className="small text-ink-muted">Requested {requestedAt(request.createdAt)}</p>

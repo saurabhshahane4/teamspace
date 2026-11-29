@@ -42,6 +42,7 @@ test.describe("shortcuts @smoke", () => {
     await expect(listDialog(page)).toBeVisible();
     for (const text of [
       "Open the quick switcher",
+      "Open Settings",
       "Edit your last message",
       "Mark the conversation as read",
       "Move between sidebar items",

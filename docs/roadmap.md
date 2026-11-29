@@ -19,7 +19,7 @@ From the walking skeleton to a measured pilot. Sizes are rough estimates for one
 | M6 | MVP feature-complete | Every AC from AC-01 to AC-41 has a passing test (`pnpm trace` green) · **Met 2026-11-28** (Slice 7 PR 5: `done-acs.json` lists all 41 ACs, `pnpm trace` green, CI green) |
 | M7 | Production launch | Phase C checks passed |
 | M8 | Pilot verdict | 90-day review against BO-1 to BO-4 (BRD §11) |
-| M9 | Release 2 feature-complete | AC-42 to AC-72 and NFR-Search have passing tests (`pnpm trace` green) |
+| M9 | Release 2 feature-complete | AC-42 to AC-72 and NFR-Search have passing tests (`pnpm trace` green). Status after Slice 14: `pnpm trace` is green for AC-42 to AC-72; the NFR-Search load run on staging (`pnpm search:load`) still needs a person |
 
 Path: M1 → M2 → M3 → M4 → M5 → M6 → M7 → M8. From 22 November 2026, that's about 6 weeks of course, then about 10 weeks to launch, then a 90-day pilot.
 

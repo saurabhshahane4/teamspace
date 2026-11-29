@@ -22,7 +22,7 @@ select has_function('public', 'update_profile', array['uuid', 'jsonb'], 'AC-59 c
 -- Writing
 set local role service_role;
 select is(public.update_profile((select priya from t), '{"title": "  Staff engineer ", "timeZone": "Asia/Kolkata"}'::jsonb),
-  '{"ok": true, "title": "Staff engineer", "timeZone": "Asia/Kolkata"}'::jsonb,
+  '{"ok": true, "displayName": "Priya", "title": "Staff engineer", "timeZone": "Asia/Kolkata"}'::jsonb,
   'AC-59 c1 · both fields are saved, the title trimmed');
 select is(public.update_profile((select priya from t), '{"title": "Lead"}'::jsonb) ->> 'timeZone', 'Asia/Kolkata',
   'AC-59 c1 · a missing key is unchanged');

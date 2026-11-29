@@ -48,6 +48,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 400 | `invalid_credentials` | Sign-in failed; same for unknown email and wrong password (AC-02) | "Email or password is incorrect" |
 | 401 | `unauthenticated` | No or expired session | Go to SCR-01 |
 | 403 | `forbidden_origin` | Missing or foreign `Origin` | Generic error |
+| 403 | `member_deactivated` | The caller's access to this workspace was turned off by an admin (Slice 14, AC-71) | The workspace page shows "Your access was turned off" with Sign out and a link to any other workspace |
 | 403 | `not_a_member` | Caller isn't in the channel | Non-member state, composer disabled with reason (AC-14 (1)) |
 | 403 | `forbidden_role` | Caller's role can't do this | Hide or disable the action |
 | 404 | `channel_not_found` | Doesn't exist, deleted, or caller may not know it exists. Also a direct message the caller isn't in, and a person they may not message (AC-44, AC-45) | Not found state (AC-37) |
@@ -58,6 +59,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
 | 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
 | 409 | `already_member` | Already in the workspace or channel | Inline |
+| 409 | `last_admin` | The change would leave the workspace with no admin: demoting or deactivating the only one (AC-71) | Inline on the row: "A workspace needs at least one admin." |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
 | 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
 | 409 | `attachment_not_ready` | The upload hasn't finished, is missing or isn't the size it declared (AC-55) | Retry the upload |
@@ -89,6 +91,8 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 | `POST /api/auth/sign-out` | signed in | — → 204 | | |
 | `POST /api/auth/reset-password` | anyone | `{ email }` → 200 always | 429 | AC-40 |
 | `POST /api/auth/update-password` | signed in via reset link | `{ password }` → 204 | 400 | AC-40 |
+| `POST /api/me/password` | signed in | `{ currentPassword, newPassword }` → 204 (Slice 14, Q-S14-14). The current password is verified first with a throwaway sign-in that stores no session; on success the new password is set and every other session is signed out | 400 `invalid_credentials` (`fields.currentPassword`), 400 `validation_failed` (`fields.newPassword`), 429 `rate_limited` (5 failures in 15 minutes, with `retryAfter`) | AC-69 |
+| `POST /api/me/sessions/revoke-others` | signed in | — → 204. Signs out every session but this one | | AC-69 |
 
 \* `invalid_credentials` (400): "Email or password is incorrect". The same response whether or not the email exists (AC-02).
 
@@ -98,6 +102,10 @@ Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Addi
 |---|---|---|---|---|
 | `POST /api/workspaces` | signed in | `{ name }` → 201 `Workspace` (caller is admin) | 400 | AC-04, AC-39 |
 | `POST /api/workspaces/:wsId/open` | workspace member | — → 204 (sets `last_workspace_id`) | 404 `workspace_not_found` | AC-03 |
+| `PATCH /api/workspaces/:wsId` | admin | `{ name }` (strict, 1 to 80 characters after trimming) → 200 `{ name }`; `workspace.renamed` goes to everyone on `workspace:{id}` | 400, 403 `forbidden_role` (audited `workspace.denied`), 404 `workspace_not_found` | AC-70 |
+| `GET /api/workspaces/:wsId/members?q=` | admin | → 200 `{ members: [{ userId, displayName, email, role, status: "active" \| "deactivated", lastActiveAt }] }`, everyone in the workspace sorted by name; `q` (at most 80 characters) matches name or email, case-insensitive | 403 `forbidden_role` (audited `member.denied`), 404 | AC-71 |
+| `PATCH /api/workspaces/:wsId/members/:userId` | admin | `{ role: "member" \| "admin" }` or `{ status: "active" \| "deactivated" }` (strict, exactly one key) → 200 `{ role, status }` | 400 (a guest's role, one's own deactivation; Q-S14-8, Q-S14-9), 403 `forbidden_role`, 404 `workspace_not_found` / a person who isn't in the workspace, 409 `last_admin`, 409 `limit_reached` (reactivating into a full workspace) | AC-71 |
+| `POST /api/workspaces/:wsId/heartbeat` | workspace member | — → 200 `{ role }`; records `last_active_at` at most every 5 minutes (Q-S14-11). The open tab's `AccessWatch` calls it every 30 s while visible, so it is also how a deactivated person's tab finds out (Q-S14-7) | 403 `member_deactivated`, 404 `workspace_not_found` | AC-71 |
 
 ### 3.3 Channels
 
@@ -232,12 +240,17 @@ A system line is a top-level `Message` by the person who changed the topic. `POS
 
 | Method · Path | Who | Body → Response | AC |
 |---|---|---|---|
-| `PATCH /api/me` | signed in | `{ displayName }` → 200 `Profile` (Slice 14, AC-66; not built in Slice 13) | SCR-10 |
-| `PATCH /api/me/profile` | signed in | `{ title?: string \| null, timeZone?: string \| null }` (strict; a missing key is unchanged; at least one key) → 200 `{ title, timeZone }`. `title` is trimmed, at most 80 characters, empty or `null` clears it. `timeZone` is an IANA name the server knows (checked with `Intl` and `pg_timezone_names`), `null` clears it (Q-S13-6); the SCR-10 editor always sends a zone, and the layout saves the browser's once for a person who has none (Q-S13-7) | 400 `validation_failed` (too long, unknown zone) | AC-59 |
+| `PATCH /api/me` | signed in | Replaced in Slice 14 by `PATCH /api/me/profile` with `displayName` (below) | SCR-10 |
+| `PATCH /api/me/profile` | signed in | Slice 14 adds `displayName?: string` (1 to 80 characters after trimming, never null; AC-66) to the body and the response `{ displayName, title, timeZone }`. Body `{ title?: string \| null, timeZone?: string \| null }` (strict; a missing key is unchanged; at least one key) → 200 `{ title, timeZone }`. `title` is trimmed, at most 80 characters, empty or `null` clears it. `timeZone` is an IANA name the server knows (checked with `Intl` and `pg_timezone_names`), `null` clears it (Q-S13-6); the SCR-10 editor always sends a zone, and the layout saves the browser's once for a person who has none (Q-S13-7) | 400 `validation_failed` (too long, unknown zone) | AC-59 |
 | `PUT /api/me/status` | signed in | `{ emoji, text, clearAt: string \| null }` → 200 `{ emoji, text, clearAt }`. `emoji` is exactly one emoji, `text` is 0 to 100 characters, `clearAt` is an ISO 8601 time in the future and at most 8 days away, or `null` for "don't clear". The browser works out "30 minutes", "1 hour", "today" (next midnight) and "this week" (next Monday 00:00) in its own time zone (Q-S13-2) | 400 `validation_failed` | AC-58 |
 | `DELETE /api/me/status` | signed in | — → 204. Idempotent | | AC-58 |
 | `PUT /api/me/dnd` | signed in | `{ until: string \| null }` → 200 `{ until }`. `until` is an ISO 8601 time in the future and at most 72 hours away, or `null` for "until turned off". The browser works out "30 minutes", "1 hour" and "tomorrow" (09:00 the next calendar day in its own time zone) and sends the time (Q-S11-13) | 400 `validation_failed` (past, too far, not a time) | AC-54 |
 | `DELETE /api/me/dnd` | signed in | — → 204. Idempotent | | AC-54 |
+| `POST /api/me/avatar` | signed in | `multipart/form-data` with one `file` of PNG, JPEG or WebP up to 5 MB (AC-66, Q-S14-2). The bytes are sniffed; the declared type is ignored; SVG and anything else is refused. → 200 `{ avatarUpdatedAt }` | 400 `validation_failed` (`fields.file`: too big, wrong kind), 413 `file_too_large`, 422 `file_type_mismatch` | AC-66 |
+| `DELETE /api/me/avatar` | signed in | — → 204. Idempotent; the object is removed | | AC-66 |
+| `GET /api/avatars/:userId` | signed in | → 302 to a signed link (five minutes), `Cache-Control: private, max-age=240`. 404 when the person has no avatar or the viewer can't see their profile (AC-09) | 401, 404 `attachment_not_found` | AC-66 |
+| `PATCH /api/me/preferences` | signed in | `{ theme?: "system" \| "light" \| "dark", density?: "comfortable" \| "compact", notifyDms?: boolean, notifyMentions?: boolean, notifyReplies?: boolean }` (strict, at least one key) → 200 with the values now stored. Sets the cookies `ts-theme` and `ts-density` when theme or density is present (ADR-0021) | 400 | AC-67, AC-68 |
+| `PUT /api/me/dnd-schedule` | signed in | `{ enabled: boolean, days: number[], start: "HH:MM", end: "HH:MM" }` (days are 0 Sunday to 6 Saturday, at least one when enabled; start and end differ) → 200 the same | 400 | AC-67 |
 | `GET /api/health` | anyone | → 200 `{ ok: true, db: "up" }` or 503 | ADR-0013 |
 
 ---
@@ -290,6 +303,8 @@ Server components use the same queries with the server client for the first rend
 | Direct messages | none beyond 8 people per conversation (`add_dm_participants`, 409 `limit_reached`) and the message limit above (Q-S9-18) | `start_dm`, `add_dm_participants` | 409 |
 | Invitations | 100 per workspace per hour | `create_invitation` | 429 |
 | Files | none beyond 10 per message, 25 MB per file (`file_too_large`, `too_many_files`) and 30 unattached uploads per person (`create_attachment`, 409 `limit_reached`; Q-S12-6); each upload is also a request to the Storage service | `create_attachment`, `post_message` | 413, 422, 409 |
+| Password change attempts | 5 wrong current passwords per person per 15 minutes (counted from the audit log, Q-S14-14) | `/api/me/password` | 429 `rate_limited` with `retryAfter` |
+| Avatar uploads | one request at a time per person is enough; 5 MB per file | `/api/me/avatar` | 413 |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 
 ---
@@ -318,8 +333,10 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `activity.created` | `user:{id}` | `{ messageId, channelId }` | A reply in a thread the person is in: re-read the Activity count (and list) under RLS | AC-51 |
 | `activity.read` | `user:{id}` | `{ messageId }` | Items were opened in another tab or device: re-read the count and list | AC-51 |
 | `mute.changed` | `user:{id}` | `{ channelId, muted }` | Re-read mutes: bold, unread badge and notifications follow | AC-53 |
-| `dnd.changed` | `workspace:{id}` | `{ userId }` | Re-read `do_not_disturb` under RLS: show or clear the mark on that person's avatar; for the person themselves, stop or resume browser notifications | AC-54 |
-| (browser notification) | — | Not an event: `mention.created` and `dm.message.created` on `user:{id}` make a tab read the message under RLS and, if the rules in ADR-0019 say so, show it | Show one notification in one tab | AC-52 |
+| `workspace.renamed` | `workspace:{id}` | `{ workspaceId }` | Re-read the workspace name under RLS (`router.refresh()`): header, sidebar, tab title | AC-70 |
+| `access.changed` | `user:{id}` | `{ workspaceId, change: "deactivated" \| "reactivated" }` | Re-read the workspace layout: the "access turned off" notice replaces the page, or the workspace comes back | AC-71 |
+| `dnd.changed` | `workspace:{id}` | `{ userId }` | Re-read `do_not_disturb` and `dnd_schedule` under RLS: show or clear the mark on that person's avatar; for the person themselves, stop or resume browser notifications | AC-54 |
+| (browser notification) | — | Not an event: `mention.created`, `activity.created` (a thread reply, Slice 14) and `dm.message.created` on `user:{id}` make a tab read the message under RLS and, if the rules in ADR-0019 say so, show it | Show one notification in one tab | AC-52 |
 | presence | `workspace:{id}` | `{ userId, status: "online" \| "away" }` | Update dots | AC-24 |
 
 **Client rules:** apply events idempotently by id and `changeSeq`; on a gap or a resubscribe, run catch-up (§4) before applying newer events; never trust an event's content, always refetch under RLS.

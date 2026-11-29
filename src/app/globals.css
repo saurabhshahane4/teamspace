@@ -3,3 +3,8 @@
 /* Generated from design/tokens.json by `pnpm tokens` (ADR-0011). Never edit them by hand. */
 @import "../styles/tokens.css";
 @import "../styles/theme.css";
+
+/* AC-68 (ADR-0021): "Compact" message spacing, set as data-density on <html> by the server (and live by ThemeSync). */
+[data-density="compact"] [data-message-list] {
+  gap: var(--space-100);
+}

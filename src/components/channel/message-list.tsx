@@ -4,6 +4,8 @@ import { Bookmark, Loader2, MessageSquare, Moon, Pencil, Pin, Trash2 } from "luc
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
 import { StatusMark } from "@/components/profile/status-mark";
+import { useAvatarUrl } from "@/lib/profile/avatars";
+import { DeactivatedMark } from "@/lib/profile/deactivated";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
 import { useMarks } from "@/lib/marks/context";
@@ -173,7 +175,7 @@ export function MessageList(props: MessageListProps) {
       {rows.length === 0 ? (
         <p className="p-400 text-ink-muted">No messages yet. Start the conversation.</p>
       ) : (
-        <ol className="flex flex-col gap-300 p-400">
+        <ol data-message-list className="flex flex-col gap-300 p-400">
           {rows.map((row) => (
             <Fragment key={row.clientMsgId ?? row.id}>
               {row.id === firstUnreadId && <NewMessagesDivider />}
@@ -233,8 +235,25 @@ const AVATAR_BG = [
   "bg-avatar-6",
 ] as const;
 
-/** `avatar-1`–`avatar-6` by the profile's avatarColor (handoff §2 Avatar). */
-export function Avatar({ name, color, userId }: { name: string; color: number; userId?: string }) {
+const AVATAR_PX = 36;
+
+/** `avatar-1`–`avatar-6` by the profile's avatarColor, or the person's picture (handoff §2 Avatar, AC-66). */
+export function Avatar({
+  name,
+  color,
+  userId,
+  person,
+}: {
+  name: string;
+  color: number;
+  /** Adds the presence dot and the do-not-disturb moon for this person. */
+  userId?: string;
+  /** Whose picture to show when it isn't `userId` (a list that shows no presence). AC-66. */
+  person?: string;
+}) {
+  const url = useAvatarUrl(person ?? userId);
+  // A picture that fails to load falls back to the initials, for as long as this URL is the one.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -242,15 +261,31 @@ export function Avatar({ name, color, userId }: { name: string; color: number; u
     .map((part) => part[0]!.toUpperCase())
     .join("");
   const bg = AVATAR_BG[(((color - 1) % 6) + 6) % 6];
-  const face = (
-    <span
-      aria-hidden
-      data-avatar
-      className={`flex size-avatar shrink-0 items-center justify-center rounded-md body-strong text-sidebar-strong ${bg}`}
-    >
-      {initials}
-    </span>
-  );
+  const face =
+    url && brokenUrl !== url ? (
+      // AC-66: the picture is behind /api/avatars, which redirects to a short-lived signed link;
+      // next/image can't optimise that, and it is a 256 px square already.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        aria-hidden
+        alt=""
+        data-avatar
+        data-avatar-picture
+        src={url}
+        width={AVATAR_PX}
+        height={AVATAR_PX}
+        onError={() => setBrokenUrl(url)}
+        className="size-avatar shrink-0 rounded-md object-cover"
+      />
+    ) : (
+      <span
+        aria-hidden
+        data-avatar
+        className={`flex size-avatar shrink-0 items-center justify-center rounded-md body-strong text-sidebar-strong ${bg}`}
+      >
+        {initials}
+      </span>
+    );
   if (!userId) return face;
   return (
     <span className="relative flex shrink-0 self-start">
@@ -430,6 +465,7 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
             name={row.author.displayName}
             className="body-strong"
           />
+          <DeactivatedMark userId={row.author.id} />
           <StatusMark userId={row.author.id} />
           {pinned && (
             <span className="flex items-center self-center text-ink-muted">

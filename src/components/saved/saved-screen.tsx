@@ -170,7 +170,11 @@ function SavedRow({
   const Icon = item.channel.kind === "group_dm" ? Users : item.channel.kind === "dm" ? User : null;
   return (
     <div data-saved-item className="flex items-start gap-300 px-200 py-300">
-      <Avatar name={item.author?.displayName ?? "?"} color={item.author?.avatarColor ?? 1} />
+      <Avatar
+        name={item.author?.displayName ?? "?"}
+        color={item.author?.avatarColor ?? 1}
+        person={item.author?.id}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-050">
         <p className="flex flex-wrap items-baseline gap-x-200 gap-y-0">
           <span className="body-strong">{item.author?.displayName ?? "Someone"}</span>

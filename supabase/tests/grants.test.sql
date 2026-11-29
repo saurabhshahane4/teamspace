@@ -2,15 +2,16 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(167);
+select plan(200);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
         'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction',
         'activity_read', 'channel_mute', 'do_not_disturb', 'attachment', 'attachment_cleanup',
-        'user_status', 'message_pin', 'saved_message'],
-  'Slice 0–13 tables exist in public'
+        'user_status', 'message_pin', 'saved_message',
+        'workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule'],
+  'Slice 0–14 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -305,6 +306,28 @@ select function_privs_are('public', f.name, f.args, 'service_role', array['EXECU
     ('save_message', array['uuid', 'uuid']),
     ('unsave_message', array['uuid', 'uuid'])
   ) as f(name, args);
+
+-- Slice 14 tables and write functions (docs/data-model.md §4.3a, §4.5a, §4.7i, §5, §6)
+select table_privs_are('public', x, 'authenticated', array['SELECT'],
+  format('AC-71 · authenticated holds SELECT only on %s', x))
+  from unnest(array['workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule']) as x;
+select table_privs_are('public', x, 'anon', array[]::text[],
+  format('AC-71 · anon holds no privileges on %s', x))
+  from unnest(array['workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule']) as x;
+select function_privs_are('public', f.name, f.args, r.rolname, r.privs,
+  format('AC-71 · %s holds %s on %s', r.rolname, array_to_string(r.privs, ','), f.name))
+  from (values
+    ('rename_workspace', array['uuid', 'uuid', 'text', 'text']),
+    ('set_member_role', array['uuid', 'uuid', 'uuid', 'text', 'text']),
+    ('set_member_status', array['uuid', 'uuid', 'uuid', 'boolean', 'text']),
+    ('touch_member', array['uuid', 'uuid']),
+    ('list_members', array['uuid', 'uuid', 'text']),
+    ('set_avatar', array['uuid', 'text']),
+    ('clear_avatar', array['uuid']),
+    ('update_preferences', array['uuid', 'jsonb']),
+    ('set_dnd_schedule', array['uuid', 'jsonb'])
+  ) as f(name, args)
+  cross join (values ('anon', array[]::text[]), ('authenticated', array[]::text[]), ('service_role', array['EXECUTE'])) as r(rolname, privs);
 
 select * from finish();
 rollback;

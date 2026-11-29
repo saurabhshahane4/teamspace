@@ -7,12 +7,13 @@ import { knownCode } from "@/lib/channels/actions";
 import { UpdateProfileBody } from "@/lib/contracts/profile";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// docs/api.md §3.7 · PATCH /api/me/profile { title?, timeZone? } → 200 { title, timeZone } (AC-59).
+// docs/api.md §3.7 · PATCH /api/me/profile { displayName?, title?, timeZone? } → 200 { displayName, title, timeZone } (AC-59, AC-66).
 // Handler order is security rule 1: requireUser → Zod → authorize (always allowed) → rpc. The
-// profile is the caller's own, so there is no denial to audit. The display name stays with Slice 14.
+// profile is the caller's own, so there is no denial to audit.
 const RpcResult = z.union([
   z.object({
     ok: z.literal(true),
+    displayName: z.string(),
     title: z.string().nullable(),
     timeZone: z.string().nullable(),
   }),
@@ -33,5 +34,9 @@ export const PATCH = mutation(async (request, { supabase }) => {
   if (error) throw error;
   const result = RpcResult.parse(data);
   if (!result.ok) throw new ApiFailure(knownCode(result.code));
-  return NextResponse.json({ title: result.title, timeZone: result.timeZone });
+  return NextResponse.json({
+    displayName: result.displayName,
+    title: result.title,
+    timeZone: result.timeZone,
+  });
 });

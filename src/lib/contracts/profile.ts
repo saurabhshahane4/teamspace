@@ -37,18 +37,30 @@ const Title = z
 
 const TimeZone = z.string().refine(isKnownTimeZone, "That isn't a time zone we know.");
 
+export const MAX_DISPLAY_NAME = 80;
+const DisplayName = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(MAX_DISPLAY_NAME, `A name can be up to ${MAX_DISPLAY_NAME} characters.`)
+  .refine(noControl, "A name is plain text.");
+
 /**
- * `PATCH /api/me/profile` (AC-59): a title and/or a time zone; null (or an empty title) clears. A
- * missing key is left as it is, and at least one must be there.
+ * `PATCH /api/me/profile` (AC-59, AC-66): a display name, a title and/or a time zone; null (or an
+ * empty title) clears a title or zone, a name can't be cleared. A missing key is left as it is, and
+ * at least one must be there.
  */
 export const UpdateProfileBody = z
   .strictObject({
+    displayName: DisplayName.optional(),
     title: Title.nullable().optional(),
     timeZone: TimeZone.nullable().optional(),
   })
-  .refine((value) => value.title !== undefined || value.timeZone !== undefined, {
-    message: "Send a title or a time zone.",
-  });
+  .refine(
+    (value) =>
+      value.displayName !== undefined || value.title !== undefined || value.timeZone !== undefined,
+    { message: "Send a name, a title or a time zone." },
+  );
 export type UpdateProfileBody = z.infer<typeof UpdateProfileBody>;
 
 /** `PUT /api/me/status` (AC-58): one emoji, up to 100 characters, and when it clears (or null). */

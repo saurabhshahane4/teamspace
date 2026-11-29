@@ -14,13 +14,20 @@ import {
 } from "react";
 import { activityHref } from "@/lib/activity/href";
 import { plainText } from "@/lib/activity/plain";
+import { parseActivityCreated } from "@/lib/contracts/activity";
 import { parseDmMessageCreated } from "@/lib/contracts/direct-messages";
 import { parseMentionCreated } from "@/lib/contracts/realtime";
 import { mentionIds } from "@/lib/messages/parts";
 import { usePresence } from "@/lib/presence/provider";
 import { useSupabase, useUserEvents } from "@/lib/realtime/provider";
 import { claimNotification } from "./claim";
-import { decideNotification, type NotifyPermission } from "./decide";
+import {
+  decideNotification,
+  kindEnabled,
+  type NotifyKind,
+  type NotifyKinds,
+  type NotifyPermission,
+} from "./decide";
 import { FocusTracker, thisTabFocused } from "./focus";
 import { useMutes } from "./mutes";
 import {
@@ -72,9 +79,12 @@ function currentPermission(): NotifyPermission {
 
 export function NotificationsProvider({
   userId,
+  kinds = null,
   children,
 }: {
   userId: string;
+  /** Which kinds the person wants (AC-67, Q-S14-4); every kind until the layout knows. */
+  kinds?: NotifyKinds | null;
   children: ReactNode;
 }) {
   const supabase = useSupabase();
@@ -119,14 +129,14 @@ export function NotificationsProvider({
   }, []);
 
   // The latest facts, read when an event arrives (the handler is registered once).
-  const facts = useRef({ presence, mutes });
+  const facts = useRef({ presence, mutes, kinds });
   useEffect(() => {
-    facts.current = { presence, mutes };
+    facts.current = { presence, mutes, kinds };
   });
 
   const show = useCallback(
     async (event: {
-      kind: "mention" | "dm";
+      kind: NotifyKind;
       messageId: string;
       channelId: string;
       authorId?: string;
@@ -137,10 +147,12 @@ export function NotificationsProvider({
           optedIn: readPref(safeStorage(), userId) === "on",
           permission: currentPermission(),
           anyTabFocused: thisTabFocused() || tracker.current.otherFocused(Date.now()),
-          dndActive: now.presence?.ownDnd != null,
+          // AC-54, AC-67: do not disturb, set by hand or by the schedule.
+          dndActive: now.presence?.ownDndNow ?? false,
           viewerId: userId,
           authorId,
           kind: event.kind,
+          typeEnabled: kindEnabled(now.kinds, event.kind),
           muted: now.mutes?.isMuted(event.channelId) ?? false,
         });
       };
@@ -209,6 +221,12 @@ export function NotificationsProvider({
       const parsed = parseMentionCreated(payload);
       if (parsed)
         void show({ kind: "mention", messageId: parsed.messageId, channelId: parsed.channelId });
+    } else if (event === "activity.created") {
+      // AC-67 (Q-S14-5): a reply in a thread the person is in. A reply that also mentions them is
+      // the same message as the mention's, and only one tab shows one notification per message.
+      const parsed = parseActivityCreated(payload);
+      if (parsed)
+        void show({ kind: "reply", messageId: parsed.messageId, channelId: parsed.channelId });
     } else if (event === "dm.message.created") {
       const parsed = parseDmMessageCreated(payload);
       if (parsed)

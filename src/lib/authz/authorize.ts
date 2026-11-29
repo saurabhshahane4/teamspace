@@ -762,7 +762,15 @@ export function decideMention(_action: MentionAction, actorId: string | null): W
 
 /** Actions on a person's own notification state (Slice 11): opened activity items and do not disturb. */
 export type OwnStateAction =
-  "activity.read" | "dnd.set" | "dnd.clear" | "status.set" | "status.clear" | "profile.update";
+  | "activity.read"
+  | "dnd.set"
+  | "dnd.clear"
+  | "status.set"
+  | "status.clear"
+  | "profile.update"
+  | "preferences.update" // Slice 14: PATCH /api/me/preferences, PUT /api/me/dnd-schedule
+  | "password.change" // Slice 14: POST /api/me/password (the current password is checked in the route)
+  | "sessions.revoke"; // Slice 14: POST /api/me/sessions/revoke-others
 
 /**
  * Any signed-in user may change their own activity read marks and do-not-disturb: the functions

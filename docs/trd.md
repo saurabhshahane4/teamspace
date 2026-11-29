@@ -73,6 +73,19 @@ Abuse of the service-role key; RLS policy gaps when a table is added; IDOR on id
 
 As listed in ADR-0005. The AC-14 set: `channel.post_denied` (c3) and `channel.admin_joined` (c6).
 
+**Slice 14 (settings).** One row per event, written in the SQL function for a success and by the route handler for a denial. No passwords, tokens or message text in any row.
+
+| Action | Outcome | Target | When |
+|---|---|---|---|
+| `member.role_changed` | allowed | member | An admin changed someone between member and admin (`metadata.from`, `metadata.to`) |
+| `member.deactivated`, `member.reactivated` | allowed | member | An admin deactivated or reactivated someone |
+| `member.denied` | denied | member | A non-admin called a member route, or a change was refused (`reason`: `forbidden_role`, `last_admin`, `validation_failed`) |
+| `workspace.renamed` | allowed | workspace | An admin renamed it (`metadata.from`, `metadata.to` are names) |
+| `workspace.denied` | denied | workspace | A non-admin tried to rename it |
+| `account.password_changed` | allowed | account | The person changed their password (one row per workspace they belong to) |
+| `account.password_failed` | denied | account | The current password was wrong or the rate limit answered (`reason`: `invalid_credentials`, `rate_limited`) |
+| `account.sessions_revoked` | allowed | account | The person signed out their other sessions |
+
 ---
 
 ## 5. Test strategy
@@ -124,6 +137,14 @@ Seed users (data-model §9) × tables × operations. For each cell the test asse
 | Uninvited guest | not found | not found | not found | found if a participant | not found | never |
 | A member who left the private channel | found | **not found** from the moment they leave | not found | — | — | never |
 | Anonymous | cannot execute the function | | | | | |
+
+**Deactivated members (Slice 14, AC-71).** Tested in `deactivation.test.sql` against the paths of `docs/plans/slice-14.md` §5.1; the control is the same call by an active member.
+
+| Caller | Channels and DMs they were in | A public channel | Search, activity, sidebar, mention and DM candidates | Write functions | Realtime topics | Profiles of others |
+|---|---|---|---|---|---|---|
+| Active member | read | read | results | allowed | listen | by AC-09 |
+| **Deactivated member** | **0 rows** (the other participant of a DM still reads the history) | **0 rows** | **nothing** | **`not_a_member`, `channel_not_found` or `workspace_not_found`** | **cannot listen** | **only their own** |
+| Everyone else, about the deactivated member | their messages stay readable and attributed (the name through `profile_select_deactivated`, the label through `workspace_member_deactivated`); they drop out of `mention_candidates`, `find_people`, `dm_candidates`, `may_message` and `start_dm` | | | | | |
 
 **Activity and notifications (Slice 11, AC-51 to AC-54).** `activity_feed` is `security invoker`, so its matrix is the `message` policy's, tested in `activity.test.sql`; the three new tables are `rls_notifications.test.sql`:
 
