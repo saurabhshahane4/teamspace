@@ -50,6 +50,8 @@ export const POST = mutation<RouteContext<"/api/channels/[id]/messages">>(
       p_parent: input.parentId as string,
       p_body: input.body,
       p_client_msg_id: input.clientMsgId,
+      // AC-55: uploads made for this channel; post_message checks each one again (Q-S12-8).
+      p_attachments: input.attachmentIds,
     });
     if (error) throw error;
     const result = RpcResult.parse(data);

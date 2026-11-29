@@ -13,6 +13,7 @@ import { useDraft } from "@/lib/drafts/use-draft";
 import { useMentionCounts } from "@/lib/mentions/counts";
 import { useMutes } from "@/lib/notifications/mutes";
 import { useMarkReadShortcut } from "@/lib/shortcuts/provider";
+import type { Attachment } from "@/lib/contracts/files";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { Message } from "@/lib/contracts/messages";
 import { type MembershipChanged, TYPING_EVENT } from "@/lib/contracts/realtime";
@@ -593,7 +594,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
     }
   }
 
-  function send(body: string) {
+  function send(body: string, attachments: Attachment[]) {
     const clientMsgId = crypto.randomUUID();
     const optimistic: Row = {
       id: `pending:${clientMsgId}`,
@@ -609,6 +610,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
       replyCount: 0,
       lastReplyAt: null,
       mentions: [],
+      attachments,
       clientMsgId,
       status: "sending",
     };
@@ -630,12 +632,16 @@ export function ChannelScreen(props: ChannelScreenProps) {
 
   /** POSTs an optimistic row; on failure it stays as "Not sent" with Retry (AC-31, hld §4.1). */
   async function deliver(row: Row) {
-    const { body, clientMsgId } = row;
+    const { body, clientMsgId, attachments } = row;
     try {
       const response = await fetch(`/api/channels/${channelId}/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body, clientMsgId }),
+        body: JSON.stringify({
+          body,
+          clientMsgId,
+          attachmentIds: attachments.map((file) => file.id),
+        }),
       });
       if (response.ok) {
         upsert((await response.json()) as Message);
@@ -643,11 +649,20 @@ export function ChannelScreen(props: ChannelScreenProps) {
       }
       const error = await (response.json() as Promise<ErrorBody>).catch(() => null);
       const code = error?.error.code;
-      if (code === "not_a_member" || code === "channel_not_found" || code === "message_too_long") {
+      const refusedFiles =
+        code === "attachment_not_found" ||
+        code === "attachment_not_ready" ||
+        code === "too_many_files";
+      if (
+        code === "not_a_member" ||
+        code === "channel_not_found" ||
+        code === "message_too_long" ||
+        refusedFiles
+      ) {
         // Keep the unsent text in the composer (ADR-0004, AC-14 (1); AC-41 for a 413).
         setRows((current) => current.filter((r) => r.id !== row.id));
-        if (draftNow.current.text === "") setDraft({ text: body, picks: [] });
-        if (code === "message_too_long") setComposerError(ERRORS.message_too_long.message);
+        if (body && draftNow.current.text === "") setDraft({ text: body, picks: [] });
+        if (code === "message_too_long" || refusedFiles) setComposerError(ERRORS[code].message);
         else await refreshView();
         return;
       }

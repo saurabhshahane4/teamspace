@@ -114,7 +114,7 @@
 - **Key elements:**
   - **Channel header:** name · lock if private · topic · member count (opens SCR-06)
   - **Message list:** author, avatar with presence, time, text, "(edited)", reply count · "new messages" divider · hover actions: Reply in thread, Edit, Delete (own messages only)
-  - **Composer:** text area · @mention autocomplete · Send
+  - **Composer:** text area · @mention autocomplete · "Attach files" button (paperclip) · files waiting to be sent, as a list above the text area (Slice 12) · Send
   - **Typing indicator:** under the message list
 
 | State | When | What the user sees | AC |
@@ -144,6 +144,11 @@
 | Quick switcher: nothing found | Text matches no channel, conversation or person | "No matches" in the status line; the "Search messages for “…”" option stays | AC-50 |
 | Quick switcher: can't message | A person is picked and `POST /dms` answers 404 | Inline "You can't message that person." under the field; the switcher stays open | AC-44 |
 | Mute | A member of the channel (any role) or participant of the conversation | A "Mute" button with a bell icon in the header, before the profile avatar; `aria-pressed`; when muted it reads "Unmute" with a bell-off icon. Not shown to someone who isn't a member. A failed change shows the inline error "Couldn't change mute. Try again." (Slice 11, Q-S11-11, Q-S11-12) | AC-53 |
+| Attaching | "Attach files" is pressed, files are dropped on the composer, or files are pasted into the text area (AC-55) | The picker opens (`multiple`); while dragging, the composer shows a dashed `accent` outline and "Drop files to attach". Each file joins a list above the text area (`ul`, "Files to send"): an image shows a 40 px thumbnail from the local file, others a file icon; the name (truncated, full name in `title`), the size ("2.4 MB"), a progress bar (`role="progressbar"`, name "Uploading name", 0 to 100) while uploading, and a "Remove name" icon button. Up to three upload at once. Send is disabled with the reason "Waiting for uploads…" (`aria-live="polite"`) until none is uploading; it is enabled with text, with at least one ready file, or both | AC-55 |
+| Attachment refused | A file is over 25 MB, more than 10 are chosen, or the server refuses a file | An inline error under the list (`role="alert"`, `text-danger`): "report.pdf is larger than 25 MB.", "You can attach up to 10 files." (the first ones that fit are kept), "Couldn't upload name" with Retry and Remove, "name isn't a valid image." for a type mismatch. A too-large file is never uploaded | AC-55 |
+| With files | A message has attachments | Under the text (or alone, for a files-only message): images as previews in a row (each a button "Open name", the image fitted in at most 320 by 240 px, `alt` = the name); other files as cards (`ul` "Files"): file icon, name, size, and a "Download name" link. A deleted message shows none | AC-56 |
+| Image viewer | A preview is activated | A modal `dialog` titled with the file name: the image fitted to the window, "Download" and "Close" buttons; Esc or "Close" closes it and focus returns to the preview. If the image can't load: "Can't load this file." | AC-56 |
+| File unavailable | A link was cut off (the person lost access, or the message was deleted) | A preview that fails to load becomes a card reading "Can't load this file."; the viewer shows the same line. A download link followed after access is cut off answers 404 (the browser shows the error; no special state) | AC-57 |
 | Search target | A result link opens the channel page with `?at=<messageId>` (a reply also `&thread=<parentId>&reply=<replyId>`) | The page opens on the 50 top-level messages around that message instead of the latest, scrolled so the message is mid-screen and highlighted (`mention-me-bg` plus a 2 px focus-colour outline, kept for the visit, `data-search-target`); older messages load on scrolling up and newer ones on scrolling down, as always (AC-19, AC-27). For a reply the thread panel opens and the reply is highlighted. If the message is gone the page opens at the latest messages | AC-49 |
 | Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
 
@@ -171,7 +176,7 @@
 | Guest (invited) | Same as member inside invited channels; guests can post (AC-14 (4)) |
 | Guest (not invited) | Not found state, public or private (AC-37); never sees a preview |
 
-- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-62, AC-63
+- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-62, AC-63
 - **Components:** channel-header, message-row, composer, avatar, typing-indicator, divider, button, modal, empty-state, toast
 - **Responsive:** narrow → header collapses to name + overflow menu; composer fixed at the bottom; hover actions move to a long-press menu.
 
@@ -190,9 +195,10 @@
 | Parent deleted | Parent removed after replies | "The original message was deleted"; replies stay | AC-36 |
 | Non-member | User can't post in the channel | Composer disabled with the same reason as SCR-04 | AC-14 (1), AC-21 |
 | Mention target | Opened from a mention | Mentioned reply highlighted | AC-22 |
+| Files | As SCR-04: the thread composer attaches files (picker, drop, paste) and replies show them | The same list, errors and previews | AC-55, AC-56 |
 | Reactions, formatting, draft | As SCR-04 | The parent and replies show reactions and formatting as in SCR-04; the thread composer keeps its own draft (per thread); ↑ in the empty composer edits your newest reply | AC-46, AC-47, AC-62, AC-63 |
 
-- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-62, AC-63
+- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-55, AC-56, AC-62, AC-63
 - **Components:** thread-panel, message-row, composer, avatar, empty-state
 - **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button.
 
@@ -294,7 +300,7 @@
 - **Entry points:** the sidebar's "Direct messages" section (SCR-02) · the "New message" button beside its heading · "Message" on a row of the members list (SCR-06; stands in for a profile card until Slice 13) · Ctrl/⌘+K · a shared link (`/w/:ws/c/:id`, the same page as SCR-04)
 - **Key elements:**
   - **Header:** a person icon (one-to-one) or people icon (group) · the other participants' names (`title`, truncates; "Guest" label after a guest's name) · for a group a "n people" button that opens the participants dialog. No topic, no lock, no member count for a one-to-one.
-  - **Message list, composer, typing indicator, thread panel:** exactly SCR-04 and SCR-05, with the conversation's names where a channel shows `#name`: list "Messages in Priya", composer "Message Priya", thread "Thread · Priya". Mentions offer only the participants. Reactions, formatting, drafts and shortcuts as in SCR-04.
+  - **Message list, composer, typing indicator, thread panel:** exactly SCR-04 and SCR-05, with the conversation's names where a channel shows `#name`: list "Messages in Priya", composer "Message Priya", thread "Thread · Priya". Mentions offer only the participants. Reactions, formatting, drafts, shortcuts and files (AC-55 to AC-57; a DM's files read for its participants alone) as in SCR-04.
   - **"New message" dialog** (Modal default, native `dialog`): title "New message"; a search field "To" (combobox over `dm_candidates`: only people the caller may message) with the matches below it as a listbox; chosen people appear as chips (Chip with remove button) above the field, up to 7; helper text "Choose one person, or up to 7 for a group conversation."; primary button "Message" (one person) or "Start group" (2 to 7), disabled with none chosen; "Cancel". On success the dialog closes and the conversation opens (the existing one-to-one if there is one).
   - **Participants dialog** (Modal default): list of participants (Avatar md, name, "Guest" label) · "Add people" (groups only: the same search field and chips as New message, with the note "They'll see earlier messages.", and the count left "n of 8") · "Leave conversation" (groups only, Button destructive; confirm dialog "Leave this conversation? You won't see new messages. Others keep the conversation.").
 
@@ -526,6 +532,9 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-52 | SCR-11, SCR-10, SCR-02 | Opt-in prompt, switch states; the notification itself is the browser's |
 | AC-53 | SCR-04, SCR-09, SCR-02 | Mute button in the header; the muted look in the sidebar |
 | AC-54 | SCR-10 | Do not disturb group and the avatar mark |
+| AC-55 | SCR-04, SCR-05, SCR-09 | Attaching, attachment refused |
+| AC-56 | SCR-04, SCR-05, SCR-09 | With files, image viewer |
+| AC-57 | SCR-04 | File unavailable; the access rule itself is server-side |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

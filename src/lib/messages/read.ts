@@ -6,7 +6,7 @@ import { mentionIds } from "./parts";
 type Db = SupabaseClient<Database>;
 
 const COLUMNS =
-  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, author:profile!message_author_id_fkey(display_name, avatar_color)";
+  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, author:profile!message_author_id_fkey(display_name, avatar_color), attachments:attachment(id, name, size_bytes, kind, content_type, position)";
 
 export const PAGE_SIZE = 50;
 const CATCH_UP_PAGE = 200;
@@ -40,6 +40,19 @@ async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: R
     lastReplyAt: row.last_reply_at,
     // The ids in the body's tokens (docs/plans/slice-5.md Q-S5-6); a deleted message has none.
     mentions: row.deleted_at ? [] : mentionIds(row.body),
+    // AC-55, AC-56: the files, in upload order, read under RLS (only attached files of a readable
+    // channel show). Never a URL: a file opens through /api/attachments/:id/content (AC-57).
+    attachments: row.deleted_at
+      ? []
+      : [...(row.attachments ?? [])]
+          .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+          .map((file) => ({
+            id: file.id,
+            name: file.name,
+            size: file.size_bytes,
+            kind: file.kind === "image" ? ("image" as const) : ("file" as const),
+            contentType: file.content_type ?? "application/octet-stream",
+          })),
     ...(row.author_id === viewerId ? { clientMsgId: row.client_msg_id } : {}),
   }));
 }

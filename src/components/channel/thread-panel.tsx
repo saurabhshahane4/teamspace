@@ -4,6 +4,7 @@ import { ArrowLeft, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
+import type { Attachment } from "@/lib/contracts/files";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
 import { useDraft } from "@/lib/drafts/use-draft";
@@ -128,7 +129,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
     )?.scrollIntoView({ block: "center" });
   }, [load]);
 
-  function send(body: string) {
+  function send(body: string, attachments: Attachment[]) {
     const clientMsgId = crypto.randomUUID();
     const optimistic: Row = {
       id: `pending:${clientMsgId}`,
@@ -144,6 +145,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
       replyCount: 0,
       lastReplyAt: null,
       mentions: [],
+      attachments,
       clientMsgId,
       status: "sending",
     };
@@ -172,12 +174,17 @@ export function ThreadPanel(props: ThreadPanelProps) {
 
   /** POSTs a reply; on failure it stays as "Not sent" with Retry (AC-31, hld §4.1). */
   async function deliver(row: Row) {
-    const { body, clientMsgId } = row;
+    const { body, clientMsgId, attachments } = row;
     try {
       const response = await fetch(`/api/channels/${channelId}/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body, clientMsgId, parentId }),
+        body: JSON.stringify({
+          body,
+          clientMsgId,
+          parentId,
+          attachmentIds: attachments.map((file) => file.id),
+        }),
       });
       if (response.ok) {
         const message = (await response.json()) as Message;
@@ -190,11 +197,14 @@ export function ThreadPanel(props: ThreadPanelProps) {
         code === "not_a_member" ||
         code === "channel_not_found" ||
         code === "message_too_long" ||
+        code === "attachment_not_found" ||
+        code === "attachment_not_ready" ||
+        code === "too_many_files" ||
         code === "invalid_parent"
       ) {
         // Keep the unsent text (ADR-0004; AC-41), with the reason under the composer.
         setReplies((current) => current.filter((r) => r.id !== row.id));
-        if (draftNow.current.text === "") setDraft({ text: body, picks: [] });
+        if (body && draftNow.current.text === "") setDraft({ text: body, picks: [] });
         setComposerError(ERRORS[code].message);
         if (code === "invalid_parent") void read(false);
         return;

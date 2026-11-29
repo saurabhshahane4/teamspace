@@ -2,14 +2,14 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(138);
+select plan(140);
 
 select tables_are(
   'public',
   array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
         'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction',
-        'activity_read', 'channel_mute', 'do_not_disturb'],
-  'Slice 0–11 tables exist in public'
+        'activity_read', 'channel_mute', 'do_not_disturb', 'attachment', 'attachment_cleanup'],
+  'Slice 0–12 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -17,6 +17,9 @@ select table_privs_are('public', t, 'authenticated', array['SELECT'],
   format('authenticated holds SELECT only on %s', t))
   from unnest(array['audit_event', 'profile', 'workspace', 'workspace_member', 'channel', 'channel_member', 'message', 'message_revision',
                'message_mention']) as t;
+
+select table_privs_are('public', 'attachment', 'authenticated', array['SELECT'], 'authenticated holds SELECT only on attachment');
+select table_privs_are('public', 'attachment_cleanup', 'authenticated', array[]::text[], 'authenticated holds nothing on attachment_cleanup');
 
 -- anon: nothing, on every table
 select table_privs_are('public', t, 'anon', array[]::text[],
@@ -35,11 +38,11 @@ select is_empty(
   'AC-14 c2 · no public table can be written directly by anon or authenticated'
 );
 
-select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid', 'uuid[]'],
   'authenticated', array[]::text[], 'authenticated cannot execute post_message');
-select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid', 'uuid[]'],
   'anon', array[]::text[], 'anon cannot execute post_message');
-select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid'],
+select function_privs_are('public', 'post_message', array['uuid', 'uuid', 'uuid', 'text', 'uuid', 'uuid[]'],
   'service_role', array['EXECUTE'], 'service_role can execute post_message');
 
 -- Slice 1 write functions: service_role only (docs/data-model.md §5)

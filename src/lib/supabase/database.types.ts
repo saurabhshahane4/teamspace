@@ -31,6 +31,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"attachment": {
+                  Row: {
+                    "channel_id": string,"content_type": string | null,"created_at": string,"declared_type": string | null,"id": string,"kind": string | null,"message_id": string | null,"name": string,"position": number | null,"size_bytes": number,"status": string,"storage_path": string,"uploader_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"content_type"?: string | null,"created_at"?: string,"declared_type"?: string | null,"id"?: string,"kind"?: string | null,"message_id"?: string | null,"name": string,"position"?: number | null,"size_bytes": number,"status"?: string,"storage_path": string,"uploader_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"content_type"?: string | null,"created_at"?: string,"declared_type"?: string | null,"id"?: string,"kind"?: string | null,"message_id"?: string | null,"name"?: string,"position"?: number | null,"size_bytes"?: number,"status"?: string,"storage_path"?: string,"uploader_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "attachment_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "attachment_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "attachment_uploader_id_fkey"
+      columns: ["uploader_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "attachment_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"attachment_cleanup": {
+                  Row: {
+                    "queued_at": string,"storage_path": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "queued_at"?: string,"storage_path": string
+                  }
+                  Update: {
+                    "queued_at"?: string,"storage_path"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"audit_event": {
                   Row: {
                     "action": string,"actor_id": string | null,"channel_id": string | null,"id": string,"ip": unknown,"metadata": NonNullable<Json>,"occurred_at": string,"outcome": Database["public"]['Enums']["audit_outcome"],"reason": string | null,"request_id": string | null,"target_id": string | null,"target_type": string,"user_agent": string | null,"workspace_id": string
@@ -465,6 +517,12 @@ isOneToOne: false
 "clear_dnd":
 { Args: { "p_actor": string }; Returns: Json
                            },
+"complete_attachment":
+{ Args: { "p_actor": string,"p_attachment": string,"p_content_type": string,"p_kind": string }; Returns: Json
+                           },
+"create_attachment":
+{ Args: { "p_actor": string,"p_channel": string,"p_declared_type": string,"p_name": string,"p_size": number }; Returns: Json
+                           },
 "create_channel":
 { Args: { "p_actor": string,"p_name": string,"p_request_id"?: string,"p_topic"?: string,"p_visibility": string,"p_workspace": string }; Returns: Json
                            },
@@ -479,6 +537,9 @@ isOneToOne: false
                            },
 "delete_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"discard_attachment":
+{ Args: { "p_actor": string,"p_attachment": string }; Returns: Json
                            },
 "dm_candidates":
 { Args: { "prefix": string,"ws": string }; Returns: {
@@ -497,6 +558,9 @@ isOneToOne: false
 { Args: { "q": string,"ws": string }; Returns: {
               "avatar_color": number,"display_name": string,"id": string,"role": Database["public"]['Enums']["workspace_role"]
             }[]
+                           },
+"finish_attachment_cleanup":
+{ Args: { "p_paths": (string)[] }; Returns: Json
                            },
 "join_channel":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
@@ -525,7 +589,7 @@ isOneToOne: false
 { Args: { "p_actor": string,"p_workspace": string }; Returns: Json
                            },
 "post_message":
-{ Args: { "p_actor": string,"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
+{ Args: { "p_actor": string,"p_attachments"?: (string)[],"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
                            },
 "remove_reaction":
 { Args: { "p_actor": string,"p_emoji": string,"p_message": string }; Returns: Json
@@ -554,6 +618,9 @@ isOneToOne: false
                            },
 "start_dm":
 { Args: { "p_actor": string,"p_request_id"?: string,"p_users": (string)[],"p_workspace": string }; Returns: Json
+                           },
+"sweep_attachments":
+{ Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: Json
                            },
 "update_channel_topic":
 { Args: { "p_actor": string,"p_channel": string,"p_topic": string }; Returns: Json

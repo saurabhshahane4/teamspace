@@ -10,6 +10,7 @@ describe("PostMessageBody", () => {
       body: "hi",
       clientMsgId,
       parentId: null,
+      attachmentIds: [],
     });
   });
 
@@ -42,8 +43,8 @@ describe("EditMessageBody", () => {
     expect(EditMessageBody.parse({ body: "  fixed  " })).toEqual({ body: "fixed" });
   });
 
-  it("AC-18 · rejects an empty body and unknown fields", () => {
-    expect(EditMessageBody.safeParse({ body: "   " }).success).toBe(false);
+  it("AC-18 · rejects unknown fields; an empty body is the database's call (AC-55: files may remain)", () => {
+    expect(EditMessageBody.safeParse({ body: "   " }).success).toBe(true);
     expect(EditMessageBody.safeParse({}).success).toBe(false);
     expect(EditMessageBody.safeParse({ body: "hi", clientMsgId: "x" }).success).toBe(false);
   });

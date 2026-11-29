@@ -7,7 +7,7 @@ export interface AuditEntry {
   actorId: string | null;
   action: AuditAction;
   outcome: "allowed" | "denied";
-  targetType: "channel" | "message" | "invitation" | "member";
+  targetType: "channel" | "message" | "invitation" | "member" | "attachment";
   targetId?: string | null;
   channelId?: string | null;
   /** The error code, for denials. */

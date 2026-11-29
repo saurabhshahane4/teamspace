@@ -9,6 +9,7 @@ import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { useMentionView } from "./mentions";
 import { useReactions } from "@/lib/reactions/provider";
+import { AttachmentList } from "./attachments";
 import { MessageBody } from "./message-body";
 import { MessageReactions, ReactionPicker } from "./reactions";
 
@@ -401,12 +402,15 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
           <div className="body flex flex-col gap-100 break-words">
             {mentionsYou && <span className="sr-only">Mentions you. </span>}
             {searchTarget && <span className="sr-only">Search result. </span>}
-            <MessageBody
-              body={row.body}
-              suffix={
-                row.editedAt ? <span className="small text-ink-muted"> (edited)</span> : undefined
-              }
-            />
+            {row.body !== "" && (
+              <MessageBody
+                body={row.body}
+                suffix={
+                  row.editedAt ? <span className="small text-ink-muted"> (edited)</span> : undefined
+                }
+              />
+            )}
+            <AttachmentList files={row.attachments} sending={row.status !== undefined} />
           </div>
         )}
         {row.status === undefined && !editing && <MessageReactions messageId={row.id} />}

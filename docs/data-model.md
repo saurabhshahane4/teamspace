@@ -135,7 +135,7 @@ Leaving deletes the row. Messages keep `author_id` (AC-15).
 | `parent_id` | uuid | `references message`; null = top level. A reply's parent must be top level (one level of threads) | AC-20 |
 | `seq` | bigint | not null; per-channel creation order | AC-17, AC-19 |
 | `change_seq` | bigint | not null; per-channel last mutation | NFR-Reconnect |
-| `body` | text | not null, `check (char_length(body) between 1 and 4000)`; blanked on delete (check relaxed when `deleted_at` is set) | AC-41 |
+| `body` | text | not null, `check (char_length(body) between 0 and 4000)` (Slice 12: empty is allowed because a message may be files only; `post_message` and `edit_message` refuse an empty body unless the message has files, Q-S12-5); blanked on delete | AC-41, AC-55 |
 | `client_msg_id` | uuid | not null | AC-31 |
 | `reply_count` | int | not null default 0; replies that aren't deleted | AC-20 |
 | `last_reply_at` | timestamptz | | |
@@ -199,6 +199,31 @@ A trigger deletes the row when the person leaves the channel (`channel_member` d
 | `created_at` | timestamptz | not null default `now()` | |
 
 A row in force is `until is null or until > now()`. There is no job that deletes expired rows: RLS hides them, and `set_dnd` replaces them. One row per person, whatever the number of workspaces (Q-S11-13 to Q-S11-16).
+
+### 4.7e `attachment` and `attachment_cleanup` (Slice 12, AC-55 to AC-57, ADR-0020)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | default `gen_random_uuid()` | |
+| `workspace_id` | uuid | not null, `references workspace on delete cascade` | |
+| `channel_id` | uuid | not null, `references channel on delete cascade`; the channel the upload was made for (RLS is one helper call) | AC-57 |
+| `uploader_id` | uuid | not null, `references profile` | AC-55 |
+| `message_id` | uuid | `references message on delete cascade`; null until the message is posted | AC-55 |
+| `position` | smallint | order within the message, from 0; null until attached | AC-55 |
+| `name` | text | not null, 1 to 255 characters, no path separators or control characters | AC-56 |
+| `size_bytes` | bigint | not null, `check (size_bytes between 1 and 26214400)` | AC-55 |
+| `declared_type` | text | what the client said (at most 255 characters); informational | |
+| `kind` | text | null until `ready`; then `image` (sniffed PNG, JPEG, GIF or WebP) or `file` | AC-56 |
+| `content_type` | text | null until `ready`; the sniffed MIME type for images, `application/octet-stream` otherwise | AC-56 |
+| `status` | text | `pending` (row made, bytes may be missing) → `ready` (bytes present at the declared size and sniffed) → `attached` (claimed by a message). `check (status <> 'attached' or message_id is not null)` | AC-55 |
+| `storage_path` | text | not null, unique; `{workspace_id}/{channel_id}/{id}` in the private bucket `attachments` | AC-57 |
+| `created_at` | timestamptz | not null default `now()`; the sweep's clock | |
+
+Indexes: `(message_id) where message_id is not null` for the per-message read; `(created_at) where status <> 'attached'` for the sweep; `(uploader_id) where status <> 'attached'` for the 30-upload cap.
+
+`attachment_cleanup (storage_path text primary key, queued_at timestamptz default now())`: object paths whose row is gone and whose bytes still need removing from Storage. RLS on with no policy; no grant to `authenticated`. Written by `delete_message`, `discard_attachment` and `sweep_attachments`; drained by `finish_attachment_cleanup` after the route has removed the objects.
+
+The bucket `attachments` is created by the migration: private, 26214400 bytes. `storage.objects` has RLS on and no policy for `anon` or `authenticated`.
 
 ### 4.8 `message_revision`
 
@@ -268,9 +293,9 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `leave_channel(actor, channel)` | Removes actor. A `group_dm` whose last participant leaves is soft-deleted | Is a member; a one-to-one can't be left (`forbidden_role`) | `channel.left`; `dm.left` for a group DM | AC-10, AC-15, AC-43 |
 | `add_channel_member(actor, channel, user)` | Adds a workspace member | Actor is a channel member (private) or admin; target is a workspace member; a guest target must already have been invited to this channel (J-05 X2). Never for a direct message: `channel_not_found` unless the actor is in it, then `forbidden_role` (use `add_dm_participants`) | `channel.member_added` | AC-08, AC-45 |
 | `remove_channel_member(actor, channel, user)` | Removes someone else | Admin only (assumption: no AC names who may remove; J-07 X6 needs it to exist) | `channel.member_removed` | AC-14 (1) |
-| `post_message(actor, channel, parent, body, client_msg_id)` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41 |
-| `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted | — | AC-18 |
-| `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count` | Author | — | AC-18, AC-36 |
+| `post_message(actor, channel, parent, body, client_msg_id, attachments uuid[] default '{}')` | Inserts message; next `seq`; mentions; parent `reply_count` | Channel member; parent is top level, in the same channel and not deleted; ≤ 4,000 chars; ≤ 10 messages per 10 s; same `client_msg_id` returns the existing row (before attachments are looked at). Slice 12: at most 10 attachment ids (`too_many_files`); each is the actor's, `ready`, unattached, in this channel and its object exists at the declared size (`attachment_not_found` / `attachment_not_ready`); an empty body needs at least one | — (denials audited by the route handler) | AC-13, AC-14, AC-20, AC-22, AC-31, AC-41, AC-55 |
+| `edit_message(actor, message, body)` | Revision row; new body; `edited_at`; new `change_seq`; mentions re-derived | Author; not deleted; body not empty unless the message has attachments | — | AC-18, AC-55 |
+| `delete_message(actor, message)` | Revision row; `deleted_at`; body blanked; new `change_seq`; parent `reply_count`; Slice 12: deletes the message's `attachment` rows and queues their objects in `attachment_cleanup` | Author | — | AC-18, AC-36, AC-57 |
 | `mark_read(actor, channel, seq)` | `last_read_seq = greatest(current, least(seq, channel.last_seq))`: only forward, never past the channel's counter (Q-S6-3) | Member; `seq >= 0` | — (denials audited by the route handler as `channel.read_denied`, Q-S6-4) | AC-27 |
 | `mark_mentions_seen(actor, message_ids[])` | Sets `seen_at` | Mentions belong to actor | — | AC-23 |
 | `add_reaction(actor, message, emoji, request_id)` | Inserts the reaction (idempotent: `changed: false` when it exists) | Message exists and isn't deleted and the actor can read its channel (else `message_not_found`); actor is a channel member (`not_a_member`); emoji 1–32 characters (`validation_failed`); ≤ 20 distinct emoji on the message (`limit_reached`) | — (denials audited by the route handler as `reaction.denied`, Q-S8-6) | AC-46 |
@@ -279,6 +304,11 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `decide_join_request(actor, request, approve, request_id)` | Approves (adds member through `add_channel_member`) or declines | Actor is a channel member and not a guest; request still pending (`join_request_not_found`) and not expired (`join_request_expired`) | `join_request.approved` / `declined` (+ `channel.member_added`) | AC-33, AC-34, AC-14 (5) |
 | `start_dm(actor, ws, users[], request_id)` | One other person: the existing one-to-one, or a new `dm` (`created: false` / `true`; unique `dm_key`, `on conflict do nothing`). 2 to 7 others: a new `group_dm`. Every participant becomes a member | Actor is in the workspace (`workspace_not_found`); 1 to 7 distinct people other than the actor (`validation_failed`); `private.may_message` for each person, and for every pair that includes a guest in a group (`channel_not_found`) | `dm.created` (new only) | AC-42, AC-43, AC-44 |
 | `add_dm_participants(actor, channel, users[], request_id)` | Adds people to a `group_dm` | Actor is a participant (else `channel_not_found`, admins included); the conversation is a group (`forbidden_role` for a one-to-one); pair rule for each new person against everyone present (`channel_not_found`); already in (`already_member`); ≤ 8 in all (`limit_reached`) | `dm.participant_added` per person | AC-43, AC-44 |
+| `create_attachment(actor, channel, name, size, declared_type)` | Inserts a `pending` row with its `storage_path` | Actor is a channel member or DM participant (as `post_message`: `channel_not_found`, `not_a_member`); size 1 to 26214400 (`file_too_large`, `validation_failed`); fewer than 30 unattached uploads (`limit_reached`; at the cap the actor's own unattached uploads over an hour old are discarded and queued first) | — (the route audits denials as `attachment.denied`) | AC-55 |
+| `complete_attachment(actor, attachment, kind, content_type)` | Marks the actor's `pending` or `ready` row `ready` with the sniffed kind | Row is the actor's and unattached (`attachment_not_found`); the object exists at the declared size (`attachment_not_ready`). The route sniffs the bytes first | — | AC-55, AC-56 |
+| `discard_attachment(actor, attachment)` | Deletes the actor's unattached row and queues its object | Row is the actor's and not attached | — | AC-55 |
+| `sweep_attachments(older_than interval default '24 hours', limit int default 50)` | Deletes unattached rows older than the interval, queues their objects, and returns up to `limit` queued paths | — | — | AC-57 |
+| `finish_attachment_cleanup(paths text[])` | Deletes the queue rows for objects the route has removed | — | — | AC-57 |
 | `mark_activity_read(actor, message_ids[])` | Inserts `activity_read` rows (idempotent) for the messages the actor can read; ignores the rest and the first 100 are used | Only messages the actor can read (`private.actor_can_read_channel`) | — (nothing is refused) | AC-51 |
 | `set_channel_mute(actor, channel, muted)` | Inserts or deletes the actor's `channel_mute` row (idempotent: `changed`) | The channel exists and the actor can read it (else `channel_not_found`, for a direct message too); the actor is a member of it (`not_a_member`) | — (denials audited by the route handler as `channel.mute_denied`) | AC-53 |
 | `set_dnd(actor, until)` | Upserts the actor's `do_not_disturb` row | `until` null, or after now and at most 72 hours away (`validation_failed`) | — | AC-54 |
@@ -332,6 +362,8 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `activity_read` | `user_id = auth.uid()` (own rows; the feed itself is limited by `message` RLS) | AC-51 |
 | `channel_mute` | `user_id = auth.uid()` and `private.can_read_channel(channel_id)`: the mute list is private to its owner | AC-53 |
 | `do_not_disturb` | In force (`until is null or until > now()`) **and** (`user_id = auth.uid()` or the caller can read that person's `profile`): teammates see the mark, guests only for people they share a channel with, outsiders nothing, and only `until` is exposed (Q-S11-14) | AC-54, AC-09 |
+| `attachment` | `status = 'attached' and private.can_read_channel(channel_id)`: whoever can read the message sees its files; unattached uploads are visible to nobody through the API (the composer shows a local preview) | AC-57 |
+| `attachment_cleanup` | never | AC-57 |
 | `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
 | `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
@@ -410,6 +442,8 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-10 | `slice10_search` | `message_search_idx`, `message_created_idx`, `private.search_tsquery`, `search_messages`, `find_people` (Release 2, Slice 10, ADR-0018; expand only, no table rewrite) |
 
 | R2-11 | `slice11_activity_notifications` | `activity_read`, `channel_mute`, `do_not_disturb` (each with RLS and SELECT-only grants), `mark_activity_read`, `set_channel_mute`, `set_dnd`, `clear_dnd`, `activity_feed`, `activity_unread_count`, `message_mention_user_idx`, the Slice 11 events (Release 2, Slice 11, ADR-0019; expand only) |
+| R2-12 | `slice12_files` | bucket `attachments`, `attachment` and `attachment_cleanup` (RLS, SELECT-only grant), `message_body_length` relaxed, `create_attachment`, `complete_attachment`, `discard_attachment`, `sweep_attachments`, `finish_attachment_cleanup`; `post_message`, `edit_message`, `delete_message` replaced (Release 2, Slice 12, ADR-0020; expand only) |
+| R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 
