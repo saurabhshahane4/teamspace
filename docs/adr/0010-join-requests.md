@@ -1,6 +1,6 @@
 # ADR-0010 · Join requests for private channels
 
-**Status:** Accepted · **Date:** 2026-11-22 · **Answers:** A14 (PRD Q5, appflow F1, F5) · **ACs:** AC-07, AC-14 (5), AC-32–AC-34
+**Status:** Accepted (browser notifications for mentions and DMs are added by ADR-0019; join requests themselves still raise no browser notification) · **Date:** 2026-11-22 · **Answers:** A14 (PRD Q5, appflow F1, F5) · **ACs:** AC-07, AC-14 (5), AC-32–AC-34
 
 ## Context
 A non-member who opens a private channel link sees "Request to join" (AC-07). The PRD leaves open who approves (Q5) and whether a decline is shown (F5). The SCR-06 join-requests section is undesigned.

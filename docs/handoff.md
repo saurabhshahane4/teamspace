@@ -101,7 +101,7 @@ Names match `index.d.ts`. The listed states are the ones the screens rely on, so
 | SCR-06 Channel members + settings | MVP | Channel (members); Requests specified in `screens.md` (Slice 7) | AC-08, AC-10, AC-11, AC-24, AC-33, AC-34 |
 | SCR-07 Create channel | MVP | Create channel | AC-05, AC-11 |
 | SCR-08 Search | Stretch | not designed | (must respect AC-07, AC-21) |
-| SCR-09 Direct messages | Stretch | not designed | — |
+| SCR-09 Direct messages | Release 2 (Slice 9) | specified from existing components in `screens.md` (decided on the owner's behalf, `docs/plans/slice-9.md`); no new component or token | — |
 | SCR-10 Profile + presence | MVP | Channel (profile popover) | AC-24 |
 | SCR-11 Notifications | Stretch | not designed | — |
 | SCR-12 Invite people | MVP | Invite people | AC-28, AC-29, AC-30 |
@@ -174,6 +174,10 @@ These are behaviours a static screen can't show.
 - **Mentions:** typing @ lists channel members only; a picked person is stored as a mention, not plain text. Messages that mention you get the yellow row treatment until viewed (AC-22, AC-23).
 - **Typing indicator** shows others typing in the same channel and clears a few seconds after they stop.
 - **Offline:** an inverted banner reads "Reconnecting…", presence greys out, and messages queue until reconnect.
+- **Reactions (AC-46):** a chip toggles on click or Enter/Space; the optimistic count changes at once and reverts if the request fails. The who-list shows on hover and on keyboard focus. Others see the change within 1 second; no sound or animation.
+- **Formatting (AC-47):** the subset is `*bold*`, `_italic_`, `~strike~`, `` `code` ``, fenced blocks, `>` quotes, `-` and `1.` lists and http(s) links (new tab). It is built from elements, never HTML; unmatched markers stay as typed.
+- **Drafts (AC-62):** the composer keeps unsent text per channel and per thread in the browser, through navigation and reload; the sidebar shows a pencil for a channel with a draft.
+- **Shortcuts (AC-63):** Ctrl/⌘+K quick switcher, ↑ in an empty composer edits your last message, Esc marks the channel read ("Marked as read" is announced), Alt+↑/↓ moves through sidebar items, `?` lists them. Single-key shortcuts never fire while typing in a field.
 - **Toasts** confirm completed actions in the past tense and disappear after about 3.5 seconds.
 
 ---

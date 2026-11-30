@@ -17,3 +17,6 @@ design/tokens.json
 # Repo automation that is reviewed as written
 .github/
 .claude/
+
+# Written by `supabase link` (local only, ignored by supabase/.gitignore)
+supabase/.temp

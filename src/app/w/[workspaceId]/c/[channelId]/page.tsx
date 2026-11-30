@@ -5,8 +5,15 @@ import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-
 import { readChannelView } from "@/lib/channels/view";
 import type { ChannelView } from "@/lib/contracts/channels";
 import { MentionCountsProvider } from "@/lib/mentions/counts";
-import { AROUND_UNREAD, latestMessages, messagesAroundUnread } from "@/lib/messages/read";
+import {
+  AROUND_UNREAD,
+  latestMessages,
+  messageById,
+  messagesAround,
+  messagesAroundUnread,
+} from "@/lib/messages/read";
 import { RealtimeProvider } from "@/lib/realtime/provider";
+import { countMaps, readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { UnreadCountsProvider } from "@/lib/unreads/counts";
 
@@ -14,8 +21,12 @@ import { UnreadCountsProvider } from "@/lib/unreads/counts";
 // (channel_preview, ADR-0004 A12) decides the state first; messages are read under RLS and only
 // for members and for the public preview (AC-06), so a non-member's page of a private channel
 // never carries them (AC-07, AC-14 (1)).
-export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId]/c/[channelId]">) {
+export default async function ChannelPage({
+  params,
+  searchParams,
+}: PageProps<"/w/[workspaceId]/c/[channelId]">) {
   const { workspaceId, channelId } = await params;
+  const query = await searchParams;
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/sign-in");
@@ -39,7 +50,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     if (!own) view = null;
   }
 
-  const [profile, role, sidebar] = await Promise.all([
+  const [profile, role, sidebar, dms] = await Promise.all([
     supabase.from("profile").select("display_name, avatar_color").eq("id", userId).maybeSingle(),
     supabase
       .from("workspace_member")
@@ -48,6 +59,7 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
+    readDms(supabase, workspaceId),
   ]);
   const channels = (sidebar.data ?? []).map(
     ({ id, name, visibility, mention_count, unread_count }) => ({
@@ -58,8 +70,8 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
       unreadCount: unread_count,
     }),
   );
-  const mentionCounts = Object.fromEntries(channels.map((c) => [c.id, c.mentionCount]));
-  const unreadCounts = Object.fromEntries(channels.map((c) => [c.id, c.unreadCount]));
+  // Channels and direct messages count the same way (AC-23, AC-26, AC-45).
+  const { unread: unreadCounts, mention: mentionCounts } = countMaps(channels, dms);
   // AC-27 (api.md §4, hld §4.6): a member with unreads opens at the first one, 25 either side of
   // last_read_seq, and the "New messages" line uses this visit's starting value; otherwise the
   // latest page.
@@ -67,18 +79,28 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
     view?.membership === "member" && (unreadCounts[channelId] ?? 0) > 0
       ? (view.lastReadSeq ?? 0)
       : null;
-  const messages =
-    view && readable
+  // AC-49: `?at=<messageId>` (from a search result) opens around that message instead of at the
+  // first unread or the latest page. A reply's link carries the parent's id (`?at=<parent>&thread=
+  // <parent>&reply=<id>`): the list is around the parent and the thread panel marks the reply.
+  const target =
+    view && readable ? await searchTarget(supabase, workspaceId, channelId, userId, query) : null;
+  const around = target
+    ? await messagesAround(supabase, workspaceId, channelId, userId, target.seq)
+    : null;
+  const messages = around
+    ? around.messages
+    : view && readable
       ? lastReadSeq !== null
         ? await messagesAroundUnread(supabase, workspaceId, channelId, userId, lastReadSeq)
         : await latestMessages(supabase, workspaceId, channelId, userId)
       : [];
-  const hasNewer =
-    lastReadSeq !== null && messages.filter((m) => m.seq > lastReadSeq).length >= AROUND_UNREAD;
+  const hasNewer = around
+    ? around.hasNewer
+    : lastReadSeq !== null && messages.filter((m) => m.seq > lastReadSeq).length >= AROUND_UNREAD;
   const mentions = view && readable ? await unseenMentions(supabase, channelId) : [];
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const canInvite = role.data?.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: channelId, canBrowse, canInvite };
+  const nav = { workspaceId, channels, dms, activeChannelId: channelId, canBrowse, canInvite };
 
   return (
     <RealtimeProvider>
@@ -88,12 +110,16 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
           viewerId={userId}
           openChannelId={view?.membership === "member" ? channelId : null}
           initial={unreadCounts}
+          directIds={dms.map((dm) => dm.id)}
         >
-          <div className="flex h-dvh">
+          <div className="flex min-h-0 flex-1">
             <ChannelSidebar {...nav} />
             <main className="flex min-w-0 flex-1 flex-col">
               <NarrowChannelMenu {...nav} />
               <ChannelScreen
+                // A jump to another message of the open channel (AC-49, a pin or a saved item)
+                // starts the screen again at that message.
+                key={target ? `${channelId}:${target.id}` : channelId}
                 workspaceId={workspaceId}
                 channelId={channelId}
                 viewer={{
@@ -105,8 +131,13 @@ export default async function ChannelPage({ params }: PageProps<"/w/[workspaceId
                 initialView={view}
                 initialMessages={messages}
                 initialMentions={mentions}
-                initialLastReadSeq={lastReadSeq}
+                initialLastReadSeq={around ? null : lastReadSeq}
                 initialHasNewer={hasNewer}
+                initialTarget={
+                  target && around
+                    ? { id: target.id, mark: target.mark, hasOlder: around.hasOlder }
+                    : null
+                }
               />
             </main>
           </div>
@@ -139,4 +170,26 @@ async function unseenMentions(
     .is("deleted_at", null)
     .order("seq", { ascending: true });
   return (messages ?? []).map((m) => ({ id: m.id, parentId: m.parent_id }));
+}
+
+/**
+ * The message a search result points at (AC-49), if the viewer can still read it here: a top-level
+ * message of this channel (read under RLS), not deleted unless it keeps replies. Anything else,
+ * including an id that doesn't exist, is ignored and the channel opens as usual.
+ */
+async function searchTarget(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  workspaceId: string,
+  channelId: string,
+  userId: string,
+  query: Record<string, string | string[] | undefined>,
+) {
+  const at = typeof query.at === "string" ? query.at : null;
+  if (!at || !z.uuid().safeParse(at).success) return null;
+  const message = await messageById(supabase, workspaceId, at, userId);
+  if (!message || message.channelId !== channelId || message.parentId !== null) return null;
+  if (message.deleted && message.replyCount === 0) return null;
+  // For a reply the parent anchors the list and the reply is the one marked, in its thread.
+  const reply = typeof query.reply === "string" && z.uuid().safeParse(query.reply).success;
+  return { id: message.id, seq: message.seq, mark: !reply };
 }

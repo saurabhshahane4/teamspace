@@ -26,6 +26,12 @@
   --color-avatar-4: var(--avatar-4);
   --color-avatar-5: var(--avatar-5);
   --color-avatar-6: var(--avatar-6);
+  --color-chrome: var(--chrome);
+  --color-sidebar-strong: var(--sidebar-strong);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active-bg: var(--sidebar-active-bg);
+  --color-sidebar-active-text: var(--sidebar-active-text);
+  --color-badge-text: var(--badge-text);
 
   /* Spacing: p-200, gap-400, ... */
   --spacing-050: var(--space-050);
@@ -41,6 +47,7 @@
   --spacing-1200: var(--space-1200);
 
   /* Sizes: w-sidebar, h-header, size-avatar, ... */
+  --spacing-topbar: var(--size-topbar);
   --spacing-sidebar: var(--size-sidebar);
   --spacing-thread: var(--size-thread);
   --spacing-header: var(--size-header);

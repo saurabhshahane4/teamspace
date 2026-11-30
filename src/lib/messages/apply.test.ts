@@ -20,7 +20,10 @@ function message(id: string, seq: number, changeSeq = seq, extra: Partial<Messag
     replyCount: 0,
     lastReplyAt: null,
     mentions: [],
+    attachments: [],
     ...extra,
+    kind: extra.kind ?? "user",
+    system: extra.system ?? null,
   };
 }
 

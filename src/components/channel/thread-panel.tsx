@@ -2,10 +2,15 @@
 
 import { ArrowLeft, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { conversationLabel } from "@/lib/channels/label";
+import type { ChannelKind } from "@/lib/contracts/channels";
+import type { Attachment } from "@/lib/contracts/files";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
+import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
+import { useDraft } from "@/lib/drafts/use-draft";
 import type { Message } from "@/lib/contracts/messages";
 import { applyChange, type Row } from "@/lib/messages/apply";
-import { messageById, threadReplies } from "@/lib/messages/read";
+import { messageById, PAGE_SIZE, threadReplies } from "@/lib/messages/read";
 import { useSupabase } from "@/lib/realtime/provider";
 import { Composer } from "./composer";
 import { DeleteDialog, MessageRow } from "./message-list";
@@ -14,7 +19,10 @@ interface ThreadPanelProps {
   workspaceId: string;
   channelId: string;
   channelName: string;
+  kind?: ChannelKind;
   parentId: string;
+  /** A search result for a reply (AC-49): this reply is loaded, brought into view and marked. */
+  highlightReplyId?: string | null;
   viewer: Message["author"];
   /** The SCR-04 disabled-with-reason composer when the viewer can't post (AC-14 (1), AC-21). */
   disabledComposer: ReactNode | null;
@@ -37,11 +45,17 @@ type Load = "loading" | "error" | "ready";
  */
 export function ThreadPanel(props: ThreadPanelProps) {
   const { workspaceId, channelId, channelName, parentId, viewer, version, reconnecting } = props;
+  const { kind = "channel", highlightReplyId = null } = props;
   const supabase = useSupabase();
   const [load, setLoad] = useState<Load>("loading");
   const [parent, setParent] = useState<Message | null>(null);
   const [replies, setReplies] = useState<Row[]>([]);
-  const [draft, setDraft] = useState("");
+  // AC-62: the thread's own draft, kept in the browser per user, workspace, channel and thread.
+  const [draft, setDraft] = useDraft(draftKey(viewer.id, workspaceId, channelId, parentId));
+  const draftNow = useRef(draft);
+  useEffect(() => {
+    draftNow.current = draft;
+  });
   const [composerError, setComposerError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Row | null>(null);
@@ -53,10 +67,24 @@ export function ThreadPanel(props: ThreadPanelProps) {
     async (showLoading: boolean) => {
       if (showLoading) setLoad("loading");
       try {
-        const [message, list] = await Promise.all([
+        const [message, firstPage] = await Promise.all([
           messageById(supabase, workspaceId, parentId, viewer.id),
           threadReplies(supabase, workspaceId, parentId, viewer.id),
         ]);
+        // AC-49: a reply beyond the first page is found by reading on, a page at a time (bounded).
+        const list = [...firstPage];
+        let page = firstPage;
+        for (
+          let pages = 0;
+          highlightReplyId &&
+          pages < 20 &&
+          page.length >= PAGE_SIZE &&
+          !list.some((reply) => reply.id === highlightReplyId);
+          pages++
+        ) {
+          page = await threadReplies(supabase, workspaceId, parentId, viewer.id, page.at(-1)!.seq);
+          list.push(...page);
+        }
         // Only a top-level message of this channel has a thread here.
         if (!message || message.channelId !== channelId || message.parentId !== null) {
           setLoad("error");
@@ -75,7 +103,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
         if (showLoading) setLoad("error");
       }
     },
-    [supabase, workspaceId, channelId, parentId, viewer.id],
+    [supabase, workspaceId, channelId, parentId, viewer.id, highlightReplyId],
   );
 
   // The panel is keyed by the thread id, so each thread starts in "loading". Live: the channel
@@ -94,10 +122,14 @@ export function ThreadPanel(props: ThreadPanelProps) {
   useEffect(() => {
     if (load !== "ready" || scrolled.current) return;
     scrolled.current = true;
-    panel.current?.querySelector('[data-mentions-you="true"]')?.scrollIntoView({ block: "center" });
+    // AC-49 first (a search result), then E-06 (a mention).
+    (
+      panel.current?.querySelector("[data-search-target]") ??
+      panel.current?.querySelector('[data-mentions-you="true"]')
+    )?.scrollIntoView({ block: "center" });
   }, [load]);
 
-  function send(body: string) {
+  function send(body: string, attachments: Attachment[]) {
     const clientMsgId = crypto.randomUUID();
     const optimistic: Row = {
       id: `pending:${clientMsgId}`,
@@ -113,14 +145,25 @@ export function ThreadPanel(props: ThreadPanelProps) {
       replyCount: 0,
       lastReplyAt: null,
       mentions: [],
+      attachments,
       clientMsgId,
+      kind: "user",
+      system: null,
       status: "sending",
     };
-    setDraft("");
+    setDraft(EMPTY_DRAFT);
     setComposerError(null);
     setReplies((current) => [...current, optimistic]);
     if (reconnecting) queued.current.push(optimistic);
     else void deliver(optimistic);
+  }
+
+  /** AC-63: ↑ in an empty thread composer edits the viewer's newest reply, if there is one. */
+  function editLast() {
+    const mine = replies.findLast(
+      (row) => row.author.id === viewer.id && row.status === undefined && !row.deleted,
+    );
+    if (mine) setEditing(mine.id);
   }
 
   /** AC-31: Retry resends the same body and clientMsgId. */
@@ -133,12 +176,17 @@ export function ThreadPanel(props: ThreadPanelProps) {
 
   /** POSTs a reply; on failure it stays as "Not sent" with Retry (AC-31, hld §4.1). */
   async function deliver(row: Row) {
-    const { body, clientMsgId } = row;
+    const { body, clientMsgId, attachments } = row;
     try {
       const response = await fetch(`/api/channels/${channelId}/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body, clientMsgId, parentId }),
+        body: JSON.stringify({
+          body,
+          clientMsgId,
+          parentId,
+          attachmentIds: attachments.map((file) => file.id),
+        }),
       });
       if (response.ok) {
         const message = (await response.json()) as Message;
@@ -151,11 +199,14 @@ export function ThreadPanel(props: ThreadPanelProps) {
         code === "not_a_member" ||
         code === "channel_not_found" ||
         code === "message_too_long" ||
+        code === "attachment_not_found" ||
+        code === "attachment_not_ready" ||
+        code === "too_many_files" ||
         code === "invalid_parent"
       ) {
         // Keep the unsent text (ADR-0004; AC-41), with the reason under the composer.
         setReplies((current) => current.filter((r) => r.id !== row.id));
-        setDraft((current) => current || body);
+        if (body && draftNow.current.text === "") setDraft({ text: body, picks: [] });
         setComposerError(ERRORS[code].message);
         if (code === "invalid_parent") void read(false);
         return;
@@ -229,7 +280,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
           <X aria-hidden size={16} className="max-tablet:hidden" />
         </button>
         <h2 ref={heading} tabIndex={-1} className="title truncate focus:outline-none">
-          Thread · #{channelName}
+          Thread · {conversationLabel(kind, channelName)}
         </h2>
       </header>
 
@@ -239,7 +290,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
             <span className="sr-only">Loading replies</span>
             {[0, 1, 2].map((n) => (
               <div key={n} aria-hidden className="flex gap-200">
-                <span className="size-avatar shrink-0 animate-pulse rounded-pill bg-ink-muted/20" />
+                <span className="size-avatar shrink-0 animate-pulse rounded-md bg-ink-muted/20" />
                 <span className="h-input flex-1 animate-pulse rounded-md bg-ink-muted/20" />
               </div>
             ))}
@@ -287,6 +338,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
                   <MessageRow
                     key={row.clientMsgId ?? row.id}
                     row={row}
+                    searchTarget={row.id === highlightReplyId}
                     own={row.author.id === viewer.id && row.status === undefined}
                     editing={editing === row.id}
                     onStartEdit={() => setEditing(row.id)}
@@ -310,12 +362,14 @@ export function ThreadPanel(props: ThreadPanelProps) {
             label="Reply"
             placeholder="Reply…"
             channelName={channelName}
-            value={draft}
-            onChange={(value) => {
-              setDraft(value);
+            kind={kind}
+            draft={draft}
+            onDraftChange={(next) => {
+              setDraft(next);
               setComposerError(null);
-              props.onTyping?.(value);
+              props.onTyping?.(next.text);
             }}
+            onEditLast={editLast}
             onSend={send}
             error={composerError}
           />

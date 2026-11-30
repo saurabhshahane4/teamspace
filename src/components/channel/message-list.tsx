@@ -1,16 +1,30 @@
 "use client";
 
-import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Bookmark, Loader2, MessageSquare, Moon, Pencil, Pin, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
+import { StatusMark } from "@/components/profile/status-mark";
+import { useAvatarUrl } from "@/lib/profile/avatars";
+import { DeactivatedMark } from "@/lib/profile/deactivated";
+import { conversationLabel } from "@/lib/channels/label";
+import type { ChannelKind } from "@/lib/contracts/channels";
+import { useMarks } from "@/lib/marks/context";
 import type { Row } from "@/lib/messages/apply";
+import { systemLine } from "@/lib/messages/system";
 import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
-import { MessageBody, useMentionView } from "./mentions";
+import { useMentionView } from "./mentions";
+import { useReactions } from "@/lib/reactions/provider";
+import { AttachmentList } from "./attachments";
+import { MessageBody } from "./message-body";
+import { MessageReactions, ReactionPicker } from "./reactions";
 
 export type { Row } from "@/lib/messages/apply";
 
 interface MessageListProps {
   channelName: string;
+  /** A direct message is named by its people, not "#name" (SCR-09). */
+  kind?: ChannelKind;
   rows: Row[];
   /** The `channel:{id}` subscription status, exposed as `data-realtime` for tests. */
   live: TopicStatus;
@@ -19,6 +33,9 @@ interface MessageListProps {
   hasOlder: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
+  /** The message being edited inline (AC-18); the screen owns it so ↑ can start one (AC-63). */
+  editing: string | null;
+  onEditingChange: (id: string | null) => void;
   /** Saves an edit; resolves to an error message, or null when saved (AC-18). */
   onEdit: (id: string, body: string) => Promise<string | null>;
   onDelete: (id: string) => Promise<void>;
@@ -31,6 +48,12 @@ interface MessageListProps {
    * above it, and the list opens there (AC-27). null when the visit started with nothing unread.
    */
   firstUnreadId?: string | null;
+  /**
+   * Opened from a search result (AC-49): the list scrolls this message into the middle once, and
+   * `markTarget` highlights it (`data-search-target`) for the visit.
+   */
+  targetId?: string | null;
+  markTarget?: boolean;
   /** More messages after the loaded ones (opened at the first unread; AC-27). */
   hasNewer?: boolean;
   loadingNewer?: boolean;
@@ -47,7 +70,9 @@ interface MessageListProps {
  */
 export function MessageList(props: MessageListProps) {
   const { channelName, rows, live, viewerId, hasOlder, loadingOlder, onLoadOlder } = props;
+  const { kind = "channel" } = props;
   const { firstUnreadId = null, hasNewer = false, loadingNewer = false } = props;
+  const { targetId = null, markTarget = false } = props;
   const scroller = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -56,8 +81,8 @@ export function MessageList(props: MessageListProps) {
     hasNewer: false,
   });
   /** Opens at the "New messages" line once, when the visit started with unreads (AC-27). */
-  const anchored = useRef(firstUnreadId === null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const anchored = useRef(firstUnreadId === null && targetId === null);
+  const { editing, onEditingChange: setEditing } = props;
   const [confirming, setConfirming] = useState<Row | null>(null);
 
   // Older page prepended: keep the reader's place. New message at the end: follow it.
@@ -68,7 +93,17 @@ export function MessageList(props: MessageListProps) {
     const last = rows.at(-1)?.id;
     const was = previous.current;
     const line = el.querySelector<HTMLElement>("[data-new-messages]");
-    if (!anchored.current && line) {
+    const found =
+      targetId !== null
+        ? el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(targetId)}"]`)
+        : null;
+    if (!anchored.current && found) {
+      // AC-49: the message a search result pointed at sits in the middle of the list.
+      anchored.current = true;
+      const box = found.getBoundingClientRect();
+      const outer = el.getBoundingClientRect();
+      el.scrollTop += box.top - outer.top - Math.max(0, (el.clientHeight - box.height) / 2);
+    } else if (!anchored.current && line) {
       anchored.current = true;
       el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top;
     } else if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
@@ -78,7 +113,7 @@ export function MessageList(props: MessageListProps) {
       el.scrollTop = el.scrollHeight;
     }
     previous.current = { first, last, height: el.scrollHeight, hasNewer };
-  }, [rows, hasNewer]);
+  }, [rows, hasNewer, targetId]);
 
   const load = useRef(onLoadOlder);
   useEffect(() => {
@@ -125,7 +160,7 @@ export function MessageList(props: MessageListProps) {
   return (
     <section
       ref={scroller}
-      aria-label={`Messages in #${channelName}`}
+      aria-label={`Messages in ${conversationLabel(kind, channelName)}`}
       aria-busy={loadingOlder}
       data-realtime={live}
       className="flex-1 overflow-y-auto"
@@ -140,13 +175,14 @@ export function MessageList(props: MessageListProps) {
       {rows.length === 0 ? (
         <p className="p-400 text-ink-muted">No messages yet. Start the conversation.</p>
       ) : (
-        <ol className="flex flex-col gap-300 p-400">
+        <ol data-message-list className="flex flex-col gap-300 p-400">
           {rows.map((row) => (
             <Fragment key={row.clientMsgId ?? row.id}>
               {row.id === firstUnreadId && <NewMessagesDivider />}
               <MessageRow
                 row={row}
                 firstUnread={row.id === firstUnreadId}
+                searchTarget={markTarget && row.id === targetId}
                 own={row.author.id === viewerId && row.status === undefined}
                 editing={editing === row.id}
                 onStartEdit={() => setEditing(row.id)}
@@ -199,8 +235,25 @@ const AVATAR_BG = [
   "bg-avatar-6",
 ] as const;
 
-/** `avatar-1`–`avatar-6` by the profile's avatarColor (handoff §2 Avatar). */
-export function Avatar({ name, color, userId }: { name: string; color: number; userId?: string }) {
+const AVATAR_PX = 36;
+
+/** `avatar-1`–`avatar-6` by the profile's avatarColor, or the person's picture (handoff §2 Avatar, AC-66). */
+export function Avatar({
+  name,
+  color,
+  userId,
+  person,
+}: {
+  name: string;
+  color: number;
+  /** Adds the presence dot and the do-not-disturb moon for this person. */
+  userId?: string;
+  /** Whose picture to show when it isn't `userId` (a list that shows no presence). AC-66. */
+  person?: string;
+}) {
+  const url = useAvatarUrl(person ?? userId);
+  // A picture that fails to load falls back to the initials, for as long as this URL is the one.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -208,20 +261,56 @@ export function Avatar({ name, color, userId }: { name: string; color: number; u
     .map((part) => part[0]!.toUpperCase())
     .join("");
   const bg = AVATAR_BG[(((color - 1) % 6) + 6) % 6];
-  const face = (
-    <span
-      aria-hidden
-      data-avatar
-      className={`flex size-avatar shrink-0 items-center justify-center rounded-pill body-strong text-on-accent ${bg}`}
-    >
-      {initials}
-    </span>
-  );
+  const face =
+    url && brokenUrl !== url ? (
+      // AC-66: the picture is behind /api/avatars, which redirects to a short-lived signed link;
+      // next/image can't optimise that, and it is a 256 px square already.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        aria-hidden
+        alt=""
+        data-avatar
+        data-avatar-picture
+        src={url}
+        width={AVATAR_PX}
+        height={AVATAR_PX}
+        onError={() => setBrokenUrl(url)}
+        className="size-avatar shrink-0 rounded-md object-cover"
+      />
+    ) : (
+      <span
+        aria-hidden
+        data-avatar
+        className={`flex size-avatar shrink-0 items-center justify-center rounded-md body-strong text-sidebar-strong ${bg}`}
+      >
+        {initials}
+      </span>
+    );
   if (!userId) return face;
   return (
     <span className="relative flex shrink-0 self-start">
       {face}
       <PresenceDot userId={userId} />
+      <DndMark userId={userId} />
+    </span>
+  );
+}
+
+/**
+ * AC-54: a small moon at the avatar's bottom left while the person is in do not disturb, for anyone
+ * who can read their profile (the rows are read under RLS). Its name doesn't rely on the icon.
+ */
+export function DndMark({ userId }: { userId: string }) {
+  const presence = usePresence();
+  if (!presence?.dndOf(userId)) return null;
+  return (
+    <span
+      role="img"
+      aria-label="Do not disturb"
+      data-dnd
+      className="absolute -bottom-050 -left-050 flex size-300 items-center justify-center rounded-pill border-2 border-surface bg-surface text-ink-muted"
+    >
+      <Moon aria-hidden size={8} />
     </span>
   );
 }
@@ -259,6 +348,8 @@ interface MessageRowProps {
   row: Row;
   /** The first message after the visit's last_read_seq (AC-27), marked for tests and styling. */
   firstUnread?: boolean;
+  /** The message a search result opened (AC-49): highlighted, and marked for tests. */
+  searchTarget?: boolean;
   own: boolean;
   editing: boolean;
   onStartEdit: () => void;
@@ -272,13 +363,16 @@ interface MessageRowProps {
 
 /** One message (handoff §2 MessageRow): used by the channel list and the thread panel. */
 export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
+  // AC-64: a line the server posted (the topic changed): no avatar, no actions, nothing to edit.
+  if (row.kind === "system" && row.system) return <SystemLine row={row} />;
   // AC-36: a deleted message is only listed while it has replies, as a placeholder.
   if (row.deleted)
     return (
       <li
         data-message-id={row.id}
         data-first-unread={actions.firstUnread || undefined}
-        className="flex gap-200"
+        data-search-target={actions.searchTarget || undefined}
+        className={`flex gap-200 ${actions.searchTarget ? TARGET_LOOK : ""}`}
       >
         <span aria-hidden className="size-avatar shrink-0" />
         <div className="min-w-0 flex-1">
@@ -290,8 +384,51 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
   return <LiveRow row={row} own={own} editing={editing} {...actions} />;
 }
 
-function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps) {
+/**
+ * AC-64 · "Priya set the topic to “…”": a centred, muted line of text. The name opens the profile
+ * card; the rest is plain text, never HTML (security rule 7). No hover actions, no thread.
+ */
+function SystemLine({ row }: { row: Row }) {
+  const who = row.author.displayName || "Someone";
+  const sentence = systemLine(row.author.displayName, row.system!);
+  return (
+    <li
+      data-message-id={row.id}
+      data-system-line
+      className="small flex flex-wrap items-baseline justify-center gap-x-100 text-center text-ink-muted"
+    >
+      <span className="min-w-0 break-words">
+        {row.author.displayName ? (
+          <ProfileButton userId={row.author.id} name={who} className="text-ink" />
+        ) : (
+          who
+        )}
+        {sentence.startsWith(who) ? sentence.slice(who.length) : ` ${sentence}`}
+      </span>
+      <time dateTime={row.createdAt} suppressHydrationWarning>
+        {new Date(row.createdAt).toLocaleTimeString(undefined, {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
+      </time>
+    </li>
+  );
+}
+
+/** A message opened from a search result: the mention tint plus an outline, so it isn't colour alone. */
+const TARGET_LOOK = "-mx-200 rounded-md bg-mention-me-bg px-200 py-100 outline-2 outline-focus";
+
+function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: MessageRowProps) {
   const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
+  // AC-46: anyone who can post here may react; previewers only see the chips.
+  const canReact = Boolean(useReactions()?.canReact) && row.status === undefined;
+  // AC-60, AC-61: pin (top-level messages, by anyone who can post) and save (anyone who can read it).
+  const marks = useMarks();
+  const settled = row.status === undefined;
+  const canPin = Boolean(marks?.canPin) && settled && row.parentId === null;
+  const canSave = Boolean(marks) && settled;
+  const pinned = marks?.pinned.has(row.id) ?? false;
+  const saved = marks?.saved.has(row.id) ?? false;
   // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
   // row reports itself seen once it is on screen (AC-23).
   const view = useMentionView();
@@ -311,12 +448,31 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
       data-message-id={row.id}
       data-first-unread={firstUnread || undefined}
       data-mentions-you={mentionsYou || undefined}
-      className={`group relative flex gap-200 ${row.status === "sending" ? "opacity-70" : ""} ${mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
+      data-search-target={searchTarget || undefined}
+      className={`group relative flex gap-200 max-tablet:grid max-tablet:grid-cols-[auto_1fr] ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
     >
-      <Avatar name={row.author.displayName} color={row.author.avatarColor} userId={row.author.id} />
+      <ProfileAvatar userId={row.author.id} name={row.author.displayName}>
+        <Avatar
+          name={row.author.displayName}
+          color={row.author.avatarColor}
+          userId={row.author.id}
+        />
+      </ProfileAvatar>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-200">
-          <span className="body-strong">{row.author.displayName}</span>
+          <ProfileButton
+            userId={row.author.id}
+            name={row.author.displayName}
+            className="body-strong"
+          />
+          <DeactivatedMark userId={row.author.id} />
+          <StatusMark userId={row.author.id} />
+          {pinned && (
+            <span className="flex items-center self-center text-ink-muted">
+              <Pin aria-hidden size={12} />
+              <span className="sr-only">Pinned</span>
+            </span>
+          )}
           <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
             {new Date(row.createdAt).toLocaleTimeString(undefined, {
               hour: "2-digit",
@@ -339,17 +495,47 @@ function LiveRow({ row, own, editing, firstUnread, ...actions }: MessageRowProps
         {editing ? (
           <InlineEditor initial={row.body} onSave={actions.onSave} onDone={actions.onEndEdit} />
         ) : (
-          // Plain text only: message bodies are never rendered as HTML (security rule 7).
-          <p className="body whitespace-pre-wrap break-words">
+          // The formatting subset as React elements: bodies are never rendered as HTML (security rule 7).
+          <div className="body flex flex-col gap-100 break-words">
             {mentionsYou && <span className="sr-only">Mentions you. </span>}
-            <MessageBody body={row.body} />
-            {row.editedAt && <span className="small text-ink-muted"> (edited)</span>}
-          </p>
+            {searchTarget && <span className="sr-only">Search result. </span>}
+            {row.body !== "" && (
+              <MessageBody
+                body={row.body}
+                suffix={
+                  row.editedAt ? <span className="small text-ink-muted"> (edited)</span> : undefined
+                }
+              />
+            )}
+            <AttachmentList files={row.attachments} sending={row.status !== undefined} />
+          </div>
         )}
+        {row.status === undefined && !editing && <MessageReactions messageId={row.id} />}
         <ReplySummary row={row} onOpen={actions.onOpenThread} />
       </div>
-      {(canReply || own) && !editing && (
-        <div className="flex items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:opacity-100">
+      {(canReact || canReply || canPin || canSave || own) && !editing && (
+        <div className="flex flex-wrap items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:col-start-2 max-tablet:opacity-100">
+          {canReact && <ReactionPicker messageId={row.id} />}
+          {canPin && (
+            <button
+              type="button"
+              aria-label={pinned ? "Unpin message" : "Pin message"}
+              onClick={() => marks?.change("pin", row.id, !pinned)}
+              className={ACTION}
+            >
+              <Pin aria-hidden size={16} className={pinned ? "fill-current" : undefined} />
+            </button>
+          )}
+          {canSave && (
+            <button
+              type="button"
+              aria-label={saved ? "Remove from saved" : "Save message"}
+              onClick={() => marks?.change("saved", row.id, !saved)}
+              className={ACTION}
+            >
+              <Bookmark aria-hidden size={16} className={saved ? "fill-current" : undefined} />
+            </button>
+          )}
           {canReply && (
             <button
               type="button"

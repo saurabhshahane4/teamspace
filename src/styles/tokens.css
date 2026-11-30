@@ -5,25 +5,31 @@
 
   /* color */
   --surface: #ffffff;
-  --ink: #1d2125;
-  --ink-muted: #5b6570;
+  --ink: #172123;
+  --ink-muted: #55666a;
   --accent: #0e7468;
   --on-accent: #ffffff;
-  --link: #0b5f86;
-  --focus: #2563c9;
+  --link: #2457a6;
+  --focus: #2457a6;
   --danger: #b42318;
   --on-danger: #ffffff;
-  --badge-bg: #b42318;
-  --mention-me-bg: #fdf3d7;
-  --sidebar: #1f2a30;
-  --sidebar-text: #d5dde2;
-  --sidebar-focus: #8fd3c8;
+  --badge-bg: #f4b740;
+  --mention-me-bg: #fff3d6;
+  --sidebar: #123a40;
+  --sidebar-text: #c3d9d8;
+  --sidebar-focus: #9fe3d8;
   --avatar-1: #0e7468;
-  --avatar-2: #5b4bb7;
-  --avatar-3: #b4531a;
-  --avatar-4: #1f6fb2;
-  --avatar-5: #a1306b;
-  --avatar-6: #4d6b1f;
+  --avatar-2: #9a4a12;
+  --avatar-3: #3f55a8;
+  --avatar-4: #8f3858;
+  --avatar-5: #3e6a1c;
+  --avatar-6: #55606a;
+  --chrome: #0d2b30;
+  --sidebar-strong: #ffffff;
+  --sidebar-hover: #1b4950;
+  --sidebar-active-bg: #d7efe9;
+  --sidebar-active-text: #0d2b30;
+  --badge-text: #2b1c00;
 
   /* shadow */
   --shadow-menu: 0 4px 16px rgb(16 24 32 / 0.12);
@@ -55,6 +61,7 @@
   --radius-pill: 9999px;
 
   /* size */
+  --size-topbar: 44px;
   --size-sidebar: 272px;
   --size-thread: 380px;
   --size-header: 49px;
@@ -79,26 +86,32 @@
   color-scheme: dark;
 
   /* color */
-  --surface: #16181b;
-  --ink: #e6e8eb;
-  --ink-muted: #a3acb5;
+  --surface: #141b1d;
+  --ink: #e4ecec;
+  --ink-muted: #9db0b3;
   --accent: #4fc7b6;
-  --on-accent: #0b1f1c;
-  --link: #7cc8ea;
-  --focus: #7fb0ff;
-  --danger: #f97066;
-  --on-danger: #2a0a07;
-  --badge-bg: #f04438;
-  --mention-me-bg: #3a3218;
-  --sidebar: #0f1316;
-  --sidebar-text: #c5ccd2;
-  --sidebar-focus: #8fd3c8;
-  --avatar-1: #2a9d8f;
-  --avatar-2: #8b7fe0;
-  --avatar-3: #e08a4f;
-  --avatar-4: #5fa8e6;
-  --avatar-5: #e070a8;
-  --avatar-6: #8fb352;
+  --on-accent: #062a25;
+  --link: #82b2f7;
+  --focus: #82b2f7;
+  --danger: #f88a7f;
+  --on-danger: #2a0b08;
+  --badge-bg: #f4b740;
+  --mention-me-bg: #352a12;
+  --sidebar: #0f2327;
+  --sidebar-text: #b4cccb;
+  --sidebar-focus: #9fe3d8;
+  --avatar-1: #0e7468;
+  --avatar-2: #9a4a12;
+  --avatar-3: #3f55a8;
+  --avatar-4: #8f3858;
+  --avatar-5: #3e6a1c;
+  --avatar-6: #55606a;
+  --chrome: #081619;
+  --sidebar-strong: #ffffff;
+  --sidebar-hover: #183238;
+  --sidebar-active-bg: #cfe9e3;
+  --sidebar-active-text: #0b2226;
+  --badge-text: #2b1c00;
 
   /* shadow */
   --shadow-menu: 0 4px 16px rgb(0 0 0 / 0.5);

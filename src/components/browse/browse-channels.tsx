@@ -46,6 +46,7 @@ export function BrowseChannels({ workspaceId, viewerId }: BrowseChannelsProps) {
       .select("id, name, topic, channel_member!channel_member_channel_id_fkey(user_id)")
       .eq("workspace_id", workspaceId)
       .eq("visibility", "public")
+      .eq("kind", "channel")
       .is("deleted_at", null)
       .order("name");
     if (error) {

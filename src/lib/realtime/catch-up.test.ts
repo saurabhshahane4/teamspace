@@ -22,6 +22,9 @@ function message(id: string, seq: number, changeSeq: number, extra: Partial<Mess
     replyCount: 0,
     lastReplyAt: null,
     mentions: [],
+    attachments: [],
+    kind: "user",
+    system: null,
     ...extra,
   } satisfies Message;
 }

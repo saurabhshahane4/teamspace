@@ -1,7 +1,7 @@
 # teamspace · High-level design
 
 **Version:** 1.0 · **Date:** 22 November 2026 · **Owner:** Engineering
-**Sources:** ADR-0002 to ADR-0013, `docs/data-model.md`, `docs/api.md`
+**Sources:** ADR-0002 to ADR-0016, `docs/data-model.md`, `docs/api.md`
 
 This file shows how the parts fit together and how the hardest flows work. Decisions and their reasons are in the ADRs; this file doesn't repeat them.
 
@@ -14,7 +14,7 @@ flowchart LR
   subgraph People
     M[Member / Admin / Guest<br/>browser, 360–1440 px]
   end
-  subgraph Vercel
+  subgraph AWS["AWS Lightsail container service"]
     W[Next.js app<br/>pages + /api route handlers]
   end
   subgraph Supabase["Supabase project (per environment)"]
@@ -174,6 +174,31 @@ sequenceDiagram
 
 The server component reads `last_read_seq`. If unreads exist it loads 25 messages before and 25 after it, and the client draws "New messages" above the first `seq > last_read_seq`, keeping that position for the visit. Once the newest message is in view, the client calls `POST /read {seq}`. A trigger sends `read_state.updated` to `user:{id}` and every tab clears the count.
 
+### 4.7 A mention reaches an open tab as a browser notification (AC-51 to AC-54, ADR-0019)
+
+```mermaid
+sequenceDiagram
+  participant A as Author's browser
+  participant API as /api
+  participant DB as Postgres
+  participant RT as Realtime user:{id}
+  participant T1 as Recipient tab 1
+  participant T2 as Recipient tab 2
+  A->>API: POST /messages (text with <@id>)
+  API->>DB: post_message (rows, mention)
+  DB-->>RT: mention.created {messageId, channelId} (ids only)
+  RT-->>T1: event
+  RT-->>T2: event
+  T1->>T1: decide: opted in, unfocused, no DND, not own, not muted unless mention
+  T2->>T2: the same decision
+  T1->>DB: select message, author, channel (as the person, RLS)
+  T1->>T1: Web Locks notify:<messageId>, ifAvailable: wins
+  T2->>T2: lock taken: stays quiet
+  T1->>T1: new Notification(title, plain body, tag = messageId)
+```
+
+The same events (and `activity.created`, `activity.read`, `read_state.updated`) make every tab re-read `activity_unread_count` under RLS, so the sidebar's Activity count and the open Activity list follow. Only one subscription to `user:{id}` exists per browser tab (the workspace layout owns it). A person removed from a private channel gets an id they can't read: the read returns no row and nothing is shown.
+
 ---
 
 ## 5. Deployment view
@@ -182,10 +207,10 @@ The server component reads `last_read_seq`. If unreads exist it loads 25 message
 |---|---|---|---|
 | local | `pnpm dev` | `supabase start` (Docker) | Supabase local mail catcher |
 | CI | built in GitHub Actions | `supabase start` in the runner | mail catcher |
-| staging | Vercel (`teamspace-staging`) | Supabase staging project | provider sandbox |
-| production | Vercel (`teamspace`) | Supabase production project, same region | provider |
+| staging | Lightsail container service `teamspace-staging` | Supabase staging project, same region | provider sandbox, or none (demo users, ADR-0016) |
+| production | Lightsail container service `teamspace-prod` | Supabase production project, same region | provider |
 
-Release order: migrations (`supabase db push`) → app deploy. Rollback: redeploy the previous app version; migrations are backward compatible (ADR-0013).
+Release order: migrations (`supabase db push`) → app deploy. Rollback: redeploy the previous image; migrations are backward compatible (ADR-0013, ADR-0016).
 
 ## 6. Scale and limits
 
@@ -205,7 +230,7 @@ Check before launch: Supabase plan quotas for concurrent Realtime connections, m
 |---|---|---|
 | Realtime down | "Reconnecting…"; sends still work over HTTPS | Catch-up on recovery |
 | `/api` error or timeout | "Not sent · Retry" | Idempotent retry |
-| Database down | Load errors with Retry; `/api/health` → 503 | Vercel stays up; alerts fire |
+| Database down | Load errors with Retry; `/api/health` → 503 | The app stays up; alerts fire |
 | Email provider down | Invitation shows "pending"; admin can resend | Logged error; retried on resend |
 | Permission changes mid-action | 403 → non-member state with reason | Denial audited |
 | Supabase Auth down | Sign-in fails with network error | Existing sessions keep working until token expiry |

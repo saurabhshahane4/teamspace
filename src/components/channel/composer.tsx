@@ -1,27 +1,50 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { Loader2, Paperclip } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
 import { declinedDetail, type ChannelAccess } from "@/lib/channels/access";
+import { conversationLabel } from "@/lib/channels/label";
+import type { ChannelKind } from "@/lib/contracts/channels";
+import type { Attachment } from "@/lib/contracts/files";
+import { useAttachments } from "@/lib/files/use-attachments";
 import {
   encodeMentions,
   insertMention,
   mentionQuery,
   type MentionQuery,
-  type Pick,
 } from "@/lib/messages/compose";
+import type { Draft } from "@/lib/drafts/store";
 import { composerLimit } from "@/lib/messages/limit";
 import { useSupabase } from "@/lib/realtime/provider";
 import { Avatar } from "./message-list";
+import { PendingFiles } from "./pending-files";
 
 interface ComposerProps {
   channelId: string;
   channelName: string;
-  /** The draft lives with the channel screen, so unsent text survives a 403 (ADR-0004). */
-  value: string;
-  onChange: (value: string) => void;
-  /** The stored body: picked mentions are `<@id>` tokens (ADR-0007). */
-  onSend: (body: string) => void;
+  /** A direct message reads "Message Priya", a channel "Message #general" (SCR-09). */
+  kind?: ChannelKind;
+  /**
+   * The unsent text and the mentions picked in it (AC-62). It lives in the browser's draft store,
+   * so it survives switching conversations, a reload and a refused send (ADR-0004).
+   */
+  draft: Draft;
+  onDraftChange: (draft: Draft) => void;
+  /** ↑ in an empty composer: edit your last message (AC-63, Q-S8-17). */
+  onEditLast?: () => void;
+  /**
+   * The stored body (picked mentions are `<@id>` tokens, ADR-0007; empty for a message of files
+   * only, Q-S12-5) and the uploaded files to attach, in order (AC-55).
+   */
+  onSend: (body: string, attachments: Attachment[]) => void;
   /** Why the last send came back (a 413 from a client that skipped the check, AC-41). */
   error?: string | null;
   /** The thread panel's compact composer (SCR-05): its own id, label and placeholder. */
@@ -43,9 +66,22 @@ interface Candidate {
  * MentionMenu (AC-22): channel members only, from `mention_candidates` under RLS (AC-21).
  */
 export function Composer(props: ComposerProps) {
-  const { channelId, channelName, value, onChange, onSend, error, ...field } = props;
+  const {
+    channelId,
+    channelName,
+    kind = "channel",
+    draft,
+    onDraftChange,
+    onEditLast,
+    onSend,
+    error,
+    ...field
+  } = props;
   const supabase = useSupabase();
-  const [picks, setPicks] = useState<Pick[]>([]);
+  const files = useAttachments(channelId);
+  const picker = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const { text: value, picks } = draft;
   const area = useRef<HTMLTextAreaElement>(null);
   const caretAfterPick = useRef<number | null>(null);
   const [query, setQuery] = useState<MentionQuery | null>(null);
@@ -96,17 +132,22 @@ export function Composer(props: ComposerProps) {
     const el = area.current;
     if (!query || !el) return;
     const next = insertMention(value, query, el.selectionStart, person.display_name);
-    setPicks((current) => [...current, { id: person.id, name: person.display_name }]);
     caretAfterPick.current = next.caret;
     setQuery(null);
-    onChange(next.value);
+    onDraftChange({
+      text: next.value,
+      picks: [
+        ...picks.filter((existing) => existing.id !== person.id),
+        { id: person.id, name: person.display_name },
+      ],
+    });
   }
 
   function send() {
     const text = value.trim();
-    if (!text || limit.over) return;
-    onSend(encodeMentions(text, picks));
-    setPicks([]);
+    if ((!text && files.ready.length === 0) || limit.over || files.busy) return;
+    onSend(encodeMentions(text, picks), files.ready);
+    files.clear();
     setQuery(null);
   }
 
@@ -132,7 +173,37 @@ export function Composer(props: ComposerProps) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
+      return;
     }
+    // AC-63: ↑ in an empty composer edits your last message (a mention menu keeps its own arrows).
+    if (
+      event.key === "ArrowUp" &&
+      onEditLast &&
+      value === "" &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      onEditLast();
+    }
+  }
+
+  /** AC-55: files dropped on the composer. */
+  function onDrop(event: DragEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDragging(false);
+    files.add([...event.dataTransfer.files]);
+  }
+
+  /** AC-55: files pasted into the text area (a screenshot); a text-only paste is left alone. */
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = [...event.clipboardData.files];
+    if (pasted.length === 0) return;
+    event.preventDefault();
+    files.add(pasted);
   }
 
   const optionId = (index: number) => `${listId}-${index}`;
@@ -140,7 +211,22 @@ export function Composer(props: ComposerProps) {
 
   return (
     <form
-      className="relative flex flex-wrap items-end gap-200"
+      className={
+        "relative flex flex-wrap items-end gap-200 rounded-md " +
+        (dragging ? "outline-2 outline-offset-2 outline-dashed outline-accent" : "")
+      }
+      onDragEnter={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={onDrop}
       onSubmit={(event) => {
         event.preventDefault();
         send();
@@ -167,7 +253,11 @@ export function Composer(props: ComposerProps) {
                   }}
                   className="flex h-row cursor-pointer items-center gap-200 rounded-sm px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
                 >
-                  <Avatar name={person.display_name} color={person.avatar_color} />
+                  <Avatar
+                    name={person.display_name}
+                    color={person.avatar_color}
+                    person={person.id}
+                  />
                   {person.display_name}
                 </li>
               ))}
@@ -175,17 +265,48 @@ export function Composer(props: ComposerProps) {
           )}
         </div>
       )}
+      {dragging && (
+        <p className="small w-full text-accent" role="status">
+          Drop files to attach
+        </p>
+      )}
+      <PendingFiles items={files.items} onRemove={files.remove} onRetry={files.retry} />
+      {files.errors.length > 0 && (
+        <div role="alert" className="small w-full text-danger">
+          {files.errors.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
+      )}
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(event) => {
+          files.add([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        aria-label="Attach files"
+        onClick={() => picker.current?.click()}
+        className="flex size-control items-center justify-center rounded-md border border-ink-muted text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+      >
+        <Paperclip aria-hidden size={16} />
+      </button>
       <label htmlFor={id} className="sr-only">
-        {field.label ?? `Message #${channelName}`}
+        {field.label ?? `Message ${conversationLabel(kind, channelName)}`}
       </label>
       <textarea
         ref={area}
         id={id}
         rows={2}
         value={value}
-        placeholder={field.placeholder ?? `Message #${channelName}`}
+        placeholder={field.placeholder ?? `Message ${conversationLabel(kind, channelName)}`}
         onChange={(event) => {
-          onChange(event.target.value);
+          onDraftChange({ text: event.target.value, picks });
           track(event.target.value, event.target.selectionStart);
         }}
         onSelect={(event) => {
@@ -194,21 +315,22 @@ export function Composer(props: ComposerProps) {
         }}
         onBlur={() => setQuery(null)}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
         aria-autocomplete="list"
         aria-controls={open && people.length > 0 ? listId : undefined}
         aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
         aria-invalid={limit.over || undefined}
-        aria-describedby={limit.counter || error ? hint : undefined}
+        aria-describedby={limit.counter || error || files.busy ? hint : undefined}
         className="body min-h-input flex-1 resize-none rounded-md border border-ink-muted bg-surface p-200 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       />
       <button
         type="submit"
-        disabled={!value.trim() || limit.over}
+        disabled={(!value.trim() && files.ready.length === 0) || limit.over || files.busy}
         className="h-control rounded-md bg-accent px-300 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-50"
       >
         Send
       </button>
-      {(limit.counter || error) && (
+      {(limit.counter || error || files.busy) && (
         <p
           id={hint}
           aria-live="polite"
@@ -216,6 +338,7 @@ export function Composer(props: ComposerProps) {
         >
           {error && <span>{error} </span>}
           {limit.counter}
+          {files.busy && <span>Waiting for uploads…</span>}
         </p>
       )}
     </form>

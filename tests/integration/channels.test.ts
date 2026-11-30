@@ -123,6 +123,7 @@ describe("GET /api/channels/:id", () => {
       id: FINANCE,
       name: "finance",
       visibility: "private",
+      kind: "channel", // Slice 9: still only name, lock and kind, nothing of the content
       membership: "none",
       canJoin: false,
       joinRequest: null,

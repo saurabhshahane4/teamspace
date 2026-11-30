@@ -12,6 +12,9 @@ export const MessageCreated = z.object({
   authorId: z.uuid(),
   seq: z.number().int(),
   changeSeq: z.number().int(),
+  // Slice 13 (AC-64): a system line (the topic changed) isn't counted unread. An event without it
+  // is a user message.
+  kind: z.enum(["user", "system"]).default("user"),
   v: z.literal(1),
 });
 export type MessageCreated = z.infer<typeof MessageCreated>;

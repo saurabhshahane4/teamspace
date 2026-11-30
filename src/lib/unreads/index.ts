@@ -55,6 +55,8 @@ export function applyUnreadEvent(
   if (event.type === "message.created") {
     // Others' top-level messages only (ADR-0008): replies and one's own don't count.
     if (event.parentId !== null || event.authorId === viewerId) return unchanged;
+    // AC-64: a system line (a topic change) is no unread message.
+    if (event.kind === "system") return unchanged;
     if (event.channelId === readingChannelId) return unchanged;
     return {
       counts: {

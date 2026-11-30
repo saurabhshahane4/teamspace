@@ -25,13 +25,16 @@
 | SCR-05 | Thread panel | Side panel | MVP | US-10, US-11 | J-09 to J-11 |
 | SCR-06 | Channel members + settings | Modal | MVP | US-05, US-06, US-12 | J-05, J-06, J-07, J-12 |
 | SCR-07 | Create channel | Modal | MVP | US-03 | J-03 |
-| SCR-08 | Search | Page | Stretch | n/a | n/a |
-| SCR-09 | Direct messages | Main area | Stretch | n/a | n/a |
+| SCR-08 | Search | Page | Release 2 (Slice 10) | US-20, US-21 | — |
+| SCR-09 | Direct messages | Main area + modal | Release 2 (Slice 9) | US-16, US-17 | — |
 | SCR-10 | Profile + presence | Modal | MVP | US-12 | J-12 |
-| SCR-11 | Notifications | Panel | Stretch | n/a | n/a |
+| SCR-11 | Activity and notifications | Page | Release 2 (Slice 11) | US-22, US-23 | — |
 | SCR-12 | Invite people | Modal | MVP | US-14 | J-14 |
 | SCR-13 | Browse channels | Main area | MVP | US-04 | J-04 |
 | SCR-14 | Accept invitation | Page | MVP | US-15 | J-15 |
+| SCR-15 | Settings (Profile, Notifications, Appearance, Account; Workspace, Members for admins) | Page | Release 2 (Slice 14) | US-28, US-29 | — |
+| SCR-16 | Saved items | Page | Release 2 (Slice 13) | US-26 | — |
+| SCR-17 | Profile card | Dialog (shared) | Release 2 (Slice 13) | US-25 | — |
 
 **Layout:** SCR-02 is the frame for every signed-in screen. Its sidebar is always present, while SCR-04, SCR-09 and SCR-13 replace the main area. SCR-05 opens beside SCR-04. Modals open over the frame.
 
@@ -63,7 +66,7 @@
 - **Entry points:** E-02; after sign-in, workspace creation or accepting an invitation
 - **Key elements:**
   - **Header:** workspace name · user avatar with presence (opens SCR-10)
-  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only)
+  - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only) · **"Search"** (Slice 10, SCR-08): a link with a search icon above the "Channels" heading, "Search" · **"Direct messages"** (Slice 9, SCR-09): a heading with a "New message" icon button, then one row per conversation, newest activity first: person or people icon, the other participants' names, bold with the same unread count and mention badge as a channel row (AC-23, AC-26), the draft pencil (AC-62); "No direct messages yet" when empty. Shown to guests too
   - **Main area:** the current channel (SCR-04) or Browse (SCR-13)
 
 | State | When | What the user sees | AC |
@@ -73,6 +76,10 @@
 | Empty | No channels (new workspace, or left them all) | "You're not in any channels yet" with "Browse channels" and "Create a channel"; admins also see "Invite people" | AC-10, NEW |
 | Unread | New messages since last visit | Channel names bold, unread count; mention badge where mentioned | AC-23, AC-26 |
 | Offline | Connection lost | "Reconnecting…" banner across the top within 3 s; presence greyed; missed messages appear after reconnecting | NFR-Reconnect |
+| Draft | Unsent text in a channel's composer or one of its threads | A small pencil after the channel name (hidden text "(draft)"), also while typing; gone when the text is sent or cleared (Slice 8, Q-S8-14) | AC-62 |
+| Activity | Always | An "Activity" link (bell icon) above "Search", with a badge of the unread activity items ("99+" above 99) and the hidden text " unread"; live (Slice 11, Q-S11-6) | AC-51 |
+| Muted channel or conversation | The person muted it (AC-53) | The name in normal weight, no unread count, a bell-off icon and the hidden text "(muted)"; a mention badge still shows (Slice 11, Q-S11-11) | AC-53 |
+| Keyboard | Alt+↓ / Alt+↑ | Focus moves to the next or previous sidebar item (channels, Browse, Invite), wrapping at the ends; Enter opens it (Q-S8-10) | AC-63 |
 
 **Role variants**
 
@@ -82,7 +89,7 @@
 | Admin | Also shows "Invite people" |
 | Guest | Only invited channels; no "+", "Browse channels" or "Invite people"; "Guest" label by their name |
 
-- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27
+- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63
 - **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state
 - **Responsive:** tablet → sidebar collapses to a rail with icons and badges; narrow → sidebar behind a menu button, main area full width.
 
@@ -109,7 +116,7 @@
 - **Key elements:**
   - **Channel header:** name · lock if private · topic · member count (opens SCR-06)
   - **Message list:** author, avatar with presence, time, text, "(edited)", reply count · "new messages" divider · hover actions: Reply in thread, Edit, Delete (own messages only)
-  - **Composer:** text area · @mention autocomplete · Send
+  - **Composer:** text area · @mention autocomplete · "Attach files" button (paperclip) · files waiting to be sent, as a list above the text area (Slice 12) · Send
   - **Typing indicator:** under the message list
 
 | State | When | What the user sees | AC |
@@ -130,6 +137,26 @@
 | **Non-member, private** | Opened by link without membership | Name and lock only, **no messages**; composer disabled: "You're not a member of #[channel]"; "Request to join" | AC-07, AC-14 (1) |
 | **Request pending** | After "Request to join" | As above; button reads "Request pending" (disabled) | AC-32 |
 | **Request declined** | Next visit after a decline | As non-member, with "Your request wasn't approved"; "Request to join" returns after 7 days | AC-33 |
+| With reactions | A message has reactions | Chips under the text, oldest reaction first: emoji and count; yours is highlighted (accent border and tint, `aria-pressed`); a chip is a toggle. Hover or keyboard focus on a chip shows who reacted (up to 10 names, then "and n more") in a tooltip; the chip's accessible name carries the same ("👍 2: Priya, you") | AC-46 |
+| Reacting | Member hovers or focuses a message | "Add reaction" in the hover actions opens a 12-emoji picker (a small popover: arrows or Tab, Enter picks, Esc closes). A non-member (preview) sees chips but no picker and chips don't toggle | AC-46 |
+| Formatted | A message uses the formatting subset | Bold, italic, strike, inline code (`code` type, `ink-muted` tint), fenced code blocks (scroll sideways, never wrap), quotes (left rule), bulleted and numbered lists, links in `link` colour that open in a new tab; anything else shows as typed | AC-47 |
+| Draft restored | Opened with unsent text kept | The composer holds the text (and the mentions picked); Send is enabled | AC-62 |
+| Shortcuts | `?` outside a text field | A dialog lists every shortcut (Modal default); Esc closes it | AC-63 |
+| Quick switcher | Ctrl/⌘+K | A dialog (Modal default, native `dialog`) titled "Quick switcher" with one combobox field "Go to a channel, conversation or person" and a listbox below it, grouped **Channels** (the ones the person is in, then public ones they could join, marked "Not joined"), **Direct messages**, **People** (people they may message, AC-44; only once something is typed) and **Search** ("Search messages for “…”", last, once something is typed). Opened empty it lists the person's own channels and conversations. Typing filters: a name that starts with the text first, then a word that starts with it, then contains it; at most 6 channels, 3 conversations and 3 people (8 channels and 4 conversations with nothing typed). ↑/↓ move (wrapping; Home and End stay with the text field), Enter opens the highlighted entry, Esc closes and returns focus. A person opens their one-to-one (or starts it, as "Message" does); "Search" opens SCR-08. Screen readers: WAI-ARIA combobox with listbox (`aria-activedescendant`, `aria-selected`, groups labelled), and a polite status "n results" or "No matches". Below `tablet` it's a full-width sheet | AC-50, AC-63 |
+| Quick switcher: nothing found | Text matches no channel, conversation or person | "No matches" in the status line; the "Search messages for “…”" option stays | AC-50 |
+| Quick switcher: can't message | A person is picked and `POST /dms` answers 404 | Inline "You can't message that person." under the field; the switcher stays open | AC-44 |
+| Mute | A member of the channel (any role) or participant of the conversation | A "Mute" button with a bell icon in the header, before the profile avatar; `aria-pressed`; when muted it reads "Unmute" with a bell-off icon. Not shown to someone who isn't a member. A failed change shows the inline error "Couldn't change mute. Try again." (Slice 11, Q-S11-11, Q-S11-12) | AC-53 |
+| Pinned | A message is pinned (Slice 13, AC-60) | A small pin icon (lucide `Pin`) with the hidden text "Pinned" before the time on the row | AC-60 |
+| Pin and save actions | Hover or focus on a message | Two more hover actions (always visible below `tablet`): "Pin message" / "Unpin message" (`aria-pressed`, members and participants only, top-level messages only) and "Save message" / "Remove from saved" (`aria-pressed`, anyone who can read it, replies too; lucide `Bookmark`). Failures show a toast-style inline `role="alert"` in the header: "Couldn't pin. Try again.", "This conversation has 100 pinned messages. Unpin one first." (409), "Couldn't save. Try again.", "You can save up to 500 messages." (409) | AC-60, AC-61 |
+| Pins | The header's "Pins n" button (lucide `Pin`; "Pins" is visible from `tablet`, the count in a `badge-bg` badge; its accessible name comes from its content: "Pins", or "Pins 3 pinned messages") | A modal `dialog` "Pinned messages" (full-screen sheet below `tablet`): newest pin first; each entry shows the author's name, the time, the text as plain text (at most four lines; "Sent a file" for a files-only message) and a "Go to message" link (`?at=`) that closes the dialog; members also get "Unpin" (secondary, small). Empty: "Nothing is pinned yet. Use the pin on a message." Updates live (`pin.changed`); a deleted message leaves the list. Shown to anyone who can read the conversation (previewers see it, without "Unpin"); with no pins only members see the button | AC-60 |
+| System line | The topic was set, changed or cleared (Slice 13, AC-64) | A centred, muted row of text between messages (`small`, `ink-muted`, no avatar, no hover actions, no thread): "Priya set the topic to “Budgets and invoices”" or "Priya cleared the topic", with the time. It has no actions; the name in it opens the profile card. Screen readers get it as a list item with the same sentence. It isn't counted as unread, can't be edited, deleted, reacted to, pinned or saved, and the header's topic changes at the same moment for everyone in the channel | AC-64 |
+| Status and profile card | A name or avatar on a row | The author's name is a button that opens the profile card (SCR-17); the status emoji sits after the name (accessible name "Status: text") | AC-58, AC-59 |
+| Attaching | "Attach files" is pressed, files are dropped on the composer, or files are pasted into the text area (AC-55) | The picker opens (`multiple`); while dragging, the composer shows a dashed `accent` outline and "Drop files to attach". Each file joins a list above the text area (`ul`, "Files to send"): an image shows a 40 px thumbnail from the local file, others a file icon; the name (truncated, full name in `title`), the size ("2.4 MB"), a progress bar (`role="progressbar"`, name "Uploading name", 0 to 100) while uploading, and a "Remove name" icon button. Up to three upload at once. Send is disabled with the reason "Waiting for uploads…" (`aria-live="polite"`) until none is uploading; it is enabled with text, with at least one ready file, or both | AC-55 |
+| Attachment refused | A file is over 25 MB, more than 10 are chosen, or the server refuses a file | An inline error under the list (`role="alert"`, `text-danger`): "report.pdf is larger than 25 MB.", "You can attach up to 10 files." (the first ones that fit are kept), "Couldn't upload name" with Retry and Remove, "name isn't a valid image." for a type mismatch. A too-large file is never uploaded | AC-55 |
+| With files | A message has attachments | Under the text (or alone, for a files-only message): images as previews in a row (each a button "Open name", the image fitted in at most 320 by 240 px, `alt` = the name); other files as cards (`ul` "Files"): file icon, name, size, and a "Download name" link. A deleted message shows none | AC-56 |
+| Image viewer | A preview is activated | A modal `dialog` titled with the file name: the image fitted to the window, "Download" and "Close" buttons; Esc or "Close" closes it and focus returns to the preview. If the image can't load: "Can't load this file." | AC-56 |
+| File unavailable | A link was cut off (the person lost access, or the message was deleted) | A preview that fails to load becomes a card reading "Can't load this file."; the viewer shows the same line. A download link followed after access is cut off answers 404 (the browser shows the error; no special state) | AC-57 |
+| Search target | A result link opens the channel page with `?at=<messageId>` (a reply also `&thread=<parentId>&reply=<replyId>`) | The page opens on the 50 top-level messages around that message instead of the latest, scrolled so the message is mid-screen and highlighted (`mention-me-bg` plus a 2 px focus-colour outline, kept for the visit, `data-search-target`); older messages load on scrolling up and newer ones on scrolling down, as always (AC-19, AC-27). For a reply the thread panel opens and the reply is highlighted. If the message is gone the page opens at the latest messages | AC-49 |
 | Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
 
 **Request states in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, D-2). All three are the Composer's *disabled-with-reason* variant (handoff §2): one bordered box (`border-ink-muted`, `radius-md`, `space-300` padding) in the composer's place, with the reason (`body-strong`, `ink`), an optional detail line (`small`, `ink-muted`) and at most one button on the right (it wraps below the text at narrow widths). No new components.
@@ -156,7 +183,7 @@
 | Guest (invited) | Same as member inside invited channels; guests can post (AC-14 (4)) |
 | Guest (not invited) | Not found state, public or private (AC-37); never sees a preview |
 
-- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41
+- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64
 - **Components:** channel-header, message-row, composer, avatar, typing-indicator, divider, button, modal, empty-state, toast
 - **Responsive:** narrow → header collapses to name + overflow menu; composer fixed at the bottom; hover actions move to a long-press menu.
 
@@ -175,8 +202,10 @@
 | Parent deleted | Parent removed after replies | "The original message was deleted"; replies stay | AC-36 |
 | Non-member | User can't post in the channel | Composer disabled with the same reason as SCR-04 | AC-14 (1), AC-21 |
 | Mention target | Opened from a mention | Mentioned reply highlighted | AC-22 |
+| Files | As SCR-04: the thread composer attaches files (picker, drop, paste) and replies show them | The same list, errors and previews | AC-55, AC-56 |
+| Reactions, formatting, draft | As SCR-04 | The parent and replies show reactions and formatting as in SCR-04; the thread composer keeps its own draft (per thread); ↑ in the empty composer edits your newest reply | AC-46, AC-47, AC-62, AC-63 |
 
-- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36
+- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-55, AC-56, AC-62, AC-63
 - **Components:** thread-panel, message-row, composer, avatar, empty-state
 - **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button.
 
@@ -197,6 +226,7 @@
 | Join requests | Private channel with pending requests | "Requests (n)" section at the top of Members with requester, time and Approve / Decline; the count also shows on the header's member button; updates live; requests expire after 14 days | AC-33, AC-34 |
 | Request decided | Clicked Approve or Decline | The row leaves the list; toast "Approved [name]" / "Declined [name]"; an approved requester appears in the member list and the header count follows | AC-33 |
 | Request gone | The request expired, or someone else decided it first | Toast "This request has expired." (410) or "This request was already handled." (404); the list re-reads | AC-33, AC-34 |
+| Topic saved | A non-guest member saves a changed topic (AC-64, Slice 13) | "Topic saved"; the header topic and a system line in the channel ("Priya set the topic to “…”" or "Priya cleared the topic") follow for everyone in it without a reload. Saving the same text posts no line. A guest sees the topic read-only; a direct message has no topic | AC-11, AC-64 |
 | Leave confirm | Clicked "Leave channel" | Dialog; private channels warn "You'll need to be added again to return" | AC-10 |
 | Error | Action fails | Toast with the reason; list unchanged | NEW |
 
@@ -213,6 +243,7 @@
 
 | Role | Differences |
 |---|---|
+| Member (any channel with others) | Each person's name and avatar open the profile card (SCR-17, Slice 13), whose "Message" button starts or opens the one-to-one (SCR-09, AC-42); the status emoji shows after the name. The Slice 9 "Message" button on the row is replaced by the card. Direct messages have no SCR-06: they use SCR-09's participants dialog |
 | Member, private channel | "Add people" shown; join requests shown, and any member can approve or decline (AC-33) |
 | Member, public channel | No "Add people" (anyone can join); no join requests |
 | Admin | "Add people" on any channel; join requests in private channels they're a member of, as any member |
@@ -240,11 +271,77 @@
 - **Components:** modal, input, radio-group, button, inline-error
 - **Responsive:** narrow → full-screen sheet.
 
+### SCR-08 · Search
+
+- **Purpose:** Find a past message or thread reply by its words, and open it (US-20). Slice 10; specified from existing components and tokens only (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-10.md` Q-S10-5 to Q-S10-11, Q-S10-14, Q-S10-18; ADR-0018).
+- **Entry points:** the sidebar's "Search" link (SCR-02) · "Search messages for …" in the quick switcher (SCR-04) · the URL `/w/:ws/search?q=…`
+- **Key elements:**
+  - **Search field** in a `role="search"` form: label "Search messages" (visible), placeholder `Search words, "a phrase", in:#channel, from:@person`, a "Search" button (primary). Submitting writes `?q=` to the URL (so Back works and a result list can be shared) and moves focus to the results heading.
+  - **Filters hint** under the field (`small`, `ink-muted`): "Narrow with in:#channel and from:@person. Use quotes for an exact phrase."
+  - **Results heading** (`title`): "n results" is not known in advance, so it reads "Results for “…”" with the count of loaded results in a polite live region ("20 results loaded").
+  - **Result list** (`ol`, one `li` per message, each one a link to the message): channel (`#name` with a lock when private, or the people's names for a direct message, with a people icon) · "Not joined" label for a public channel the person hasn't joined · author (avatar sm, name) · time (`small`, `ink-muted`) · a snippet of about 160 characters of the text with the matched words in `mark` (`mention-me-bg` background, `ink` text; not colour alone: the match is also bold) · "Reply in thread" label for a thread reply. A deleted message is never listed.
+  - **"Show more"** (secondary button) when there is another page; while loading it shows the spinner and is disabled.
+- **Highlight rules:** whole words and phrase words match exactly (case-insensitive), the word being typed matches by prefix. Marks are React elements built from text: message text is never HTML (security rule 7).
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Start | `/search` with no `q` | The field focused; the hint; "Search finds messages in channels and conversations you can read." | AC-48 |
+| Add a word | `q` has filters only (`in:#general`) or nothing searchable | "Add a word to search for." under the field; no results region | AC-48 |
+| Loading | A search is being read (server render shows the results, so this is the "Show more" and Retry case) | Spinner on the button; the list stays | AC-48 |
+| Results | Matches found | The list, newest first; "Show more" if there is another page | AC-48 |
+| No results | Nothing matches (including everything the person can't read) | "No messages match “…”." and a tip: "Check the spelling, use fewer words, or search another channel." Never says whether a private channel exists | AC-48, AC-07, AC-45 |
+| Error | The read failed | "Couldn't search. Try again." with Retry | NEW |
+| Channel unknown | `in:#name` names no channel the person can read | Same as No results (no hint that the channel exists) | AC-07 |
+| Person unknown | `from:@name` matches nobody the person can see | Same as No results | AC-09 |
+| Opening a result | A result link is followed | The channel or conversation page at that message (SCR-04 "Search target") | AC-49 |
+
+**Role variants:** members and admins search the channels they're in, public channels (marked "Not joined") and their conversations; an admin gets no more than a member; a guest searches only their invited channels and their own conversations, and `from:@` finds only people they share a channel with.
+
+- **ACs covered:** AC-48, AC-49 (opening), AC-07, AC-21, AC-45 (what never appears)
+- **Components:** input, button, avatar, channel-list-item (icons), empty-state, inline-error
+- **Responsive:** one column at all widths; the field and button stack below `tablet`; result rows wrap the snippet; the "Search" sidebar link is in the narrow channel menu.
+- **Not live:** the list is a snapshot of when it was read; a message posted or deleted later changes it on the next search.
+
+### SCR-09 · Direct messages
+
+- **Purpose:** Talk privately with one person or a small group (2 to 8 people in all). Slice 9; specified from existing components and tokens only (decided on the owner's behalf, 2026-11-28; `docs/plans/slice-9.md` Q-S9-10 to Q-S9-16, ADR-0017).
+- **Entry points:** the sidebar's "Direct messages" section (SCR-02) · the "New message" button beside its heading · "Message" on a row of the members list (SCR-06; stands in for a profile card until Slice 13) · Ctrl/⌘+K · a shared link (`/w/:ws/c/:id`, the same page as SCR-04)
+- **Key elements:**
+  - **Header:** a person icon (one-to-one) or people icon (group) · the other participants' names (`title`, truncates; "Guest" label after a guest's name) · for a group a "n people" button that opens the participants dialog. No topic, no lock, no member count for a one-to-one.
+  - **Message list, composer, typing indicator, thread panel:** exactly SCR-04 and SCR-05, with the conversation's names where a channel shows `#name`: list "Messages in Priya", composer "Message Priya", thread "Thread · Priya". Mentions offer only the participants. Reactions, formatting, drafts, shortcuts and files (AC-55 to AC-57; a DM's files read for its participants alone) as in SCR-04.
+  - **"New message" dialog** (Modal default, native `dialog`): title "New message"; a search field "To" (combobox over `dm_candidates`: only people the caller may message) with the matches below it as a listbox; chosen people appear as chips (Chip with remove button) above the field, up to 7; helper text "Choose one person, or up to 7 for a group conversation."; primary button "Message" (one person) or "Start group" (2 to 7), disabled with none chosen; "Cancel". On success the dialog closes and the conversation opens (the existing one-to-one if there is one).
+  - **Participants dialog** (Modal default): list of participants (Avatar md, name, "Guest" label) · "Add people" (groups only: the same search field and chips as New message, with the note "They'll see earlier messages.", and the count left "n of 8") · "Leave conversation" (groups only, Button destructive; confirm dialog "Leave this conversation? You won't see new messages. Others keep the conversation.").
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | A participant opens a conversation | As SCR-04 default with the DM header | AC-42, AC-45 |
+| Empty | No messages yet | "No messages yet. Start the conversation." (as SCR-04). Composer enabled | NEW |
+| Existing | "Message" for someone they already have a one-to-one with | That conversation opens; no second one is made | AC-42 |
+| New message: nobody found | The search matches nobody | "No one by that name" (people they may not message never appear) | AC-44 |
+| New message: sending | "Message" or "Start group" clicked | Button shows the spinner and is disabled | NEW |
+| New message: failed | 404 or network error | Inline error "Couldn't start the conversation. Try again." (404 reads "You can't message that person.") | AC-44 |
+| Group at the limit | 8 people in a group | "Add people" disabled with the text "A conversation can have up to 8 people." (409 `limit_reached` shows the same) | AC-43 |
+| Participants changed | Someone is added or leaves | The header names and the participants dialog update without a reload (`participants.changed`) | AC-43 |
+| Left | The viewer leaves a group | The page returns to the workspace home; the conversation leaves the sidebar | AC-43 |
+| Not found | A non-participant opens its link (members, admins and guests alike), or it was deleted | "This channel doesn't exist or you can't see it" with "Go to workspace home"; no name, no messages, no "Join" (admins get no override) | AC-45, AC-37 |
+
+**Role variants**
+
+| Role | Differences |
+|---|---|
+| Member, admin | May message any member or admin, and a guest they share a channel with; in a group, the same for every pair that includes a guest |
+| Guest | May message only people they share a channel with; the dialog lists only them; the sidebar section is shown |
+| Admin who isn't a participant | Sees nothing of the conversation: not in the sidebar, not in Browse or search, "Not found" by link |
+
+- **ACs covered:** AC-42, AC-43, AC-44, AC-45 (and the AC-23, AC-26, AC-46, AC-47, AC-62, AC-63 behaviour it shares with SCR-04)
+- **Components:** modal, avatar, chip, input, button, channel-list-item, message-row, composer, empty-state
+- **Responsive:** narrow → the dialogs are full-screen sheets; the header collapses to the names and the participants button.
+
 ### SCR-10 · Profile + presence
 
-- **Purpose:** Set name, avatar and status; sign out.
+- **Purpose:** Set status and presence; sign out; open Settings (Slice 14: name and avatar are edited in SCR-15).
 - **Entry points:** user avatar in the SCR-02 header
-- **Key elements:** avatar · display name · status: online / away · "Sign out"
+- **Key elements:** avatar · display name · status: online / away · **"Settings" link (Slice 14, to `/w/:id/settings`, with a gear icon, above "Sign out")** · "Sign out"
 
 | State | When | What the user sees | AC |
 |---|---|---|---|
@@ -252,9 +349,63 @@
 | Saving | After a change | Inline saving indicator | NEW |
 | Error | Save fails | Inline error; previous values restored | NEW |
 
-- **ACs covered:** AC-24
+- **ACs covered:** AC-24, AC-58, AC-59
 - **Components:** modal, avatar, input, segmented-control, button
 - **Responsive:** narrow → full-screen sheet.
+
+**Slice 11 additions (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-11.md` Q-S11-9, Q-S11-13, Q-S11-15).** Below "Status" the dialog gets two groups:
+
+- **Do not disturb** (`fieldset`, legend "Do not disturb"): four buttons "30 minutes", "1 hour", "Until tomorrow" (09:00 the next day in the browser's time zone), "Until I turn it off". While it is on, the group shows "Do not disturb is on until 3:30 PM" (or "…until you turn it off"), the chosen button is `aria-pressed`, and a "Turn off" button (secondary) ends it. Browser notifications stop; badges and counts don't. An error under the group reads "Couldn't change do not disturb. Try again."
+- **Browser notifications** (a switch, `role="switch"`, label "Notify me about mentions and direct messages in this browser"): on needs the browser's permission, asked only when the switch is clicked; blocked shows "Notifications are blocked in your browser settings. Allow them for this site, then turn this on." and the switch off and disabled; unsupported browsers show "This browser can't show notifications." Helper text: "Only works while teamspace is open in a tab."
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| DND off | Default | The four buttons, none pressed | AC-54 |
+| DND on | A button chosen | The pressed button, the end time, "Turn off"; the moon mark on the header avatar | AC-54 |
+| DND saving | Request in flight | The buttons disabled | NEW |
+| Notifications off, on, blocked, unsupported | See above | The switch states above | AC-52 |
+
+The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, bottom-left, `bg-surface` disc with `ink-muted` icon, accessible name "Do not disturb"; it shows on every avatar of that person (message rows, thread replies, members, header) next to the presence dot, for anyone who can read their profile (AC-09).
+
+**Slice 13 additions (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-13.md` Q-S13-1, Q-S13-2, Q-S13-6, Q-S13-7).** Between the name and "Status" the dialog gets two groups, both built from the existing input and button styles:
+
+- **Custom status** (`fieldset`, legend "Status message"): an emoji button (opens the same 12-emoji picker as reactions; shows the chosen emoji or "Add emoji"), a text field "What's your status?" (up to 100 characters, counter from 80), and a group "Clear after" of five buttons: "Don't clear", "30 minutes", "1 hour", "Today", "This week" (`aria-pressed`, default "Today"). "Save status" (primary) and, while one is set, "Clear status" (secondary). While one is set the group reads "Your status: 🌴 On holiday, clears at 5:00 PM" (or "…doesn't clear"). Error under the group: "Couldn't change your status. Try again."; saving disables the group.
+- **About you** (`fieldset`, legend "About you"): "Title" (up to 80 characters) and "Time zone" (a text field with a list of the browser's IANA zones, `datalist`; required), "Save profile" (primary). The field starts with the browser's zone when none is saved (Q-S13-7). Errors: "Choose a time zone.", "That isn't a time zone we know, or the title is too long." or "Couldn't save your profile. Try again."
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Status off | Default | Empty emoji and text, "Today" pressed, "Save status" disabled until an emoji is chosen | AC-58 |
+| Status on | A status is set | The summary line and "Clear status"; the emoji appears after the name on rows, the members list and the profile card of every person who can read the profile | AC-58 |
+| Status saving or failed | Request in flight, or refused | Group disabled; the inline error | AC-58 |
+| Profile saved | "Save profile" succeeds | "Saved" in a polite status line; the card others open shows the new title and zone | AC-59 |
+
+### SCR-11 · Activity and notifications
+
+- **Purpose:** One place for what needs the person's attention: mentions of them, new direct messages, and replies in threads they started or replied in (US-22); and where they choose to be told in the browser (US-23). Slice 11; specified from existing components and tokens only (decided on the owner's behalf, 2026-11-29; `docs/plans/slice-11.md` Q-S11-1 to Q-S11-7, Q-S11-9; ADR-0019).
+- **Entry points:** the sidebar's "Activity" link with its unread count (SCR-02) · a browser notification's click · the URL `/w/:ws/activity`
+- **Key elements:**
+  - **Header** (`title`, `h1`): "Activity", with a live count line "n unread" (polite status) and, on the right, the notification switch (as in SCR-10).
+  - **Opt-in prompt** (banner at the top of every workspace page until answered, `role="region"` "Notifications"): "Get notified about mentions and direct messages. This works while teamspace is open in a tab; you won't be notified when it's closed." Buttons **Turn on** (primary) and **Not now** (secondary). Turn on asks the browser for permission; a refusal shows "Notifications are blocked in your browser settings." and removes the button. Not now hides it for this person in this browser.
+  - **List** (`ol`, newest first, one `li` per item, each one link to the message, `data-activity-item`): an icon for the kind (at-sign for a mention, person or people for a conversation, reply arrow for a thread reply) · who and where ("Priya mentioned you in #general", "Priya in a direct message", "Priya replied in #general") · time (`small`, `ink-muted`) · a plain-text excerpt of up to 160 characters (`<@id>` shown as "@Name") · an **unread** mark: a filled dot with the hidden text "Unread" and the row's text in `body-strong`; read items are `body` with no dot. Sorted by time, not by read state.
+  - **"Show more"** (secondary button) when there is another page; spinner and disabled while loading.
+- **Opening an item** marks it read (the dot goes at once) and takes the person to the message: the channel or conversation with the message scrolled into view and highlighted (SCR-04 "Search target"), a reply in its thread (AC-49's jump).
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Loading | The list is being read | Skeleton rows (3) with `aria-busy` | NEW |
+| List | Items exist | The list; the sidebar count equals the unread dots (up to 99+) | AC-51 |
+| Empty | No item in the last 30 days | "You're all caught up." and "Mentions, direct messages and thread replies show up here." | AC-51 |
+| Error | The read failed | "Couldn't load activity. Try again." with Retry | NEW |
+| Live | A new mention, message or reply arrives, or items are read in another tab | The list re-reads under RLS: a new item appears at the top with its dot, a read one loses it; no text arrives in the event | AC-51 |
+| Item gone | A person is removed from a private channel, leaves it, or the message is deleted | Its items disappear on the next read (the count at once); opening an old link shows the usual Not found | AC-07, AC-21, AC-45 |
+| Muted | An item from a muted channel or conversation | Listed, but not counted and not marked unread unless it is a mention (AC-53) | AC-53 |
+| Notifications: prompt, on, blocked, unsupported | See SCR-10 and above | The banner or the switch states | AC-52 |
+
+**Role variants:** the same for every role. A guest's list holds only mentions, replies and conversations in the channels and conversations they are in; an admin gets no more than a member (no private channel or conversation they aren't in).
+
+- **ACs covered:** AC-51, AC-52 (prompt and switch), AC-53 (muted items), AC-07, AC-21, AC-45 (what never appears)
+- **Components:** button, banner, avatar, empty-state, inline-error, channel-list-item (icons), switch
+- **Responsive:** one column at all widths; rows wrap the excerpt; the switch moves under the heading below `tablet`; the "Activity" link is in the narrow channel menu.
 
 ### SCR-12 · Invite people (admin)
 
@@ -313,13 +464,78 @@
 
 ---
 
+### SCR-15 · Settings
+
+- **Purpose:** One place for personal preferences and, for admins, the workspace and its people (US-28, US-29; R2-14).
+- **Entry points:** "Settings" in SCR-10 (the profile menu); Ctrl/⌘+, from any workspace page (listed on `?`, AC-63); the URL `/w/:id/settings/<section>`.
+- **Frame:** the workspace frame without the channel sidebar. Left, a section list (`nav`, "Settings sections", each a link; the open one has `aria-current="page"`): Profile, Notifications, Appearance, Account and, for admins only, Workspace and Members. Right, the open section (`main`, `h1` is the section name). **Narrow (below 768 px): the list and the section show one at a time**: `/settings` shows the list; a section shows a "Settings" back link above its `h1` and no list. From 768 px both show and `/settings` redirects to Profile (Q-S14-18).
+- **A non-admin on `/settings/workspace` or `/settings/members`** gets the not-found page of SCR-04 (AC-37), status 404 (Q-S14-1).
+- **Saving (AC-72, Q-S14-16).** No Save button. A text field saves on blur or Enter, a switch or choice on change. Each control has an indicator line (`role="status"`, polite) that says "Saving…" while a request runs, "Saved" for about two seconds, or an inline error (`role="alert"`, `text-danger`) and the field returns to the last saved value. Controls stay usable while another one saves.
+
+| Section | Controls | States |
+|---|---|---|
+| **Profile** (AC-66) | Avatar (96 px) with "Upload" and, if set, "Remove"; choosing a file opens a crop dialog (square frame, a zoom slider, "Use this picture" and "Cancel"); then the upload saves. Display name (1 to 80), Title (up to 80), Time zone (a text field with the IANA zones as suggestions, detected from the browser when empty, Slice 13) | Default; saving; saved; error with the old value back; avatar errors: "Use a PNG, JPEG or WebP picture up to 5 MB." Without a picture, initials on the person's colour |
+| **Notifications** (AC-67) | Switch "Browser notifications on this browser" (as SCR-10, states off, on, blocked, unsupported); group "Notify me about" with three switches: Direct messages, Mentions, Thread replies (these affect browser notifications only; Activity keeps everything, Q-S14-4); "Muted conversations": a list with the conversation's name and an "Unmute" button, "No muted conversations" when empty; "Do not disturb schedule": a switch, day buttons Mon to Sun (`aria-pressed`, the visible short name is the accessible name), "From" and "To" time fields, and the line "Uses your time zone, Asia/Kolkata. Colleagues can see these hours." | Default; each control saving; error; blocked; empty muted list |
+| **Appearance** (AC-68) | Radio group "Theme": Light, Dark, Match system; radio group "Message spacing": Comfortable, Compact. Each choice applies at once and saves | Default (Match system, Comfortable); saving; error puts the previous choice back |
+| **Account** (AC-69) | "Email" (read-only text, "You sign in with this address."); "Change password": Current password, New password, Confirm new password, "Change password" button; "Sign out of all other sessions" button (the result reads "Other sessions were signed out.") | Default; wrong current password ("Current password is incorrect." on the field); rate limited ("Too many attempts. Try again in 12 minutes."); weak new password; success ("Password changed. Your other sessions were signed out."); confirmation mismatch |
+| **Workspace** (AC-70, admins) | Workspace name (1 to 80), saves on blur or Enter | Default; saving; error; the new name shows in the header and sidebar of everyone at once |
+| **Members** (AC-71, admins) | Search box ("Search by name or email"); a table (cards below 768 px) with name and avatar, email, Role (a select: Member, Admin; read-only text "Guest" for a guest), Status ("Active" or "Deactivated"), Last active ("5 minutes ago", "Never"), and a button "Deactivate" or "Reactivate". Deactivate asks for confirmation ("Deactivate Priya? She will be signed out of this workspace and lose access to everything in it. Her messages stay and show 'deactivated'. You can reactivate her later.") | Default; empty search ("No one matches"); row saving; error inline in the row ("A workspace needs at least one admin."); you can't deactivate yourself (the button is disabled with a reason); the only admin's role select refuses with the same inline error and goes back |
+
+**Deactivated notice (AC-71).** A person who is deactivated in the workspace they open sees, in place of the page, a centred message "Your access to this workspace was turned off" ("Ask an admin if this is a mistake."; the name isn't shown, because the workspace is no longer readable by them), a link to any other workspace of theirs and "Sign out". An open tab changes to it at once (`access.changed`) or within about 30 s (heartbeat).
+
+**"Deactivated" label.** In message rows and thread replies, the name of a person who is deactivated is followed by "(deactivated)" in `ink-muted`; their avatar stays. They don't appear in mention menus, the quick switcher, the people picker or the members dialog.
+
+**Avatars.** Everywhere an avatar shows a person it shows their picture when they have one, otherwise initials. The picture is a round crop of the 256 px square.
+
+- **ACs covered:** AC-65, AC-66, AC-67, AC-68, AC-69, AC-70, AC-71, AC-72
+- **Components:** page frame, input, button, switch, segmented control, select, table, avatar, dialog (crop and confirm)
+- **Responsive:** list and section one at a time below 768 px; the members table becomes stacked cards; the crop dialog is a full-screen sheet.
+
+### SCR-16 · Saved items
+
+- **Purpose:** The person's private list of saved messages (AC-61).
+- **Entry points:** "Saved" in the SCR-02 sidebar (above Search, bookmark icon; Slice 13, Q-S13-20) · "Save message" on any message
+- **Key elements:** heading "Saved" · list of saved messages, newest saved first (20 per page, "Show more") · each row: avatar, author, the place ("#general", or the people of a conversation), time, plain-text excerpt (at most three lines; "Sent a file" for a files-only message), a link that opens the message (the Slice 10 jump, `?at=`; a reply opens its thread) and "Remove from saved"
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Something is saved | The list above | AC-61 |
+| Empty | Nothing saved | "Nothing saved yet." and "Use the bookmark on a message to keep it here. Only you can see this list." | AC-61 |
+| Loading | First read | Three skeleton rows | NEW |
+| Error | The read fails | "Couldn't load saved messages. Try again." with Retry | NEW |
+| Item gone | The person left the channel, was removed, or the message was deleted | The row is absent: the list is read under RLS, so a message the person can no longer read isn't there (it returns if they are added back, unless it was deleted) | AC-61 |
+| Live | Saved or removed in another tab, or access lost | The list re-reads on `saved.changed` and `membership.changed` | AC-61 |
+
+- **ACs covered:** AC-61, AC-49
+- **Components:** page, message excerpt row, avatar, empty-state, button
+- **Responsive:** one column; the sidebar sits behind "Channels" below `tablet` (the SCR-02 frame).
+
+### SCR-17 · Profile card
+
+- **Purpose:** See who someone is and message them (AC-58, AC-59, AC-42).
+- **Entry points:** a person's name or avatar on a message row (channel and thread), in the members list (SCR-06), in the participants dialog (SCR-09) and in a system line. Each is a button; Enter or Space opens it.
+- **Key elements:** a native modal `dialog` labelled with the person's name (a centred card from `tablet`, a bottom sheet below it): large avatar with presence and do-not-disturb marks, display name, "Guest" label, title (or nothing), status ("🌴 On holiday", with when it clears), "Local time" with the time in their zone and how it compares with the viewer's ("9:41 PM, 4 h 30 min ahead of you"), the time zone's name, and **Message** (primary; not shown for oneself). "Close" button; Esc closes and focus returns to the opener.
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Default | Opened for someone whose profile the viewer can read | The elements above | AC-58, AC-59 |
+| Loading | Reading | Skeleton lines in the card | NEW |
+| Unavailable | The viewer can't read the profile (a guest and a stranger), or it doesn't exist | "This profile isn't available." and Close | AC-09 |
+| No time zone | The person has not saved one | "Time zone not set" in place of the time | AC-59 |
+| Yourself | The viewer's own card | Same fields, no Message; "Edit your profile and status from the menu at the top right" | AC-59 |
+| Message failed | `POST /dms` answers 404 or fails | Inline "You can't message that person." or "Couldn't start a conversation. Try again." | AC-42, AC-44 |
+
+The local time re-renders every 30 seconds while the card is open and stays correct across a daylight-saving change because it is formatted from the zone's name each time.
+
+- **ACs covered:** AC-58, AC-59, AC-42, AC-44, AC-09
+- **Components:** modal, avatar, button
+- **Responsive:** below `tablet` a bottom sheet.
+
 ## 4. Stretch screens (outline only)
 
 | ID | Screen | Notes for later |
 |---|---|---|
-| SCR-08 | Search | Results must respect AC-07 and AC-21: no private content for non-members |
-| SCR-09 | Direct messages | Reuses the SCR-04 layout and components |
-| SCR-11 | Notifications | List of mentions; reuses message-row; links to E-06 |
+| — | (SCR-11 moved to §3 in Slice 11) | |
 
 ---
 
@@ -341,6 +557,8 @@ The design system covers exactly these components.
 | 10 | Modal / sheet | default, confirm, destructive confirm; full-screen sheet on narrow | 04, 06, 07, 10, 12 |
 | 11 | Toast + banner | success, error, info; offline banner | 02, 04, 06, 12 |
 | 12 | Empty state | with action, without action | 02, 04, 05, 13, 14 |
+| 13 | Profile card | default, loading, unavailable, no time zone, yourself (Slice 13) | 04, 05, 06, 09, 17 |
+| 14 | System line | topic set, topic cleared (Slice 13) | 04 |
 
 Smaller elements used inside these (tabs, chip, select, radio group, segmented control, divider, typing indicator, inline error) come from the design system's base set.
 
@@ -396,6 +614,29 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-39 | SCR-03, SCR-02 | Creator lands as admin |
 | AC-40 | SCR-01 | Reset password state |
 | AC-41 | SCR-04, SCR-05 | Composer counter |
+| AC-48 | SCR-08 | Results, no results, add a word; never lists what the person can't read |
+| AC-49 | SCR-08, SCR-04, SCR-05 | Search target state; a reply opens its thread |
+| AC-50 | SCR-04 | Quick switcher state |
+| AC-51 | SCR-11, SCR-02 | List, empty, live, item gone; the sidebar count |
+| AC-52 | SCR-11, SCR-10, SCR-02 | Opt-in prompt, switch states; the notification itself is the browser's |
+| AC-53 | SCR-04, SCR-09, SCR-02 | Mute button in the header; the muted look in the sidebar |
+| AC-54 | SCR-10 | Do not disturb group and the avatar mark |
+| AC-55 | SCR-04, SCR-05, SCR-09 | Attaching, attachment refused |
+| AC-56 | SCR-04, SCR-05, SCR-09 | With files, image viewer |
+| AC-57 | SCR-04 | File unavailable; the access rule itself is server-side |
+| AC-58 | SCR-10, SCR-04, SCR-06, SCR-17 | Status picker; the emoji after the name; live for others |
+| AC-59 | SCR-10, SCR-17 | Title, time zone and local time; the card opens from names and avatars |
+| AC-60 | SCR-04 | Pin action, "Pins n" header button and list; live |
+| AC-61 | SCR-16, SCR-04 | Saved list; save action; items drop when unreadable |
+| AC-64 | SCR-06, SCR-04 | Topic form (Slice 3) and the system line in the list |
+| AC-65 | SCR-15, SCR-10 | Section list, narrow one-at-a-time, the Settings link and Ctrl/⌘+, |
+| AC-66 | SCR-15 | Name, title, time zone, avatar upload and crop; initials |
+| AC-67 | SCR-15 | Browser switch, kinds, muted list, do-not-disturb schedule |
+| AC-68 | SCR-15 | Theme and spacing, applied at once |
+| AC-69 | SCR-15 | Email, change password, sign out of other sessions |
+| AC-70 | SCR-15 | Workspace name |
+| AC-71 | SCR-15, SCR-04 | Members table, deactivate and reactivate, the notice and the "deactivated" label |
+| AC-72 | SCR-15 | Saving indicator, inline error, previous value back |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

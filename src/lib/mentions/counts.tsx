@@ -50,9 +50,13 @@ export function MentionCountsProvider({
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
-    const { data, error } = await supabase.rpc("sidebar_state", { ws: workspaceId });
-    if (error || request !== latest.current) return;
-    setCounts(Object.fromEntries((data ?? []).map((row) => [row.id, row.mention_count])));
+    const [channels, dms] = await Promise.all([
+      supabase.rpc("sidebar_state", { ws: workspaceId }),
+      supabase.rpc("dm_state", { ws: workspaceId }), // AC-23 counts in direct messages too (AC-45)
+    ]);
+    if (channels.error || dms.error || request !== latest.current) return;
+    const rows = [...(channels.data ?? []), ...(dms.data ?? [])];
+    setCounts(Object.fromEntries(rows.map((row) => [row.id, row.mention_count])));
   }, [supabase, workspaceId]);
 
   // A server re-render (router.refresh after a membership change) brings a new channel list.
@@ -91,7 +95,7 @@ export function MentionBadge({ channelId, initial }: { channelId: string; initia
   return (
     <span
       data-mention-badge
-      className="ml-auto shrink-0 rounded-pill bg-badge-bg px-150 small text-on-accent"
+      className="ml-auto shrink-0 rounded-pill bg-badge-bg px-150 small text-badge-text"
     >
       {count > 99 ? "99+" : count}
       <span className="sr-only">{count === 1 ? " mention" : " mentions"}</span>

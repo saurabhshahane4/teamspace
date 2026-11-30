@@ -1,7 +1,7 @@
 # teamspace · Roadmap
 
 **Version:** 1.0 · **Date:** 22 November 2026 · **Owner:** Engineering
-**Sources:** `docs/brd.md` v1.0, `docs/prd.md` v1.2, `docs/trd.md` §6 (slice details and exit criteria)
+**Sources:** `docs/brd.md` v1.0, `docs/prd.md` v1.3, `docs/trd.md` §6 (slice details and exit criteria)
 
 From the walking skeleton to a measured pilot. Sizes are rough estimates for one developer working with Claude Code. Revise them after Slice 2, once real pace is known.
 
@@ -14,11 +14,12 @@ From the walking skeleton to a measured pilot. Sizes are rough estimates for one
 | M1 | Walking skeleton | Sign in, post in `#general`, second browser sees it live, on staging, CI green |
 | M2 | Private channel integrity | All six AC-14 conditions pass at every test layer (`docs/trd.md` §5.4) |
 | M3 | Stable main | Slices 0–1 reviewed and merged; no open defects |
-| M4 | Production pipeline | Docker image, production Supabase + Vercel, rollback rehearsed |
+| M4 | Production pipeline | Docker image, production Supabase + AWS Lightsail (ADR-0016), rollback rehearsed |
 | M5 | Internal use | Own team signs up by invitation and uses it daily |
 | M6 | MVP feature-complete | Every AC from AC-01 to AC-41 has a passing test (`pnpm trace` green) · **Met 2026-11-28** (Slice 7 PR 5: `done-acs.json` lists all 41 ACs, `pnpm trace` green, CI green) |
 | M7 | Production launch | Phase C checks passed |
 | M8 | Pilot verdict | 90-day review against BO-1 to BO-4 (BRD §11) |
+| M9 | Release 2 feature-complete | AC-42 to AC-72 and NFR-Search have passing tests (`pnpm trace` green). Status after Slice 14: `pnpm trace` is green for AC-42 to AC-72; the NFR-Search load run on staging (`pnpm search:load`) still needs a person |
 
 Path: M1 → M2 → M3 → M4 → M5 → M6 → M7 → M8. From 22 November 2026, that's about 6 weeks of course, then about 10 weeks to launch, then a 90-day pilot.
 
@@ -86,19 +87,25 @@ Ordered by dependency. ACs and exit criteria per slice are in `docs/trd.md` §6.
 
 ---
 
-## Phase E · Later phases (BRD §5.2)
+## Phase E · Release 2: everyday experience (PRD §3.3, §4.8–§4.14)
 
-Each one goes through: new PRD section and ACs → ADR if the architecture changes → slices. Suggested order by value:
+Makes teamspace pleasant to use every day. Decided 28 November 2026 (`docs/decisions.md` §6). It can run alongside the pilot (Phase D). Each slice starts by filling in its screens, data model, API and, where needed, an ADR. Slice details and exit criteria are in `docs/trd.md` §6.
 
-| # | Feature | Notes |
-|---|---|---|
-| 1 | Search | Queries are already scoped by membership (A13); must respect AC-07 and AC-21 |
-| 2 | Direct messages | Reuses the channel model and SCR-04 layout |
-| 3 | Notification centre | Builds on mention events |
-| 4 | File attachments | Supabase Storage with RLS policies |
-| 5 | Admin audit history screen | The data is already being written (ADR-0005) |
-| 6 | SSO | A Supabase Auth provider setting (ADR-0006) |
-| 7 | Custom roles | The largest change to the permission model, so last |
+| Slice | Feature | ACs | Size | Notes |
+|---|---|---|---|---|
+| 8 | Polish: reactions, formatting, drafts, shortcuts | AC-46, AC-47, AC-62, AC-63 | 1 wk | Mostly client-side; one `reactions` table |
+| 9 | Direct messages, one-to-one and group | AC-42 to AC-45 | 1.5 wk | Reuses the channel model and SCR-04 layout; no admin override |
+| 10 | Search and quick switcher | AC-48 to AC-50, NFR-Search | 1.5 wk | Scoped by RLS, so AC-07, AC-21 and AC-45 hold automatically |
+| 11 | Activity view and notifications | AC-51 to AC-54 | 1 wk | Builds on mention events; ids only over Realtime |
+| 12 | Files and images | AC-55 to AC-57 | 1.5 wk | Supabase Storage with policies that mirror message access |
+| 13 | Profiles, status, pins, saved items, topics | AC-58 to AC-61, AC-64 | 1 wk | Extends SCR-10 |
+| 14 | Settings: profile, notifications, appearance, account; workspace and members for admins | AC-65 to AC-72 | 1.5 wk | Gathers the preferences from Slices 11 and 13 in one place; adds member roles and deactivation (audited) |
+
+**Ends at M9.**
+
+**After Release 2:** admin audit history screen (data already written, ADR-0005), SSO (ADR-0006), custom roles (largest change to the permission model, so last).
+
+**Out of scope:** billing and payments, integrations and bots, voice and video, native mobile apps (PRD §3.4).
 
 ---
 

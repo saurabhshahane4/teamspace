@@ -26,7 +26,7 @@ The MVP in PRD §3.2: sign-in and workspaces, invitations, public and private ch
 | Join requests | Any channel member approves; 14-day expiry | 0010 |
 | Front end | Tokens pipeline, `next/font`, server and client split | 0011 |
 | Responsive and accessibility | 768 / 1024 px; axe in CI | 0012 |
-| Hosting | Vercel + Supabase per environment | 0013 |
+| Hosting | App: Docker image on AWS Lightsail containers. Supabase per environment | 0013, 0016 |
 
 Diagrams and flows: `docs/hld.md`. Tables and policies: `docs/data-model.md`. Endpoints and errors: `docs/api.md`.
 
@@ -37,7 +37,7 @@ Diagrams and flows: `docs/hld.md`. Tables and policies: `docs/data-model.md`. En
 | ID | Requirement | Target | How measured | Source |
 |---|---|---|---|---|
 | NFR-01 | Message delivery | p95 < 1 s from send to render on another client | Synthetic test on staging: 2 clients, 200 messages, timestamps compared; and k6 load run with 500 connected clients before launch | AC-16, BO-3 |
-| NFR-02 | Channel open | p95 < 1.5 s to first messages rendered | Playwright trace timing on staging; Vercel Speed Insights | PRD §6 |
+| NFR-02 | Channel open | p95 < 1.5 s to first messages rendered | Playwright trace timing on staging (ADR-0016) | PRD §6 |
 | NFR-03 | Availability | 99.5% monthly | Uptime check on `/api/health` every minute | PRD §6 |
 | NFR-04 | Reconnect | Banner within 3 s; no gaps or duplicates after reconnect | Playwright: offline → post from another client → online → assert | NFR-Reconnect |
 | NFR-05 | Presence | Online/away visible to others within 5 s; dropped connection within 60 s | Playwright with fake timers + two contexts | PRD §6 Presence |
@@ -73,6 +73,19 @@ Abuse of the service-role key; RLS policy gaps when a table is added; IDOR on id
 
 As listed in ADR-0005. The AC-14 set: `channel.post_denied` (c3) and `channel.admin_joined` (c6).
 
+**Slice 14 (settings).** One row per event, written in the SQL function for a success and by the route handler for a denial. No passwords, tokens or message text in any row.
+
+| Action | Outcome | Target | When |
+|---|---|---|---|
+| `member.role_changed` | allowed | member | An admin changed someone between member and admin (`metadata.from`, `metadata.to`) |
+| `member.deactivated`, `member.reactivated` | allowed | member | An admin deactivated or reactivated someone |
+| `member.denied` | denied | member | A non-admin called a member route, or a change was refused (`reason`: `forbidden_role`, `last_admin`, `validation_failed`) |
+| `workspace.renamed` | allowed | workspace | An admin renamed it (`metadata.from`, `metadata.to` are names) |
+| `workspace.denied` | denied | workspace | A non-admin tried to rename it |
+| `account.password_changed` | allowed | account | The person changed their password (one row per workspace they belong to) |
+| `account.password_failed` | denied | account | The current password was wrong or the rate limit answered (`reason`: `invalid_credentials`, `rate_limited`) |
+| `account.sessions_revoked` | allowed | account | The person signed out their other sessions |
+
 ---
 
 ## 5. Test strategy
@@ -103,6 +116,44 @@ Seed users (data-model §9) × tables × operations. For each cell the test asse
 | Arjun (admin, not joined) | 0 messages until joined | — | read |
 | Meera (guest) | 0 rows; preview → `channel_not_found` | read | **0 rows** |
 | Anonymous | nothing | nothing | nothing |
+
+**Direct messages (Slice 9, ADR-0017, AC-44, AC-45).** A DM is a private `channel` of kind `dm` or `group_dm`; the matrix per caller × a DM (`rls_direct_messages.test.sql`, `dm_generic_functions.test.sql`):
+
+| Caller | A DM they're in | A DM they're not in | Start a DM with … |
+|---|---|---|---|
+| Priya (member, participant) | read, post, react, reply | — | Arjun, Vikram, Meera (shares `#project-x`) |
+| Vikram (member, not a participant) | — | 0 rows; `channel_not_found` on read, post, join, add, request, preview | Meera: `channel_not_found` (shares no channel) |
+| **Arjun (admin, not a participant)** | — | **0 rows; `channel_not_found` on read, post, join, add himself, be invited, request; no override** | Meera: `channel_not_found` |
+| Meera (guest) | read, post (a participant) | 0 rows; `channel_not_found` | Priya only (shares `#project-x`) |
+| Anonymous | nothing | nothing | nothing |
+
+**Search (Slice 10, ADR-0018, AC-48).** `search_messages` is a definer function, so its matrix is tested apart: for each caller, with the same word in every message below, the ids it returns equal the ids a plain `select` on `message` returns as that caller (`search.test.sql`):
+
+| Caller | Public channel | Private channel they're in | Private channel they're not in | A DM they're in | A DM they're not in | Deleted, or the old text of an edited message |
+|---|---|---|---|---|---|---|
+| Member | found | found | **not found** | found | **not found** | never |
+| **Admin, not a member** | found | found if a member | **not found** (no override) | found if a participant | **not found** | never |
+| Invited guest | **not found** | found (invited) | not found | found if a participant | not found | never |
+| Uninvited guest | not found | not found | not found | found if a participant | not found | never |
+| A member who left the private channel | found | **not found** from the moment they leave | not found | — | — | never |
+| Anonymous | cannot execute the function | | | | | |
+
+**Deactivated members (Slice 14, AC-71).** Tested in `deactivation.test.sql` against the paths of `docs/plans/slice-14.md` §5.1; the control is the same call by an active member.
+
+| Caller | Channels and DMs they were in | A public channel | Search, activity, sidebar, mention and DM candidates | Write functions | Realtime topics | Profiles of others |
+|---|---|---|---|---|---|---|
+| Active member | read | read | results | allowed | listen | by AC-09 |
+| **Deactivated member** | **0 rows** (the other participant of a DM still reads the history) | **0 rows** | **nothing** | **`not_a_member`, `channel_not_found` or `workspace_not_found`** | **cannot listen** | **only their own** |
+| Everyone else, about the deactivated member | their messages stay readable and attributed (the name through `profile_select_deactivated`, the label through `workspace_member_deactivated`); they drop out of `mention_candidates`, `find_people`, `dm_candidates`, `may_message` and `start_dm` | | | | | |
+
+**Activity and notifications (Slice 11, AC-51 to AC-54).** `activity_feed` is `security invoker`, so its matrix is the `message` policy's, tested in `activity.test.sql`; the three new tables are `rls_notifications.test.sql`:
+
+| Caller | Mentions, replies and conversation messages they are part of | Items of a private channel they were removed from, or never joined | A conversation they're not in | Another person's mutes and read marks | Another person's do-not-disturb |
+|---|---|---|---|---|---|
+| Member | listed | **not listed**, count included | not listed | none | seen (teammates) |
+| **Admin, not a member** | listed if part of them | **not listed** (no override) | **not listed** | none | seen |
+| Invited guest | only in their invited channels and conversations | not listed | not listed | none | only for people they share a channel with |
+| Outsider to the workspace | nothing | nothing | nothing | none | none |
 
 ### 5.4 AC-14 test map
 
@@ -143,6 +194,13 @@ Slices are vertical: database → API → UI → tests, each deployable. Course 
 | **5 · Threads and mentions** | Side discussions and attention | AC-20, AC-21, AC-22, AC-23, AC-36 | Thread panel; mention menu scoped |
 | **6 · Presence, typing, unreads** | Know what you've missed | AC-24, AC-25, AC-26, AC-27 | Cross-tab read sync E2E |
 | **7 · Join requests** | Request and approve access | AC-32, AC-33, AC-34 | SCR-06 Requests designed and built |
+| **8 · Polish** (R2) | Feels good to use | AC-46, AC-47, AC-62, AC-63 | Reactions live across browsers; formatting renderer unit-tested against HTML injection; drafts survive reload |
+| **9 · Direct messages** (R2) | Private conversations | AC-42, AC-43, AC-44, AC-45 | RLS matrix extended for DM participants, non-participants, admins and guests; pgTAP shows no admin override |
+| **10 · Search** (R2) | Find anything you can read | AC-48, AC-49, AC-50, NFR-Search | ADR for search; RLS-scoped search tests for every role; p95 measured on a seeded 1M-message set |
+| **11 · Activity and notifications** (R2) | Never miss what matters | AC-51, AC-52, AC-53, AC-54 | Activity view; notifications E2E with permissions granted; muted and DND states |
+| **12 · Files** (R2) | Share screenshots and documents | AC-55, AC-56, AC-57 | ADR for Storage; storage policies tested for non-members; files removed with their message |
+| **13 · Profiles, pins, saved** (R2) | Personal and team organisation | AC-58, AC-59, AC-60, AC-61, AC-64 | Status expiry; Saved list drops messages after losing access |
+| **14 · Settings** (R2) | One place for preferences; admins manage people | AC-65, AC-66, AC-67, AC-68, AC-69, AC-70, AC-71, AC-72 | ADR for stored theme; role-change and deactivation go through `/api` + `authorize()` with audit rows; last-admin rule tested in pgTAP; deactivated user loses access E2E |
 | **Hardening** (Week 5–6) | Ready for production | NFR-01–NFR-10 | Load test, security review, threat model, runbook, production deploy with rollback drill |
 
 Slice 1 comes before the general messaging work on purpose: it is the course's running example and exercises every layer of the permission model.
@@ -151,7 +209,7 @@ Slice 1 comes before the general messaging work on purpose: it is the course's r
 
 ## 7. Environments and configuration
 
-As in ADR-0013 and `infra/README.md`. Variable names only are listed there; values live in Vercel, Supabase and GitHub secrets.
+As in ADR-0013 and `infra/README.md`. Variable names only are listed there; values live in Supabase, AWS Lightsail and GitHub settings.
 
 ## 8. Risks
 
@@ -172,5 +230,5 @@ As in ADR-0013 and `infra/README.md`. Variable names only are listed there; valu
 | Retention of deleted message text in `message_revision` | Security | Before production |
 | SCR-06 Requests section and SCR-04 "Request declined" visual design | Design | Slice 7 · specified from existing components in `screens.md` (decided on the owner's behalf, `docs/plans/slice-7.md` D-1); a designer's review is still welcome |
 | Prototype breakpoint updated to 768 px | Design | Slice 3 |
-| Supabase plan and region; Vercel region | Engineering | Slice 0 |
+| Supabase plan and region; AWS Lightsail region (same) | Engineering | Slice 0 |
 | Email provider account (Resend or Postmark) | Engineering | Slice 4 |

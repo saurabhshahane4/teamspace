@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MembershipChanged,
+  MessageCreated,
   parseJoinRequestCreated,
   parseJoinRequestDecided,
   parseMentionCreated,
@@ -139,5 +140,28 @@ describe("join request events", () => {
         status: "pending",
       }),
     ).toBeNull();
+  });
+});
+
+describe("message.created kind (Slice 13)", () => {
+  const base = {
+    type: "message.created",
+    messageId: ids.messageId,
+    parentId: null,
+    authorId: "a0000000-0000-4000-8000-000000000002",
+    seq: 3,
+    changeSeq: 3,
+    v: 1,
+  };
+
+  it("AC-64 c7 · carries kind: system for a system line and parses with Realtime's own id", () => {
+    const parsed = MessageCreated.safeParse({ ...base, kind: "system", id: realtimeId });
+    expect(parsed.success && parsed.data.kind).toBe("system");
+  });
+
+  it("AC-64 c7 · an event without a kind (an older server) is a user message; an unknown kind is refused", () => {
+    const old = MessageCreated.safeParse(base);
+    expect(old.success && old.data.kind).toBe("user");
+    expect(MessageCreated.safeParse({ ...base, kind: "bot" }).success).toBe(false);
   });
 });

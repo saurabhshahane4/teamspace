@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MutableRefObject,
@@ -28,6 +29,14 @@ import {
   typingTopic,
   userTopic,
 } from "@/lib/contracts/realtime";
+import {
+  type DmMessageCreated,
+  parseDmMessageCreated,
+  parseParticipantsChanged,
+  type ParticipantsChanged,
+} from "@/lib/contracts/direct-messages";
+import { parsePinChanged, type PinChanged } from "@/lib/contracts/pins";
+import { parseReactionChanged, type ReactionChanged } from "@/lib/contracts/reactions";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 // ADR-0003: one private Realtime topic per open channel, plus the user's own `user:{id}` topic.
@@ -146,19 +155,35 @@ export interface ChannelHandlers {
   onJoined?: () => void;
   /** Someone asked to join the channel (AC-33): re-read the count and the Requests list. */
   onJoinRequestCreated?: (event: JoinRequestCreated) => void;
+  /** A reaction on one of the channel's messages changed (AC-46): read that message's reactions. */
+  onReactionChanged?: (event: ReactionChanged) => void;
+  /** Someone joined or left this direct message (AC-43): re-read the conversation. */
+  onParticipantsChanged?: (event: ParticipantsChanged) => void;
+  /** A message was pinned or unpinned, or its pin went with it (AC-60): re-read the pins. */
+  onPinChanged?: (event: PinChanged) => void;
 }
 
 /**
  * `channel:{id}` while `enabled` (the caller is a member): `message.created`, `message.updated`,
- * `message.deleted` and `join_request.created` (api.md §6). Clients only listen here; database
- * triggers send.
+ * `message.deleted`, `reaction.changed`, `participants.changed` (direct messages),
+ * `pin.changed` and `join_request.created` (api.md §6). Clients only
+ * listen here; database triggers send.
  */
 export function useChannelTopic(channelId: string, handlers: ChannelHandlers, enabled = true) {
   return usePrivateTopic(
     channelTopic(channelId),
-    "message.created,message.updated,message.deleted,join_request.created",
+    "message.created,message.updated,message.deleted,join_request.created,reaction.changed,participants.changed,pin.changed",
     (event, payload) => {
-      if (event === "join_request.created") {
+      if (event === "pin.changed") {
+        const parsed = parsePinChanged(payload);
+        if (parsed) handlers.onPinChanged?.(parsed);
+      } else if (event === "reaction.changed") {
+        const parsed = parseReactionChanged(payload);
+        if (parsed) handlers.onReactionChanged?.(parsed);
+      } else if (event === "participants.changed") {
+        const parsed = parseParticipantsChanged(payload);
+        if (parsed) handlers.onParticipantsChanged?.(parsed);
+      } else if (event === "join_request.created") {
         const parsed = parseJoinRequestCreated(payload);
         if (parsed) handlers.onJoinRequestCreated?.(parsed);
       } else if (event === "message.created") {
@@ -222,9 +247,87 @@ export function useChannelCreated(
   );
 }
 
+type UserEventHandler = (event: string, payload: unknown) => void;
+
+interface UserEvents {
+  /** Registers a handler for every event of the user's topic; returns the way to remove it. */
+  subscribe: (handler: UserEventHandler) => () => void;
+  /** Registers a callback for each (re)join of the topic; returns the way to remove it. */
+  onJoined: (callback: () => void) => () => void;
+  status: TopicStatus;
+}
+
+const UserEventsContext = createContext<UserEvents | null>(null);
+
+/** Everything the user's own topic carries (data-model §7.2). */
+const USER_EVENTS =
+  "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created,activity.created,activity.read,mute.changed,saved.changed,access.changed";
+
+/**
+ * The one subscription to `user:{id}` for a whole workspace layout (ADR-0019, Q-S11-19).
+ * supabase-js keeps one channel object per topic name, so a second subscriber would break the
+ * first; the channel screen (`useUserTopic`), the Activity count, mutes and notifications register
+ * handlers here instead. Renders a hidden marker with the status, which the e2e tests wait for.
+ */
+export function UserEventsProvider({ userId, children }: { userId: string; children: ReactNode }) {
+  const handlers = useRef(new Set<UserEventHandler>());
+  const joinedCallbacks = useRef(new Set<() => void>());
+  const status = usePrivateTopic(
+    userTopic(userId),
+    USER_EVENTS,
+    (event, payload) => handlers.current.forEach((handler) => handler(event, payload)),
+    true,
+    () => joinedCallbacks.current.forEach((callback) => callback()),
+  );
+  const value = useMemo<UserEvents>(
+    () => ({
+      status,
+      subscribe: (handler) => {
+        handlers.current.add(handler);
+        return () => void handlers.current.delete(handler);
+      },
+      onJoined: (callback) => {
+        joinedCallbacks.current.add(callback);
+        return () => void joinedCallbacks.current.delete(callback);
+      },
+    }),
+    [status],
+  );
+  return (
+    <UserEventsContext.Provider value={value}>
+      {children}
+      <span hidden data-user-events={status} />
+    </UserEventsContext.Provider>
+  );
+}
+
+/**
+ * Listens to every event of the user's topic through the layout's subscription, while mounted.
+ * `onJoined` runs after each (re)join, when events may have been missed. Nothing outside a
+ * `UserEventsProvider`.
+ */
+export function useUserEvents(onEvent: UserEventHandler, onJoined?: () => void) {
+  const hub = useContext(UserEventsContext);
+  const latest = useRef({ onEvent, onJoined });
+  useEffect(() => {
+    latest.current = { onEvent, onJoined };
+  });
+  useEffect(() => {
+    if (!hub) return;
+    const stopEvents = hub.subscribe((event, payload) => latest.current.onEvent(event, payload));
+    const stopJoined = hub.onJoined(() => latest.current.onJoined?.());
+    return () => {
+      stopEvents();
+      stopJoined();
+    };
+  }, [hub]);
+  return hub?.status ?? "idle";
+}
+
 /**
  * `user:{id}`: `membership.changed` (AC-14 (5), AC-12), `mention.created` (AC-23),
- * `read_state.updated` (AC-27) and `join_request.decided` (AC-33) events for the signed-in user.
+ * `read_state.updated` (AC-27), `join_request.decided` (AC-33) and `dm.message.created` (Q-S9-20,
+ * a new message in one of their direct messages) events for the signed-in user.
  */
 export function useUserTopic(
   userId: string,
@@ -232,29 +335,42 @@ export function useUserTopic(
   onMentionCreated?: (event: MentionCreated) => void,
   onReadStateUpdated?: (event: ReadStateUpdated) => void,
   onJoinRequestDecided?: (event: JoinRequestDecided) => void,
+  onDmMessageCreated?: (event: DmMessageCreated) => void,
 ) {
-  return usePrivateTopic(
+  const hub = useContext(UserEventsContext);
+  const dispatch: UserEventHandler = (event, payload) => {
+    if (event === "mention.created") {
+      const parsed = parseMentionCreated(payload);
+      if (parsed) onMentionCreated?.(parsed);
+      return;
+    }
+    if (event === "read_state.updated") {
+      const parsed = parseReadStateUpdated(payload);
+      if (parsed) onReadStateUpdated?.(parsed);
+      return;
+    }
+    if (event === "dm.message.created") {
+      const parsed = parseDmMessageCreated(payload);
+      if (parsed) onDmMessageCreated?.(parsed);
+      return;
+    }
+    if (event === "join_request.decided") {
+      const parsed = parseJoinRequestDecided(payload);
+      if (parsed) onJoinRequestDecided?.(parsed);
+      return;
+    }
+    if (event !== "membership.changed") return; // the layout's other consumers own the rest
+    const parsed = MembershipChanged.safeParse(payload);
+    if (parsed.success) onMembershipChanged(parsed.data);
+  };
+  // Inside a workspace layout the one shared subscription carries the events; alone (tests, other
+  // trees) the hook joins the topic itself.
+  const own = usePrivateTopic(
     userTopic(userId),
-    "membership.changed,mention.created,read_state.updated,join_request.decided",
-    (event, payload) => {
-      if (event === "mention.created") {
-        const parsed = parseMentionCreated(payload);
-        if (parsed) onMentionCreated?.(parsed);
-        return;
-      }
-      if (event === "read_state.updated") {
-        const parsed = parseReadStateUpdated(payload);
-        if (parsed) onReadStateUpdated?.(parsed);
-        return;
-      }
-      if (event === "join_request.decided") {
-        const parsed = parseJoinRequestDecided(payload);
-        if (parsed) onJoinRequestDecided?.(parsed);
-        return;
-      }
-      const parsed = MembershipChanged.safeParse(payload);
-      if (parsed.success) onMembershipChanged(parsed.data);
-    },
-    true,
+    "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created",
+    dispatch,
+    hub === null,
   );
+  const status = useUserEvents(dispatch);
+  return hub ? status : own;
 }

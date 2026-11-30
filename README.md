@@ -8,7 +8,7 @@ This is the capstone repository for **AI-Native Product Engineering with Claude 
 
 All 41 acceptance criteria (AC-01 to AC-41) have passing tests at the right layers (`pnpm trace` is green). Slices 0–7 are built: private channel integrity, messaging, channels, workspaces and invitations, threads and mentions, presence, typing and unreads, and join requests. Progress per pull request is in [`docs/plans/progress.md`](docs/plans/progress.md).
 
-Not done yet: the staging and production environments (Phase A Week 6 and Phase C in [`docs/roadmap.md`](docs/roadmap.md)) and the manual keyboard and VoiceOver passes.
+Not done yet: the staging and production environments (Phase A Week 6 and Phase C in [`docs/roadmap.md`](docs/roadmap.md)) and the manual keyboard and VoiceOver passes. The app now builds as a Docker image for AWS Lightsail ([ADR-0016](docs/adr/0016-app-on-aws-lightsail.md)). The one-time staging setup and the steps before each learner session are in [`infra/README.md`](infra/README.md).
 
 ## Run it locally
 
@@ -48,6 +48,7 @@ Open two browsers (or a normal and a private window) so you can watch things arr
 3. **Threads and mentions (AC-20–23):** reply in a thread, type `@` to mention someone, and watch their sidebar badge and highlighted row.
 4. **Presence, typing and unreads (AC-24–27):** start typing to show "… is typing" to the other window; post in a channel the other user isn't viewing to see the bold count; set yourself away from the avatar in the header.
 5. **Invitations and guests (AC-28–30, AC-09):** as Arjun, "Invite people" sends a guest invitation for `#general` to a new address. Open the email in the mail catcher, accept it, and the guest sees only that channel.
+6. **Activity, mute, do not disturb and notifications (AC-51–54):** mention Priya from Vikram's window and watch "Activity" in her sidebar count up; open Activity, click the item and the message opens highlighted. "Mute" in a channel's header quiets its bold and count (a mention still counts). The profile dialog (your avatar) has **Do not disturb** (the other window shows a moon on your avatar) and a notifications switch: turn it on from the banner's "Turn on", put the tab in the background, and mention yourself from the other window. Notifications come only from open tabs ([ADR-0019](docs/adr/0019-browser-notifications-from-open-tabs.md)).
 
 ### Tests
 
@@ -61,6 +62,8 @@ pnpm trace                         # every AC has a test
 ```
 
 Load the environment before integration and e2e runs: `set -a; eval "$(bash scripts/local-supabase-env.sh --server)"; set +a`.
+
+Search speed (NFR-Search, Slice 10) has its own script, because it needs a million messages: `pnpm search:load seed` fills the **local** database with 500 people, 200 channels and 1,000,000 messages (a few minutes), `pnpm search:load measure` times the search as signed-in people over HTTP (p50, p95, max per query), `pnpm search:load clean` removes it. Run `supabase db reset` afterwards: the other suites expect the seed's data alone. See `docs/plans/slice-10.md` §3.5.
 
 | Week | Stage | In this repo |
 |---|---|---|

@@ -6,7 +6,7 @@ import { mentionIds } from "./parts";
 type Db = SupabaseClient<Database>;
 
 const COLUMNS =
-  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, author:profile!message_author_id_fkey(display_name, avatar_color)";
+  "id, channel_id, parent_id, author_id, body, seq, change_seq, created_at, edited_at, deleted_at, reply_count, last_reply_at, client_msg_id, kind, system_text, author:profile!message_author_id_fkey(display_name, avatar_color), attachments:attachment(id, name, size_bytes, kind, content_type, position)";
 
 export const PAGE_SIZE = 50;
 const CATCH_UP_PAGE = 200;
@@ -40,7 +40,26 @@ async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: R
     lastReplyAt: row.last_reply_at,
     // The ids in the body's tokens (docs/plans/slice-5.md Q-S5-6); a deleted message has none.
     mentions: row.deleted_at ? [] : mentionIds(row.body),
+    // AC-55, AC-56: the files, in upload order, read under RLS (only attached files of a readable
+    // channel show). Never a URL: a file opens through /api/attachments/:id/content (AC-57).
+    attachments: row.deleted_at
+      ? []
+      : [...(row.attachments ?? [])]
+          .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+          .map((file) => ({
+            id: file.id,
+            name: file.name,
+            size: file.size_bytes,
+            kind: file.kind === "image" ? ("image" as const) : ("file" as const),
+            contentType: file.content_type ?? "application/octet-stream",
+          })),
     ...(row.author_id === viewerId ? { clientMsgId: row.client_msg_id } : {}),
+    // AC-64: a system line (the topic changed) carries its words as data; the client writes the sentence.
+    kind: row.kind === "system" ? ("system" as const) : ("user" as const),
+    system:
+      row.kind === "system" && !row.deleted_at
+        ? { event: "topic_changed" as const, topic: row.system_text ?? "" }
+        : null,
   }));
 }
 
@@ -55,6 +74,22 @@ async function rolesOf(db: Db, workspaceId: string, userIds: string[]) {
   if (error) throw error;
   for (const row of data ?? []) roles.set(row.user_id, row.role);
   return roles;
+}
+
+/**
+ * Messages by id, as the caller: RLS decides which come back, so a message the caller can no longer
+ * read is simply missing (AC-60, AC-61). The database's order; callers sort.
+ */
+export async function messagesByIds(
+  db: Db,
+  workspaceId: string,
+  ids: string[],
+  viewerId: string,
+): Promise<Message[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await select(db).in("id", ids);
+  if (error) throw error;
+  return toMessages(db, workspaceId, viewerId, data ?? []);
 }
 
 /** The latest top-level messages of a channel, oldest first (SCR-04, basic AC-17). */
@@ -217,4 +252,25 @@ export async function messagesAroundUnread(
   if (after.error) throw after.error;
   const rows = [...(before.data ?? []).reverse(), ...(after.data ?? [])];
   return toMessages(db, workspaceId, viewerId, rows);
+}
+
+/**
+ * Opening a channel at one message (AC-49; docs/api.md §4 "Open at a message"): the top-level
+ * messages on either side of `seq`, the message itself included, oldest first, read as the caller.
+ * It is the same window as opening at the first unread, with the message in place of the line.
+ * `hasOlder` and `hasNewer` say whether a full half was returned, so there may be more.
+ */
+export async function messagesAround(
+  db: Db,
+  workspaceId: string,
+  channelId: string,
+  viewerId: string,
+  seq: number,
+) {
+  const messages = await messagesAroundUnread(db, workspaceId, channelId, viewerId, seq);
+  return {
+    messages,
+    hasOlder: messages.filter((m) => m.seq <= seq).length >= AROUND_UNREAD,
+    hasNewer: messages.filter((m) => m.seq > seq).length >= AROUND_UNREAD,
+  };
 }

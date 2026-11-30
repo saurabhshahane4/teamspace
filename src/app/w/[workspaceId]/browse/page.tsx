@@ -3,6 +3,7 @@ import { BrowseChannels } from "@/components/browse/browse-channels";
 import { ChannelNotFound } from "@/components/channel/not-found";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
 import { RealtimeProvider } from "@/lib/realtime/provider";
+import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
 
@@ -15,7 +16,7 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
   if (!auth.user) redirect("/sign-in");
   const userId = auth.user.id;
 
-  const [role, sidebar] = await Promise.all([
+  const [role, sidebar, dms] = await Promise.all([
     supabase
       .from("workspace_member")
       .select("role")
@@ -23,6 +24,7 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.rpc("sidebar_state", { ws: workspaceId }),
+    readDms(supabase, workspaceId),
   ]);
   const canBrowse = role.data?.role === "member" || role.data?.role === "admin";
   const channels = (sidebar.data ?? []).map(
@@ -35,10 +37,10 @@ export default async function BrowsePage({ params }: PageProps<"/w/[workspaceId]
     }),
   );
   const canInvite = role.data?.role === "admin";
-  const nav = { workspaceId, channels, activeChannelId: null, canBrowse, canInvite };
+  const nav = { workspaceId, channels, dms, activeChannelId: null, canBrowse, canInvite };
 
   return (
-    <div className="flex h-dvh">
+    <div className="flex min-h-0 flex-1">
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
         <NarrowChannelMenu {...nav} />

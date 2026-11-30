@@ -1,10 +1,11 @@
 # teamspace · Product Requirements Document
 
-**Version:** 1.2 · **Status:** MVP scope agreed · **Owner:** Product
+**Version:** 1.3 · **Status:** MVP built; Release 2 scope agreed · **Owner:** Product
 **Derived from:** `docs/brd.md` v1.0 · **Decisions:** `docs/decisions.md`
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3 | 28 Nov 2026 | Added Release 2 (§3.3, §4.8–§4.13): direct messages, reactions and formatting, search and quick switcher, activity and notifications, files, profiles, pins, saved items, drafts and shortcuts, and a settings area (§4.14). AC-42 to AC-72, NFR-Search. Billing and integrations stay out of scope (§3.4). Source: `docs/decisions.md` §6 |
 | 1.2 | 22 Nov 2026 | Closed Q1–Q5 (§8). Added AC-31 to AC-41 and NFR-Reconnect. Clarified AC-06 (preview) and guest access to channel links (§2.2). Source: `docs/decisions.md` |
 | 1.1 | — | MVP scope agreed |
 
@@ -51,6 +52,11 @@ Roles in the MVP: **member**, **admin** and **guest**. There are no custom roles
 | Leave a channel | Yes | Yes | Yes |
 | Edit or delete own messages | Yes | Yes | Yes |
 | Reply in threads and mention people | Where they can post | Where they can post | Where they can post |
+| React to messages, pin messages (Release 2) | Where they can post | Where they can post | Where they can post |
+| Rename the workspace, change a person's role, deactivate a person (Release 2) | No | Yes (logged) | No |
+| Edit a channel's topic (Release 2) | If a channel member | If a channel member | No |
+| Start a direct message (Release 2) | With any member, admin, or a guest they share a channel with | Same as member | Only with people they share a channel with |
+| Read a direct message (Release 2) | Only if a participant | Only if a participant (no admin override) | Only if a participant |
 
 ---
 
@@ -76,20 +82,27 @@ Roles in the MVP: **member**, **admin** and **guest**. There are no custom roles
 - Read state and unread counts
 - Audit log of permission-related events (written, not browsable in the MVP)
 
-### 3.3 Stretch (design only if time allows; not built in the MVP)
+### 3.3 Release 2 · everyday experience (after the MVP)
 
-- Direct messages
-- Search
-- Notification centre (beyond the in-app mention badge)
-- File attachments
-- Audit history screen for admins
-- Custom roles
+Goal: make teamspace feel as good to use every day as the tools people already know, without loosening the access rules. Requirements are in §4.8 to §4.14.
+
+- Direct messages, one-to-one and small groups (§4.8)
+- Emoji reactions and message formatting (§4.9)
+- Search and a quick switcher (§4.10)
+- Activity view, browser notifications, mute and do-not-disturb (§4.11)
+- Files and images (§4.12)
+- Profiles and status, pinned and saved messages, drafts, keyboard shortcuts, editable channel topic (§4.13)
+- Settings: profile, notifications, appearance, account, and workspace and member management for admins (§4.14)
+
+Later (not in Release 2): audit history screen for admins, SSO, custom roles.
 
 ### 3.4 Out of scope
 
+- Billing, plans and payments (teamspace is a teaching showcase; every workspace is free)
+- Integrations, bots, webhooks and slash commands
 - Voice and video calls
-- Integrations and bots
 - Native mobile apps (the web app must work at narrow widths)
+- Link previews (fetching URLs on the server adds SSRF risk for little teaching value), custom emoji, message forwarding
 
 ---
 
@@ -212,7 +225,101 @@ Every user story (`US-nn`) and acceptance criterion (`AC-nn`) has an ID. Use the
 | AC-30 | An invitation expires after 7 days and can be resent. | US-14, US-15 |
 | AC-38 | An invitee whose email already has an account accepts by signing in; no second account is created. | US-15 |
 
-> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section.
+### 4.8 Direct messages · Release 2
+
+**US-16** As a member, I want to message a colleague privately, so quick questions don't need a channel.
+
+**US-17** As a member, I want a small group conversation, so a few people can coordinate without creating a channel.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-42 | A member can start a direct message with another person from their profile or the "New message" button; starting one with the same person again opens the existing conversation. | US-16 |
+| AC-43 | A group direct message has 3 to 8 participants, chosen when it starts; anyone in it can add people up to 8. A participant can leave, and the conversation stays for the others. | US-17 |
+| AC-44 | Members and admins can message any member or admin, and a guest they share a channel with. A guest can message only people they share a channel with. Anyone else gets the same "not found" as AC-37. | US-16, US-17 |
+| AC-45 | Only participants can read or post in a direct message; admins have no override and there is no "Join". Direct messages appear in a sidebar section with the same unread and mention counts as channels (AC-26, AC-23), and support threads, mentions, reactions and files like a channel. | US-16, US-17 |
+
+### 4.9 Reactions and formatting · Release 2
+
+**US-18** As a member, I want to react to a message with an emoji, so I can acknowledge it without adding noise.
+
+**US-19** As a member, I want to format my messages, so code, lists and emphasis are easy to read.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-46 | Anyone who can post where a message is can add or remove emoji reactions on it. Each emoji shows its count, is highlighted if you reacted, and lists who reacted on hover or focus. Reactions appear for others within 1 second (p95). | US-18 |
+| AC-47 | Messages render a formatting subset: `*bold*`, `_italic_`, `~strike~`, `` `code` ``, fenced code blocks, `>` quotes, and `-` / `1.` lists; `http(s)` URLs become links that open in a new tab. Formatting is built from text elements, never parsed as HTML; any other markup shows as typed. | US-19 |
+
+### 4.10 Search and quick switcher · Release 2
+
+**US-20** As a member, I want to search past messages, so I can find why something was decided.
+
+**US-21** As a member, I want to jump to any channel, conversation or person from the keyboard, so I move around quickly.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-48 | Search finds messages and thread replies by words in their text, newest first, and supports `in:#channel` and `from:@person` filters. Results include only messages the searcher can read now; private channels they aren't in and direct messages they aren't part of never match (AC-07, AC-21, AC-45). | US-20 |
+| AC-49 | Selecting a result opens the channel or thread at that message, scrolled into view and highlighted. | US-20 |
+| AC-50 | Ctrl/⌘+K opens a quick switcher that matches channels the user can see, their direct messages, and people; Enter opens the selection. It is fully usable by keyboard and screen reader. | US-21 |
+
+### 4.11 Activity and notifications · Release 2
+
+**US-22** As a member, I want one place that lists what needs my attention, so I don't have to check every channel.
+
+**US-23** As a member, I want to be alerted when someone needs me, and to stay quiet when I'm focusing.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-51 | An Activity view lists mentions of me, new direct messages, and replies in threads I started or replied in, newest first, with unread ones marked; opening an item marks it read and takes me to the message. | US-22 |
+| AC-52 | After the user opts in, the browser shows a notification for a mention or direct message while the teamspace tab isn't focused; clicking it opens the message. Notification text is fetched under the user's own access, never carried in the Realtime event. | US-23 |
+| AC-53 | A member can mute a channel: it no longer shows bold for unreads or sends notifications, but mentions still count and notify. | US-23 |
+| AC-54 | A member can turn on do-not-disturb for 30 minutes, 1 hour, until tomorrow, or until turned off; while it's on, no browser notifications are shown and others see a do-not-disturb mark on their avatar. | US-23 |
+
+### 4.12 Files and images · Release 2
+
+**US-24** As a member, I want to share files and screenshots in a conversation, so the team sees what I'm talking about.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-55 | Anyone who can post can attach up to 10 files to a message, by picker, drag and drop, or paste; each file is at most 25 MB, with progress shown while uploading and a clear error for a file that's too large. | US-24 |
+| AC-56 | Images (PNG, JPEG, GIF, WebP) show as inline previews that open full size; other files show as a card with name, size and a download action. | US-24 |
+| AC-57 | A file can be opened only by people who can read its message; links expire after a few minutes, so a copied link doesn't outlive the reader's access. Deleting the message deletes its files. | US-24 |
+
+### 4.13 Profiles, pins, saved items, drafts and shortcuts · Release 2
+
+**US-25** As a member, I want to tell people what I'm doing and when I work, so they know when to expect a reply.
+
+**US-26** As a member, I want to keep important messages easy to find, for the team and for myself.
+
+**US-27** As a member, I want the app to remember what I was typing and to be quick from the keyboard, so I never lose work or reach for the mouse.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-58 | A member can set a status (an emoji and up to 100 characters) that clears at a time they choose; it shows next to their name in messages, the member list and their profile. | US-25 |
+| AC-59 | A profile shows display name, title and time zone; others see that person's current local time on their profile. | US-25 |
+| AC-60 | Anyone who can post in a channel or direct message can pin a message there or unpin it; the conversation header shows a pinned count that opens the list. | US-26 |
+| AC-61 | A member can save any message they can read; their Saved list is private to them and drops messages they can no longer read. | US-26 |
+| AC-62 | Unsent text in a channel, direct message or thread composer is kept when switching conversations or reloading, until it is sent or cleared; the sidebar marks conversations with a draft. | US-27 |
+| AC-63 | Keyboard shortcuts: Ctrl/⌘+K quick switcher; ↑ in an empty composer edits your last message; Esc marks the current conversation read; Alt+↑/↓ moves between sidebar items; `?` lists every shortcut. | US-27 |
+| AC-64 | Any channel member (not a guest) can edit the channel topic, up to 250 characters; the change appears for everyone in the channel and is posted as a system line. | US-26 |
+
+### 4.14 Settings · Release 2
+
+**US-28** As a member, I want one place to manage my profile, notifications, appearance and account, so the app works the way I like.
+
+**US-29** As an admin, I want to manage the workspace and its people, so roles stay correct when people join, change jobs or leave.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-65 | Settings opens from the profile menu or with Ctrl/⌘+, and has sections Profile, Notifications, Appearance and Account; admins also see Workspace and Members. Each section has its own URL. At narrow widths the section list and the open section show one at a time. | US-28, US-29 |
+| AC-66 | Profile: a member can change their display name (1–80 characters), title, time zone (detected from the browser by default) and avatar (PNG, JPEG or WebP up to 5 MB, cropped to a square); without an avatar, initials show. | US-28 |
+| AC-67 | Notifications: a member can turn browser notifications on or off; choose whether to be notified for direct messages, mentions and thread replies; see and unmute their muted channels (AC-53); and set a do-not-disturb schedule by days and hours in their time zone (AC-54). | US-28 |
+| AC-68 | Appearance: a member can choose Light, Dark or Match system (the default) and Comfortable or Compact message spacing. The choice applies at once without a reload, follows them to other devices, and shows on first paint with no flash of the wrong theme. | US-28 |
+| AC-69 | Account: shows the sign-in email (read-only); a member can change their password after entering the current one, and sign out of all other sessions. | US-28 |
+| AC-70 | Workspace (admins): an admin can rename the workspace (1–80 characters); the new name appears for everyone. | US-29 |
+| AC-71 | Members (admins): lists everyone with role, status and last active, searchable by name or email. An admin can change a person between member and admin, and deactivate or reactivate them. The last admin can't be demoted or deactivated. A deactivated person is signed out within a minute, can't sign in to that workspace, keeps their past messages attributed and labelled "deactivated" (as AC-15), and drops out of mentions and the quick switcher. Every change is written to the audit log. | US-29 |
+| AC-72 | Every settings change saves on its own with a saving indicator; if a save fails, an inline error shows and the previous value comes back. | US-28, US-29 |
+
+> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order.
 
 ---
 
@@ -223,13 +330,19 @@ These are the objects people see and act on, and what each one shows. They tell 
 | Object | What users see | Notes |
 |---|---|---|
 | Workspace | Name, member's role | A user may belong to several workspaces |
-| Person | Display name, avatar, role (admin / guest label), presence (online / away) | Guests are visibly labelled |
+| Person | Display name, avatar, role (admin / guest label), presence (online / away); from Release 2 also title, time zone, status and a "deactivated" label | Guests are visibly labelled |
 | Channel | Name, public or private, topic, member count, unread count, mention count | Private channels show a lock |
 | Message | Author, avatar, time, text, "edited" label, reply count | Author shown even if they've left the channel (AC-15); at most 4,000 characters (AC-41); a deleted message with replies shows a placeholder (AC-36) |
 | Thread | Parent message, replies, reply count | Opens beside the channel |
 | Invitation | Email, role, channels (for guests), status: pending, accepted or expired; expiry date | Admin view |
 | Join request | Requester, channel, status: pending, approved, declined or expired | Any channel member approves (AC-33); expires after 14 days (AC-34) |
 | Audit event | Not shown in the MVP | Written for later investigation (BR-09) |
+| Direct message (R2) | Participants' names and avatars, unread and mention counts | 2 to 8 participants; no admin access (AC-45) |
+| Reaction (R2) | Emoji, count, whether you reacted, who reacted | AC-46 |
+| File (R2) | Image preview, or name, size and download | Up to 25 MB, 10 per message (AC-55) |
+| Status (R2) | Emoji, text, clears-at time, do-not-disturb mark | AC-54, AC-58 |
+| Preferences (R2) | Theme, message spacing, notification choices, do-not-disturb schedule | Per person, kept across devices (AC-67, AC-68) |
+| Activity item (R2) | What happened (mention, DM, thread reply), where, when, read or unread | AC-51 |
 
 ---
 
@@ -244,6 +357,7 @@ These are the objects people see and act on, and what each one shows. They tell 
 | Responsiveness | Usable from 360 px to 1440 px wide | BR-10 |
 | Auditability | Permission-related events written to an append-only audit log | BR-09 |
 | NFR-Reconnect | Within 3 s of losing the connection the app shows "Reconnecting…". After reconnecting, the client shows every message created, edited or deleted while it was away, with no gaps and no duplicates | BO-3 |
+| NFR-Search | Search returns results in < 1 s p95 for a workspace at the §7 limits with 1 million messages (Release 2) | |
 | Presence | Online and away changes reach other members within a few seconds; a dropped connection shows as away within a minute (Q3) | BR-08 |
 
 ---

@@ -3,6 +3,8 @@
 import { Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
+import { StatusMark } from "@/components/profile/status-mark";
 import { ChannelView } from "@/lib/contracts/channels";
 import type { ErrorBody } from "@/lib/contracts/errors";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
@@ -300,13 +302,18 @@ export function MembersDialog(props: MembersDialogProps) {
   );
 }
 
+/**
+ * The member rows (AC-11, AC-24). A name or avatar opens the profile card (Slice 13, AC-59), whose
+ * "Message" button starts the one-to-one (AC-42) in place of the row button Slice 9 had here; the
+ * status emoji follows the name (AC-58).
+ */
 function MemberList({ members, onRetry }: { members: Members; onRetry: () => void }) {
   if (members.kind === "loading") {
     return (
       <ul aria-label="Members" aria-busy className="flex flex-col gap-200">
         {[0, 1, 2].map((i) => (
           <li key={i} aria-hidden className="flex items-center gap-200">
-            <span className="size-avatar rounded-pill bg-ink-muted/20" />
+            <span className="size-avatar rounded-md bg-ink-muted/20" />
             <span className="h-input w-1/2 rounded-sm bg-ink-muted/20" />
           </li>
         ))}
@@ -327,8 +334,11 @@ function MemberList({ members, onRetry }: { members: Members; onRetry: () => voi
     <ul aria-label="Members" className="flex flex-col gap-200">
       {members.people.map((person) => (
         <li key={person.id} className="flex items-center gap-200">
-          <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
-          <span className="body truncate">{person.displayName}</span>
+          <ProfileAvatar userId={person.id} name={person.displayName}>
+            <Avatar name={person.displayName} color={person.avatarColor} userId={person.id} />
+          </ProfileAvatar>
+          <ProfileButton userId={person.id} name={person.displayName} className="body" />
+          <StatusMark userId={person.id} />
           {person.role === "guest" && (
             <span className="small rounded-sm border border-ink-muted px-100 text-ink-muted">
               Guest
@@ -429,7 +439,7 @@ function AddPeople({
           <ul aria-label="People" className="flex flex-col gap-200">
             {matches.map((person) => (
               <li key={person.id} className="flex items-center gap-200">
-                <Avatar name={person.displayName} color={person.avatarColor} />
+                <Avatar name={person.displayName} color={person.avatarColor} person={person.id} />
                 <span className="body flex-1 truncate">{person.displayName}</span>
                 {inChannel.has(person.id) ? (
                   <span className="small text-ink-muted">In channel</span>

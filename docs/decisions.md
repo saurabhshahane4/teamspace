@@ -81,7 +81,7 @@ Architecture: **Next.js + Supabase** (Postgres with row-level security, Auth, Re
 |---|---|---|
 | Recording decisions | ADRs in `docs/adr/` | [0001](adr/0001-record-architecture-decisions.md) |
 | Stack and repo layout | Next.js App Router + TypeScript + Supabase (Postgres, Auth, Realtime). No ORM: supabase-js, generated types, SQL migrations. Single app. | [0002](adr/0002-stack-and-repo-layout.md) |
-| Hosting | Vercel for the app, plus a Supabase project each for staging and production. The app also builds as a Docker image for Week 6. | [0013](adr/0013-hosting-and-environments.md) |
+| Hosting | A Supabase project each for staging and production. The app was on Vercel; since 2026-11-28 it runs as a Docker image on AWS Lightsail containers. | [0013](adr/0013-hosting-and-environments.md), [0016](adr/0016-app-on-aws-lightsail.md) |
 | Password reset | Comes with Supabase Auth. The PRD needs an AC for it. | [0006](adr/0006-authentication-and-sessions.md) |
 
 ---
@@ -94,3 +94,30 @@ Architecture: **Next.js + Supabase** (Postgres with row-level security, Auth, Re
 | `docs/appflow.md` | Close F1–F5; replace the NEW tags covered by AC-31 to AC-39 with those ACs; J-07: guests not invited get "not found" (A12) |
 | `docs/screens.md` | SCR-04: "Guest (not invited)" moves from the non-member state to the Not found state; add "Request declined" state (F5); SCR-06: add the join-requests section (A14); composer counter (Q4) |
 | `docs/handoff.md` | Mark A1–A20 answered with ADR links; fix the prototype breakpoint to 768 px |
+
+---
+
+## 6. Release 2 scope (decided 28 November 2026)
+
+The owner asked for features that make teamspace appealing to use every day, and to keep billing and integrations out because the app is a teaching showcase. The choices below were decided by Claude on the owner's behalf on 28 November 2026 (the owner delegates product calls for this project).
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| R2-1 | Billing and plans? | Out of scope. Every workspace is free. | Teaching showcase; payments add compliance work with no lesson about the access model |
+| R2-2 | Integrations, bots, webhooks? | Out of scope. | Needs an app/token model of its own; too big for the course |
+| R2-3 | Which features, in what order? | Slices 8–13: polish (reactions, formatting, drafts, shortcuts) → DMs → search → activity and notifications → files → profiles, pins, saved items | Cheap, visible wins first; then the features people miss most; files last among the large ones because Storage RLS is new ground |
+| R2-4 | Can admins read DMs they aren't in? | No, and there's no "Join" for DMs. | A DM is a conversation between people, not a team space; an admin override would undermine trust (BO-4) |
+| R2-5 | Who can a guest DM? | Only people they share a channel with; members can DM a guest only on the same condition. | Keeps AC-09: a guest can't discover the rest of the workspace |
+| R2-6 | Group DM size? | 3 to 8 participants. | Larger groups should be a private channel |
+| R2-7 | Formatting? | A small markdown-like subset rendered as React elements; no HTML. | Security rule 7; teaches safe rendering |
+| R2-8 | Link previews? | Not built. | Server-side URL fetching is an SSRF risk; low value |
+| R2-9 | Notification content? | Realtime still carries ids only; the client fetches the text under RLS before showing a browser notification. | Security rule 3 |
+| R2-10 | File limits? | 25 MB per file, 10 per message, signed links that expire in minutes. | Fits the Supabase free tier; a copied link can't outlive access |
+| R2-11 | Add a settings area? (owner request, 28 Nov 2026) | Yes: §4.14, AC-65 to AC-72, Slice 14. Personal sections for everyone; Workspace and Members for admins. | Gathers controls that would otherwise be scattered across menus; member management closes a real gap for admins |
+| R2-12 | Deactivate or delete people? | Deactivate and reactivate only; no hard delete. Messages stay attributed. | Keeps the record intact (AC-15, BR-09); deleting data is a retention question still open in `docs/trd.md` §9 |
+| R2-13 | Where is the theme choice stored? | On the person's profile, mirrored in a cookie so the server can set `data-theme` before first paint. | Follows them across devices with no flash; changes ADR-0011's "system only" theme, so it needs a new ADR in Slice 14 |
+| R2-14 | Settings: a modal or a page? | Pages under `/w/[workspaceId]/settings/<section>`. | Each section can be linked and tested; works at 360 px; server components by default (ADR-0011) |
+
+**Spec changes applied:** `docs/prd.md` → v1.3 (§2.2 roles, §3.3, §3.4, §4.8–§4.14 with AC-42 to AC-72, §5, NFR-Search); `docs/roadmap.md` (Phase E, M9); `docs/trd.md` §6 (Slices 8–14); `docs/screens.md` inventory.
+
+**Still to do per slice, when it starts:** screens and states in `screens.md`, tables and RLS in `data-model.md`, endpoints and events in `api.md`, and an ADR where the architecture changes (search: Postgres full-text vs. alternatives; files: Supabase Storage policies; browser notifications: Notification API vs. Web Push; theme preference: supersedes part of ADR-0011).

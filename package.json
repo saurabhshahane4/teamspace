@@ -20,6 +20,7 @@
     "tokens:check": "tsx scripts/tokens.ts --check",
     "check:service-role": "bash scripts/check-service-role.sh",
     "trace": "tsx scripts/trace.ts",
+    "search:load": "tsx scripts/search-load.ts",
     "db:types": "supabase gen types typescript --schema public > src/lib/supabase/database.types.ts",
     "db:check-rls": "supabase db query --file scripts/check-rls.sql"
   },
