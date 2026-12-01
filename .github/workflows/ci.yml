@@ -79,13 +79,26 @@ jobs:
         with:
           version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
       - run: pnpm install --frozen-lockfile
+      - name: Free disk space
+        # The runner's disk filled up mid-run (ENOSPC on #66 and #67); these preinstalled toolchains
+        # (about 20 GB) aren't used by this job.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
       - run: pnpm exec playwright install --with-deps chromium
-      - run: supabase start
+      - name: supabase start (without the services e2e doesn't use)
+        # Log collection (logflare, vector) grows for the whole run; no edge functions, image
+        # transformations or pooler connections are used, and Studio is for people.
+        run: supabase start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy
       - run: supabase db reset
       - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm build
       - name: Playwright (smoke on PRs, full on main)
         run: pnpm test:e2e ${{ github.event_name == 'pull_request' && '--grep @smoke' || '' }}
+      - name: Disk usage after the tests
+        if: always()
+        run: df -h / && sudo du -sh /var/lib/docker 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
