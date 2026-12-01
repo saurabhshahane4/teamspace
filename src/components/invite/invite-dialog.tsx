@@ -212,7 +212,7 @@ export function InviteDialog({ workspaceId, channels, pending }: InviteDialogPro
       ref={dialog}
       aria-labelledby={`${id}-title`}
       onClose={() => router.push(`/w/${workspaceId}`)}
-      className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-auto tablet:max-h-[90dvh] tablet:max-w-lg tablet:rounded-lg tablet:shadow-modal"
+      className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-fit tablet:max-h-[90dvh] tablet:max-w-lg tablet:rounded-lg tablet:shadow-modal"
     >
       <div className="flex flex-col gap-500">
         <div className="flex items-start justify-between gap-200">
