@@ -94,7 +94,7 @@ export function CreateChannelDialog({ workspaceId, open, onClose }: CreateChanne
         if (!submitting) reset();
         onClose();
       }}
-      className="m-0 h-full max-h-none w-full max-w-none bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-auto tablet:max-w-md tablet:rounded-lg tablet:shadow-modal"
+      className="m-0 h-full max-h-none w-full max-w-none bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-fit tablet:max-h-[90dvh] tablet:max-w-md tablet:rounded-lg tablet:shadow-modal"
     >
       <form className="flex flex-col gap-400" onSubmit={onSubmit} noValidate aria-busy={submitting}>
         <h2 id={`${id}-title`} className="title">

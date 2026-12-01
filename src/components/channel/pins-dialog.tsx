@@ -99,7 +99,7 @@ export function PinsDialog({
       ref={dialog}
       aria-labelledby={`${id}-title`}
       onClose={onClose}
-      className="m-0 h-full max-h-none w-full max-w-none bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-auto tablet:max-h-[80vh] tablet:max-w-lg tablet:overflow-y-auto tablet:rounded-lg tablet:shadow-modal"
+      className="m-0 h-full max-h-none w-full max-w-none bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-fit tablet:max-h-[80vh] tablet:max-w-lg tablet:overflow-y-auto tablet:rounded-lg tablet:shadow-modal"
     >
       <div className="flex flex-col gap-400">
         <div className="flex items-center justify-between gap-200">
