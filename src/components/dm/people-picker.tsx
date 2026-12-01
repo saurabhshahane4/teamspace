@@ -74,6 +74,11 @@ export function PeoplePicker({
   const full = selected.length >= max;
   const current = Math.min(active, Math.max(shown.length - 1, 0));
 
+  // Arrow keys can move the highlight past the list's scroll area; keep it in view.
+  useEffect(() => {
+    document.getElementById(`${id}-option-${current}`)?.scrollIntoView({ block: "nearest" });
+  }, [id, current]);
+
   function pick(person: DmParticipant | undefined) {
     if (!person || full) return;
     onChange([...selected, person]);
@@ -169,7 +174,7 @@ export function PeoplePicker({
           id={`${id}-list`}
           role="listbox"
           aria-label="People"
-          className="max-h-48 overflow-y-auto rounded-md border border-ink-muted"
+          className="flex max-h-60 flex-col gap-050 overflow-y-auto rounded-lg border border-ink-muted p-100"
         >
           {shown.map((person, index) => (
             <li
@@ -181,11 +186,21 @@ export function PeoplePicker({
                 event.preventDefault(); // keep focus in the field
                 pick(person);
               }}
-              className="flex h-row cursor-pointer items-center gap-150 px-200 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
+              onMouseMove={() => setActive(index)}
+              // A row is as tall as the avatar plus padding: `h-row` is the 28 px sidebar row, and
+              // the 36 px avatar overflowed it.
+              className="group flex cursor-pointer items-center gap-200 rounded-md px-200 py-100 body text-ink aria-selected:bg-accent aria-selected:text-on-accent"
             >
-              <Avatar name={person.displayName} color={person.avatarColor} person={person.id} />
-              <span className="truncate">{person.displayName}</span>
-              {person.role === "guest" && <span className="small">Guest</span>}
+              {/* The ring keeps an avatar whose fill matches the accent visible on the active row. */}
+              <span className="flex shrink-0 rounded-md group-aria-selected:ring-2 group-aria-selected:ring-on-accent">
+                <Avatar name={person.displayName} color={person.avatarColor} person={person.id} />
+              </span>
+              <span className="min-w-0 truncate">{person.displayName}</span>
+              {person.role === "guest" && (
+                <span className="ml-auto shrink-0 small text-ink-muted group-aria-selected:text-on-accent">
+                  Guest
+                </span>
+              )}
             </li>
           ))}
         </ul>

@@ -11,7 +11,7 @@ From the walking skeleton to a measured pilot. Sizes are rough estimates for one
 
 | ID | Milestone | Done when |
 |---|---|---|
-| M1 | Walking skeleton | Sign in, post in `#general`, second browser sees it live, on staging, CI green |
+| M1 | Walking skeleton | Sign in, post in `#general`, second browser sees it live, on staging, CI green. Reached 2026-12-01: first CI deploy to staging and the staging smoke pass (`docs/plans/staging-smoke.md` §7) |
 | M2 | Private channel integrity | All six AC-14 conditions pass at every test layer (`docs/trd.md` §5.4) |
 | M3 | Stable main | Slices 0–1 reviewed and merged; no open defects |
 | M4 | Production pipeline | Docker image, production Supabase + AWS Lightsail (ADR-0016), rollback rehearsed |
