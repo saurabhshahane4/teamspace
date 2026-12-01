@@ -62,7 +62,7 @@ curl -s -i -X POST "$STAGING_URL/api/channels/c0000000-0000-4000-8000-0000000000
 # HTTP 401, an x-request-id header, body {"error":{"code":"unauthenticated",…,"requestId":…}}
 
 # A5 (blocker) The anon key can't read through RLS or write at all (CLAUDE.md rules 1 and 2)
-curl -s "$SB_URL/rest/v1/message?select=id&limit=1" -H "apikey: $ANON"   # [] (RLS hides every row)
+curl -s "$SB_URL/rest/v1/message?select=id&limit=1" -H "apikey: $ANON"   # an error with "code":"42501": anon has no SELECT grant at all
 curl -s -X POST "$SB_URL/rest/v1/message" -H "apikey: $ANON" \
   -H 'content-type: application/json' -d '{}'             # an error with "code":"42501" (permission denied)
 
@@ -228,7 +228,7 @@ Copy this table for each run and add it below, newest first. Record the version 
 
 | Date | Image / commit | Run by | A | B1 | B2 | B3 | B4 | B5 | B6 | B7 | B8 | Delivery (s) | Away (s) | Notes and bug links |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | | | | | | | |
+| 2026-12-01 | `teamspace-staging.app.4`, `c7e0b11` (Release 2, #66) | Claude, automated: curl for Part A, Playwright with two browser contexts for Part B | pass | pass | pass | pass | pass | pass | pass | pass | B8.2 pass, B8.1 not run | 0.8 | 1 | A5: the read returns 42501, not `[]`; expected output corrected above. B8.1 not run: staging sends email through Resend, so an `example.test` invite would bounce; it needs an inbox you own. B7: Playwright's offline mode leaves the Realtime WebSocket open, so the run closed the socket as `e2e/reconnect.spec.ts` does; banner shown 13 ms after the socket closed. Away measured by closing the browser context, which closes the socket at once. Other timings: sign-in 2.4 s, join approval to enabled composer 0.8 s, typing indicator cleared 4.8 s after typing stopped. No bugs found. The Release 2 features themselves weren't in this pass, because Part B predates Release 2 |
 
 After the first full pass: mark rows 0.5, 5.5, 6.5 and 7.5 in `docs/plans/progress.md` as done for the smoke part (the keyboard and VoiceOver passes stay open), and record the M1 date in `docs/roadmap.md` (slice-0 task 5.6).
 
