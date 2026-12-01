@@ -14,7 +14,7 @@ You're going to start **five Claude Code cloud sessions** at https://claude.ai/c
 1. Open https://claude.ai/code and check that I'm signed in.
 2. **Environments.** You need two:
    - **`teamspace-default`**: network access **Trusted** (the default package registries). Sessions 1 to 4 use it.
-   - **`teamspace-staging`**: network access **Custom**, with the Trusted defaults **plus** the host `teamspace-staging.ke7kh94t5hxy8.ap-south-1.cs.amazonlightsail.com` and `*.supabase.co`. Session 5 uses it. If the Custom option doesn't exist, use **Full** and tell me you did.
+   - **`teamspace-staging`**: network access **Custom**, with the Trusted defaults **plus** the staging app's host (from `gh variable get STAGING_URL --env staging`) and `*.supabase.co`. Session 5 uses it. If the Custom option doesn't exist, use **Full** and tell me you did.
    
    If an environment with that name is already there, use it as it is. Create one only if it's missing.
 3. For each of the five sessions below, start a **new session**: repository `saurabhshahane4/teamspace`, the **branch** and **environment** from the table, then paste the task prompt and send it.
@@ -97,7 +97,7 @@ You're the accessibility and visual tester for teamspace, on the branch `design/
 --- BEGIN SESSION 5 PROMPT ---
 You're testing the live **staging** deployment of teamspace from outside, over HTTP and WebSocket only. Read `CLAUDE.md`, `docs/api.md`, `docs/data-model.md` (the Realtime topics), `docs/prd.md` (NFR-01, NFR-02, NFR-05), `infra/README.md` and `scripts/staging-users.sh`. **Don't change application code, don't run any `supabase` command against a hosted project, and don't use a service-role key.** You only have what a signed-in user's browser has.
 
-**Staging:** `https://teamspace-staging.ke7kh94t5hxy8.ap-south-1.cs.amazonlightsail.com`
+**Staging:** `<STAGING URL>` (paste the value of `gh variable get STAGING_URL --env staging`)
 **Demo users** (password `<PASTE DEMO PASSWORD>`): arjun@acme.test (admin), priya@acme.test (member), vikram@acme.test (member), meera@acme.test (guest, only in `#project-x`).
 **Fixed ids:** workspace `b0000000-0000-4000-8000-000000000001`, `#general` `c0000000-0000-4000-8000-000000000001`, `#finance` (private, Vikram only) `c0000000-0000-4000-8000-000000000002`, `#project-x` (private, Priya and Meera) `c0000000-0000-4000-8000-000000000003`.
 

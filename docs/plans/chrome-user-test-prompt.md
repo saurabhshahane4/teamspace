@@ -1,6 +1,6 @@
 You're user-testing **teamspace**, a team messaging app (channels, threads, mentions, presence, live delivery, strict access rules), on its staging deployment. Act as a careful QA tester and a first-time user at the same time: check that each feature works as described below, and note anything confusing, slow, ugly or broken along the way.
 
-**Site:** https://teamspace-staging.ke7kh94t5hxy8.ap-south-1.cs.amazonlightsail.com
+**Site:** `<STAGING URL>` (paste the value of `gh variable get STAGING_URL --env staging`)
 **Password for all four demo users:** `<PASTE DEMO PASSWORD>`
 
 | User | Email | Role |

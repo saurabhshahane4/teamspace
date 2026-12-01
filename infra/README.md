@@ -17,11 +17,11 @@ Lightsail and Supabase regions must match. **Region: `ap-south-1` (Mumbai)** for
 
 | Staging | Value |
 |---|---|
-| App URL | https://teamspace-staging.ke7kh94t5hxy8.ap-south-1.cs.amazonlightsail.com |
-| Supabase project | `teamspace-staging`, ref `gtzazgprjhitiqoojurh`, Free plan, in its own Supabase account |
+| App URL | The GitHub variable `STAGING_URL` (environment `staging`): `gh variable get STAGING_URL --env staging` |
+| Supabase project | `teamspace-staging`, Free plan, in its own Supabase account. Its ref is the secret `SUPABASE_STAGING_PROJECT_REF` |
 | Lightsail service | `teamspace-staging`, Micro (0.25 vCPU, 1 GB), 1 node, $10/month |
 | Deploy role | IAM role `teamspace-staging-deploy` (GitHub OIDC, `repo:saurabhshahane4@56186192/teamspace@1472156946:environment:staging` only: this repository uses GitHub's immutable subject format, which carries the owner and repository ids) |
-| Email | Resend, from `teamspace <no-reply@tmlcacademy.in>` (domain verified in Resend). The app sends invitations (`EMAIL_PROVIDER=resend`). Supabase Auth sends password resets through Resend's SMTP (`smtp.resend.com:465`, user `resend`) |
+| Email | Resend, from the address in the variable `EMAIL_FROM` (its domain is verified in Resend). The app sends invitations (`EMAIL_PROVIDER=resend`). Supabase Auth sends password resets through Resend's SMTP (`smtp.resend.com:465`, user `resend`) |
 | Cost guard | AWS budget `teamspace-lightsail-monthly`: Lightsail costs only, $15/month, email at 80% actual and 100% forecast |
 
 ## The image
