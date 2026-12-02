@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { SEED_PASSWORD } from "./support/auth";
 import { api, signInAs } from "./support/join-requests";
+import { watchNavigationsTo } from "./support/navigation";
 import { live, postMessage, row } from "./support/polish";
 import { createUser, sql, sqlValue, type TestUser } from "./support/users";
 
@@ -91,6 +92,29 @@ test.describe("settings: opening and layout @smoke", () => {
     await page.keyboard.press("Control+,");
     await expect(page).toHaveURL(new RegExp(`${settings(team)}(/profile)?$`));
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+  });
+
+  test('AC-28 c3 · "Back to workspace" goes straight to the last conversation, never through /w/:id', async ({
+    browser,
+  }) => {
+    const team = makeTeam("Back");
+    const page = await signedIn(browser, team.admin);
+    await page.goto(`/w/${team.ws}/c/${team.channelId}`);
+    await live(page);
+    const home = watchNavigationsTo(page, `/w/${team.ws}`);
+
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("Control+,");
+    await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+    await sectionNav(page).getByRole("link", { name: "Account" }).click();
+    await expect(page).toHaveURL(settings(team, "account"));
+    const back = page.getByRole("link", { name: "Back to workspace" });
+    await expect(back).toHaveAttribute("href", `/w/${team.ws}/c/${team.channelId}`);
+    await back.click();
+
+    await expect(page).toHaveURL(`/w/${team.ws}/c/${team.channelId}`);
+    await expect(page.getByRole("heading", { name: `#${team.channelName}` })).toBeVisible();
+    expect(home()).toEqual([]);
   });
 
   test("AC-65 · Ctrl+, opens Settings from inside the composer, and the ? list names it", async ({

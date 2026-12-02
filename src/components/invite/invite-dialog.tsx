@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import type { InvitationSent } from "@/lib/contracts/invitations";
+import { useReturnTo } from "@/lib/navigation/provider";
 
 const input =
   "h-input w-full rounded-md border border-ink-muted bg-surface px-200 text-ink read-only:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
@@ -59,10 +60,12 @@ const formatDate = (iso: string) =>
  * per request (Q-S4-6), so each chip is sent on its own: sent chips go, refused ones stay with
  * their message ("Already a member", J-14 X2). A toast confirms; the pending list re-reads with
  * expiry dates, "Expired" and "Resend". A modal; full-screen sheet below `tablet`. Closing goes
- * back to the workspace.
+ * back where the person came from, else to the last conversation or #general, in one navigation
+ * (never through /w/:id, whose redirect blanks the screen: useReturnTo).
  */
 export function InviteDialog({ workspaceId, channels, pending }: InviteDialogProps) {
   const router = useRouter();
+  const returnTo = useReturnTo(workspaceId);
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [draft, setDraft] = useState("");
@@ -211,7 +214,7 @@ export function InviteDialog({ workspaceId, channels, pending }: InviteDialogPro
     <dialog
       ref={dialog}
       aria-labelledby={`${id}-title`}
-      onClose={() => router.push(`/w/${workspaceId}`)}
+      onClose={returnTo.close}
       className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto bg-surface p-500 text-ink backdrop:bg-ink/40 tablet:m-auto tablet:h-fit tablet:max-h-[90dvh] tablet:max-w-lg tablet:rounded-lg tablet:shadow-modal"
     >
       <div className="flex flex-col gap-500">

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
+import { useReturnTo } from "@/lib/navigation/provider";
 
 const SECTIONS = [
   { slug: "profile", label: "Profile", icon: User, admin: false },
@@ -33,13 +34,15 @@ export function SettingsFrame({
   const base = `/w/${workspaceId}/settings`;
   const pathname = usePathname();
   const onIndex = pathname === base || pathname === `${base}/`;
+  // AC-28: straight to the last conversation or #general, not /w/:id (a redirect, blank screen).
+  const returnTo = useReturnTo(workspaceId);
   const sections = SECTIONS.filter((section) => isAdmin || !section.admin);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-settings>
       <header className="flex h-header shrink-0 items-center gap-300 border-b border-ink-muted px-400">
         <Link
-          href={`/w/${workspaceId}`}
+          href={returnTo.href}
           className="flex h-control items-center gap-100 rounded-md px-200 body text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
         >
           <ArrowLeft aria-hidden size={16} />
