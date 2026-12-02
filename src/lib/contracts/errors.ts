@@ -17,11 +17,15 @@ export const ERRORS = {
   invitation_not_found: { status: 404, message: "This invitation link isn't valid." },
   invite_link_not_found: { status: 404, message: "This invite link isn't valid." },
   workspace_not_found: { status: 404, message: "Workspace not found." },
+  // Slice 17 (AC-83 to AC-85): personal sidebar sections.
+  section_not_found: { status: 404, message: "Section not found." },
   // Slice 19 (AC-93)
   scheduled_not_found: { status: 404, message: "Scheduled message not found." },
   channel_name_taken: { status: 409, message: "That channel name is already taken." },
   already_member: { status: 409, message: "Already a member." },
   last_admin: { status: 409, message: "A workspace needs at least one admin." },
+  // Slice 17 (AC-85).
+  section_name_taken: { status: 409, message: "You already have a section with that name." },
   request_pending: { status: 409, message: "A request is already pending." },
   request_cooldown: { status: 409, message: "Your request wasn't approved. Try again later." },
   attachment_not_ready: { status: 409, message: "That file hasn't finished uploading." },

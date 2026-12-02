@@ -13,7 +13,8 @@ import { applyChange, type Row } from "@/lib/messages/apply";
 import { messageById, PAGE_SIZE, threadReplies } from "@/lib/messages/read";
 import { useSupabase } from "@/lib/realtime/provider";
 import { Composer } from "./composer";
-import { DeleteDialog, MessageRow } from "./message-list";
+import { DateDivider, DeleteDialog, MessageRow, useMessageLayout } from "./message-list";
+import { ThreadPanelFollow } from "./thread-follow-action";
 
 interface ThreadPanelProps {
   workspaceId: string;
@@ -50,6 +51,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
   const [load, setLoad] = useState<Load>("loading");
   const [parent, setParent] = useState<Message | null>(null);
   const [replies, setReplies] = useState<Row[]>([]);
+  const replyItems = useMessageLayout(replies);
   // AC-62: the thread's own draft, kept in the browser per user, workspace, channel and thread.
   const [draft, setDraft] = useDraft(draftKey(viewer.id, workspaceId, channelId, parentId));
   const draftNow = useRef(draft);
@@ -282,6 +284,8 @@ export function ThreadPanel(props: ThreadPanelProps) {
         <h2 ref={heading} tabIndex={-1} className="title truncate focus:outline-none">
           Thread · {conversationLabel(kind, channelName)}
         </h2>
+        {/* Slice 18 (AC-90, AC-87): follow or unfollow; opening marks the thread read. */}
+        <ThreadPanelFollow threadId={parentId} version={version} />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-400">
@@ -333,21 +337,27 @@ export function ThreadPanel(props: ThreadPanelProps) {
                 : `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
             </p>
             {replies.length > 0 && (
-              <ol aria-label="Replies" className="flex flex-col gap-300">
-                {replies.map((row) => (
-                  <MessageRow
-                    key={row.clientMsgId ?? row.id}
-                    row={row}
-                    searchTarget={row.id === highlightReplyId}
-                    own={row.author.id === viewer.id && row.status === undefined}
-                    editing={editing === row.id}
-                    onStartEdit={() => setEditing(row.id)}
-                    onEndEdit={() => setEditing(null)}
-                    onSave={(body) => edit(row.id, body)}
-                    onAskDelete={() => setConfirming(row)}
-                    onRetry={() => retry(row)}
-                  />
-                ))}
+              // AC-78, AC-79: replies group and get day dividers as in the channel.
+              <ol aria-label="Replies" data-message-list className="flex flex-col">
+                {replyItems.map((item) =>
+                  item.type === "day" ? (
+                    <DateDivider key={`day:${item.key}`} item={item} />
+                  ) : item.type === "message" ? (
+                    <MessageRow
+                      key={item.row.clientMsgId ?? item.row.id}
+                      row={item.row}
+                      grouped={item.grouped}
+                      searchTarget={item.row.id === highlightReplyId}
+                      own={item.row.author.id === viewer.id && item.row.status === undefined}
+                      editing={editing === item.row.id}
+                      onStartEdit={() => setEditing(item.row.id)}
+                      onEndEdit={() => setEditing(null)}
+                      onSave={(body) => edit(item.row.id, body)}
+                      onAskDelete={() => setConfirming(item.row)}
+                      onRetry={() => retry(item.row)}
+                    />
+                  ) : null,
+                )}
               </ol>
             )}
           </>

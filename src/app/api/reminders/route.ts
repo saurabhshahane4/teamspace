@@ -7,7 +7,7 @@ import { checkTimerTime, SetReminderBody } from "@/lib/contracts/timers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { deny, Refused, ReminderJson } from "@/lib/timers/server";
 
-// docs/api.md §3.5c · POST /api/reminders { messageId, remindAt } → 201 Reminder (200 when a
+// docs/api.md §3.5e · POST /api/reminders { messageId, remindAt } → 201 Reminder (200 when a
 // waiting reminder on that message was moved). AC-94. requireUser → Zod → authorizeReminder (can
 // read the message) → on deny writeAudit("reminder.denied") + apiError → rpc("set_reminder").
 const RpcResult = z.union([

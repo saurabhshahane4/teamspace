@@ -1,4 +1,4 @@
--- Slice 19 · scheduled messages and reminders (docs/data-model.md §4.7j, §4.7k, §5, §6, §7.2;
+-- Slice 19 · scheduled messages and reminders (docs/data-model.md §4.7o, §4.7p, §5, §6, §7.2;
 -- docs/plans/slice-19.md §3.4; ADR-0025; AC-93, AC-94, AC-14, AC-37, AC-45, AC-71). The timer is
 -- called directly (`run_timers()`), so nothing waits for pg_cron. Seed: data-model §9.
 begin;

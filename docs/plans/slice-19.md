@@ -1,7 +1,7 @@
 # Slice 19 · Composer and timers — plan
 
 **Milestone:** Phase F, after Release 2 (`docs/roadmap.md` row 19) · **Estimate:** 1–2 weeks
-**Sources:** `docs/prd.md` v1.5 §2.2, §4.19 (AC-91 to AC-94), §5, AC-41, AC-47, AC-51 to AC-54, AC-59, AC-62, AC-63, AC-71, `docs/decisions.md` §8 (FF-6, FF-7), ADR-0025, ADR-0004, ADR-0007, ADR-0019, `docs/data-model.md` §4.7j, §4.7k, §5, §6, §7.2, §8, `docs/api.md` §2, §3.5c, §4, §5, §6, `docs/screens.md` SCR-04, SCR-11, SCR-21, `docs/trd.md` §5, §6 row 19
+**Sources:** `docs/prd.md` v1.5 §2.2, §4.19 (AC-91 to AC-94), §5, AC-41, AC-47, AC-51 to AC-54, AC-59, AC-62, AC-63, AC-71, `docs/decisions.md` §8 (FF-6, FF-7), ADR-0025, ADR-0004, ADR-0007, ADR-0019, `docs/data-model.md` §4.7o, §4.7p, §5, §6, §7.2, §8, `docs/api.md` §2, §3.5e, §4, §5, §6, `docs/screens.md` SCR-04, SCR-11, SCR-21, `docs/trd.md` §5, §6 row 19
 
 ## 1. Goal
 
@@ -53,7 +53,7 @@ Notes:
 | 1 | Pure transforms `src/lib/messages/toolbar.ts` (wrap, prefix lines, fence, toggle off, shortcut matcher); the toolbar in `composer.tsx` with a roving tab stop; the three shortcuts in `src/lib/shortcuts/keys.ts` for `?` |
 | 2 | `src/lib/emoji/shortcodes.ts` (query, match, insert, lazy `import("gemoji")`); suggestions in the composer (listbox like the mention menu); `emoji-picker.tsx` |
 | 3 | `src/lib/timers/presets.ts` (zone-aware presets, custom input, DST-safe); `useViewerTimeZone` (profile zone, else the browser's); `components/timers/time-menu.tsx` (menu button with presets and a custom form) shared by the send menu, Remind me and Reschedule |
-| 4 | Send menu in the composer (text only; clears the draft); `remind-action.tsx` (`useRemindMe` + a hover-bar button) wired into the current message row with one line |
+| 4 | Send menu in the composer (text only; clears the draft); "Remind me about this" as an entry of Slice 16's `MESSAGE_MENU_ITEMS` (`canRemind`, `remindMe` on `MessageActionContext`, filled in `LiveRow`), opening the `RemindMe` dialog in `remind-action.tsx` |
 | 5 | SCR-21 `/w/[workspaceId]/scheduled` (`scheduled-screen.tsx`, reads in `src/lib/timers/read.ts`); `sidebar/scheduled-link.tsx` inserted with one line |
 | 6 | Activity: `readActivity` merges `reminder_feed` (`src/lib/timers/merge.ts`), the count adds `reminder_unread_count`, a "Reminder" row (lucide `AlarmClock`) read through `/api/reminders/read`; notifications handle `reminder.fired` (`decide.ts`: a reminder ignores own-author, kind switches and mutes, never DND) |
 
@@ -91,7 +91,7 @@ Playwright plus axe (`e2e/timers.spec.ts`, all `@smoke`): toolbar by keyboard an
 | A person schedules more than 10 messages for the same minute | `post_message`'s rate limit leaves the rest pending; they post on the next run (documented in ADR-0025) |
 | A reminder leaks a message through the notification or the event | Events carry ids only; the tab reads the message under RLS; a reminder on an unreadable message is dropped |
 | The emoji data bloats the first page load | `import("gemoji")` on first use only (its own chunk, about 25 KB gzipped) |
-| Merging with Slices 16–18 | No function replaced; one-line insertions in `message-list.tsx`, `channel-sidebar.tsx`, `thread-panel.tsx`; Activity changes kept in small marked blocks |
+| Merging with Slices 16–18 | No function replaced; Remind me through Slice 16's menu extension point, the Scheduled link one line in `channel-sidebar.tsx`, `parentId` one prop in `thread-panel.tsx`; Activity changes kept in small marked blocks |
 
 ## 6. Questions and decisions
 
@@ -110,7 +110,7 @@ All decided by Claude on the owner's behalf, 2026-12-02.
 | Q-S19-9 | Does a mute or a notification kind switch stop a reminder's notification? | No: the person asked for it. Only the browser switch and do-not-disturb (manual or scheduled) stop it, and as for other notifications none shows while a teamspace tab is focused (ADR-0019) |
 | Q-S19-10 | Can thread replies be scheduled? | Yes: the thread composer's send menu schedules a reply; the parent is checked when scheduling and again when it posts |
 | Q-S19-11 | Whose time zone? | The profile's (AC-59), else the browser's; the menu heading shows it |
-| Q-S19-12 | Where does "Remind me" live before Slice 16's More menu? | As one more hover action on the message row (`RemindAction`), with the behaviour in `useRemindMe` so it moves into the More menu at merge |
+| Q-S19-12 | Where does "Remind me" live? | In the message's More menu (Slice 16, AC-80), after Follow thread, shown to anyone who can read the message (the Save rule). Menu items run and close, so the item opens a small modal dialog with the presets and a custom time. Until Slice 16 merged it was a hover action; moved at the merge, 2026-12-03 |
 
 ## 7. Results
 

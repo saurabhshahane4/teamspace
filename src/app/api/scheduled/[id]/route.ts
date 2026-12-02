@@ -7,7 +7,7 @@ import { checkTimerTime, UpdateScheduledBody } from "@/lib/contracts/timers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { deny, idFrom, Refused, ScheduledJson } from "@/lib/timers/server";
 
-// docs/api.md §3.5c · PATCH /api/scheduled/:id { body?, sendAt? } → 200 ScheduledMessage (edit,
+// docs/api.md §3.5e · PATCH /api/scheduled/:id { body?, sendAt? } → 200 ScheduledMessage (edit,
 // reschedule) and DELETE /api/scheduled/:id → 204 (AC-93). requireUser → Zod → authorizeScheduled
 // (the author only) → on deny writeAudit("scheduled.denied") + apiError → rpc.
 type Route = { params: Promise<{ id: string }> };

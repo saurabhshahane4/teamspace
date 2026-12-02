@@ -1,19 +1,37 @@
 "use client";
 
-import { AlarmClock } from "lucide-react";
-import { useState } from "react";
-import { TimeMenu } from "@/components/timers/time-menu";
+import { useEffect, useId, useRef, useState } from "react";
+import { checkTimerTime } from "@/lib/contracts/timers";
 import type { ErrorBody } from "@/lib/contracts/errors";
-import { describeTime, reminderPresets } from "@/lib/timers/presets";
+import {
+  defaultLocalInput,
+  describeTime,
+  fromLocalInput,
+  reminderPresets,
+  type Preset,
+} from "@/lib/timers/presets";
 import { useViewerTimeZone } from "@/lib/timers/zone";
 
-// AC-94 · "Remind me" on a message (docs/screens.md SCR-04 "Remind me"). A standalone action so it
-// can move into Slice 16's More menu (built from item descriptors) at merge: `useRemindMe` holds
-// the behaviour and `RemindAction` is today's hover-bar button. Shown to anyone who can read the
-// message (PRD §2.2); the server checks again.
+// AC-94 · "Remind me about this" (docs/screens.md SCR-04 "Remind me"). The More menu (AC-80,
+// `MESSAGE_MENU_ITEMS`) has the item; choosing it opens this dialog with the presets and a custom
+// time, in the person's zone. Shown to anyone who can read the message (PRD §2.2); the server
+// checks again. A native modal `dialog`: focus moves in, Esc closes, and focus goes back to the
+// More button.
+
+const OPTION =
+  "flex w-full items-center justify-between gap-300 rounded-md px-200 py-100 text-left body text-ink hover:bg-sidebar-hover focus-visible:bg-sidebar-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50";
+const FIELD =
+  "body h-control rounded-md border border-ink-muted bg-surface px-200 text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+const PRIMARY =
+  "h-control rounded-md bg-accent px-300 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-50";
+const SECONDARY =
+  "h-control rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+
+/** The clock, read when a time is picked (an event, never during render). */
+const currentTime = () => Date.now();
 
 /** What a refused reminder says (docs/api.md §2 codes). */
-function reminderError(code: string | undefined): string {
+export function reminderError(code: string | undefined): string {
   switch (code) {
     case "message_not_found":
       return "You can't set a reminder on this message.";
@@ -26,56 +44,191 @@ function reminderError(code: string | undefined): string {
   }
 }
 
-/** The behaviour of "Remind me", for any menu that offers it. */
-export function useRemindMe(messageId: string) {
-  const zone = useViewerTimeZone();
-  const [confirmed, setConfirmed] = useState<Date | null>(null);
-
-  async function remind(at: Date): Promise<string | null> {
-    try {
-      const response = await fetch("/api/reminders", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messageId, remindAt: at.toISOString() }),
-      });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as ErrorBody | null;
-        return reminderError(body?.error.code);
-      }
-    } catch {
-      return "Couldn't set the reminder. Try again.";
-    }
-    setConfirmed(at);
-    return null;
+/** Sets the reminder through `POST /api/reminders`; resolves to an error to show, or null. */
+async function setReminder(messageId: string, at: Date): Promise<string | null> {
+  try {
+    const response = await fetch("/api/reminders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messageId, remindAt: at.toISOString() }),
+    });
+    if (response.ok) return null;
+    const body = (await response.json().catch(() => null)) as ErrorBody | null;
+    return reminderError(body?.error.code);
+  } catch {
+    return "Couldn't set the reminder. Try again.";
   }
-
-  return {
-    zone,
-    presets: reminderPresets,
-    remind,
-    /** "I'll remind you Tue 3 Dec, 9:00 AM." after a reminder is set. */
-    confirmation: confirmed ? `I'll remind you ${describeTime(confirmed, zone)}.` : null,
-  };
 }
 
-export function RemindAction({ messageId }: { messageId: string }) {
-  const { zone, presets, remind, confirmation } = useRemindMe(messageId);
+/**
+ * The dialog while `open`, and afterwards a polite "I'll remind you …" for screen readers. Renders
+ * nothing until it has been opened once.
+ */
+export function RemindMe({
+  messageId,
+  open,
+  onClose,
+}: {
+  messageId: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const zone = useViewerTimeZone();
+  const [confirmed, setConfirmed] = useState<Date | null>(null);
+  if (!open && !confirmed) return null;
   return (
     <>
-      <TimeMenu
-        label="Remind me about this message"
-        heading="Remind me"
-        presets={presets}
-        zone={zone}
-        submitLabel="Set reminder"
-        onPick={remind}
-        triggerClassName="flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-      >
-        <AlarmClock aria-hidden size={16} />
-      </TimeMenu>
+      {open && (
+        <RemindDialog
+          zone={zone}
+          onClose={onClose}
+          onPick={async (at) => {
+            const failure = await setReminder(messageId, at);
+            if (!failure) setConfirmed(at);
+            return failure;
+          }}
+        />
+      )}
       <span role="status" className="sr-only">
-        {confirmation ?? ""}
+        {confirmed ? `I'll remind you ${describeTime(confirmed, zone)}.` : ""}
       </span>
     </>
+  );
+}
+
+function RemindDialog({
+  zone,
+  onClose,
+  onPick,
+}: {
+  zone: string;
+  onClose: () => void;
+  onPick: (at: Date) => Promise<string | null>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [presets] = useState<Preset[]>(() => reminderPresets(new Date(), zone));
+  const [start] = useState(() => defaultLocalInput(new Date(), zone));
+  const [custom, setCustom] = useState(false);
+  const [date, setDate] = useState(start.date);
+  const [time, setTime] = useState(start.time);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const titleId = useId();
+  const dateId = useId();
+  const timeId = useId();
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    return () => element?.close();
+  }, []);
+
+  useEffect(() => {
+    if (custom) dialog.current?.querySelector<HTMLInputElement>("input")?.focus();
+  }, [custom]);
+
+  async function pick(at: Date | null) {
+    const problem = at ? checkTimerTime(at, currentTime()) : "Choose a date and time.";
+    if (problem || !at) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const failure = await onPick(at);
+    setBusy(false);
+    if (failure) setError(failure);
+    else onClose();
+  }
+
+  const customAt = fromLocalInput(date, time, zone);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault(); // Esc: close through React, so the row's state follows
+        onClose();
+      }}
+      className="m-auto w-80 max-w-[calc(100vw-2rem)] rounded-md border border-ink-muted bg-surface p-300 text-ink shadow-modal backdrop:bg-ink/40"
+    >
+      <h2 id={titleId} className="body-strong">
+        Remind me about this message
+      </h2>
+      <p className="small mb-200 text-ink-muted">Times are in {zone}.</p>
+      {!custom ? (
+        <ul aria-label="When" className="flex flex-col">
+          {presets.map((preset) => (
+            <li key={preset.id}>
+              <button
+                type="button"
+                className={OPTION}
+                disabled={busy}
+                onClick={() => void pick(preset.at)}
+              >
+                <span>{preset.label}</span>
+                <span className="small text-ink-muted">{describeTime(preset.at, zone)}</span>
+              </button>
+            </li>
+          ))}
+          <li>
+            <button type="button" className={OPTION} onClick={() => setCustom(true)}>
+              Custom time…
+            </button>
+          </li>
+        </ul>
+      ) : (
+        <form
+          className="flex flex-col gap-200"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void pick(customAt);
+          }}
+        >
+          <label htmlFor={dateId} className="small">
+            Date
+          </label>
+          <input
+            id={dateId}
+            type="date"
+            required
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className={FIELD}
+          />
+          <label htmlFor={timeId} className="small">
+            Time
+          </label>
+          <input
+            id={timeId}
+            type="time"
+            required
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+            className={FIELD}
+          />
+          {customAt && <p className="small text-ink-muted">{describeTime(customAt, zone)}</p>}
+          <div className="flex justify-end gap-200">
+            <button type="button" className={SECONDARY} onClick={() => setCustom(false)}>
+              Back
+            </button>
+            <button type="submit" className={PRIMARY} disabled={busy}>
+              Set reminder
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="small pt-100 text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end pt-200">
+        <button type="button" className={SECONDARY} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </dialog>
   );
 }

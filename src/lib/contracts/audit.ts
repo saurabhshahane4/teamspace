@@ -41,6 +41,11 @@ export const AUDIT_ACTIONS = [
   "account.password_changed",
   "account.password_failed",
   "account.sessions_revoked",
+  // Slice 17 (AC-83 to AC-85): a refused star, move, section change or collapse.
+  "sidebar.denied",
+  // Slice 18 (AC-88, AC-90): a refused follow, unfollow or "Mark unread".
+  "thread.follow_denied",
+  "message.unread_denied",
   // Slice 19 (AC-93, AC-94): refusals, without message text.
   "scheduled.denied",
   "reminder.denied",

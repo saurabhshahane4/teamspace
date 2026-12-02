@@ -1,10 +1,11 @@
 # teamspace · Product Requirements Document
 
-**Version:** 1.5 · **Status:** MVP, Release 2 and invite links built; Slack-style polish agreed · **Owner:** Product
+**Version:** 1.6 · **Status:** MVP, Release 2 and invite links built; Slack-style polish and visual polish agreed · **Owner:** Product
 **Derived from:** `docs/brd.md` v1.0 · **Decisions:** `docs/decisions.md`
 
 | Version | Date | Change |
 |---|---|---|
+| 1.6 | 2 Dec 2026 | Added visual polish (§3.3c, §4.20): thread reply summaries, big emoji, jump-to-recent and new-messages bars, conversation intros, person hover cards, toasts, skeleton loaders and transitions, and syntax-highlighted code blocks. AC-95 to AC-102, §5 row. Source: `docs/decisions.md` §9 |
 | 1.5 | 2 Dec 2026 | Added the familiar-feel work (§3.3b, §4.16–§4.19): grouped messages, date dividers, message action bar, conversation header and app rail; collapsible, starred and custom sidebar sections; Unreads and Threads views, following threads and marking unread; composer formatting toolbar, emoji picker, scheduled messages and reminders. AC-78 to AC-94, §2.2 rows, §5 rows; AC-51 thread replies now follow AC-90. Source: `docs/decisions.md` §8 |
 | 1.4 | 2 Dec 2026 | Added channel invite links (§3.3a, §4.15): an admin creates a link to a channel; people already in the workspace join the channel with it, and newcomers get an email invitation through it. AC-73 to AC-77, §2.2 rows, §5 row. Source: `docs/decisions.md` §7, ADR-0022 |
 | 1.3 | 28 Nov 2026 | Added Release 2 (§3.3, §4.8–§4.13): direct messages, reactions and formatting, search and quick switcher, activity and notifications, files, profiles, pins, saved items, drafts and shortcuts, and a settings area (§4.14). AC-42 to AC-72, NFR-Search. Billing and integrations stay out of scope (§3.4). Source: `docs/decisions.md` §6 |
@@ -116,6 +117,10 @@ Goal: make teamspace look and behave like the chat tools people already use ever
 - Sidebar sections: collapse, star, and personal sections (§4.17)
 - Unreads and Threads views, following threads, marking a message unread (§4.18)
 - Composer and timers: formatting toolbar, emoji picker, scheduled messages and reminders (§4.19)
+
+### 3.3c Visual polish (after the familiar-feel work)
+
+Goal: the small visual details that make a chat app feel finished: thread summaries, big emoji, jump-to-recent, conversation intros, hover cards, toasts, loading placeholders and transitions, and highlighted code. No change to who can see what. Requirements are in §4.20.
 
 ### 3.4 Out of scope
 
@@ -403,7 +408,22 @@ Every user story (`US-nn`) and acceptance criterion (`AC-nn`) has an ID. Use the
 | AC-93 | From the send button's menu, a person can schedule a message for 30 minutes from now, tomorrow at 9:00, next Monday at 9:00 (in their time zone), or a date and time they choose up to 120 days ahead. A Scheduled view lists their scheduled messages, where they can edit, send now, reschedule or delete each. A scheduled message posts as them within 1 minute of its time. If by then they can't post there (they left, lost access or were deactivated), it isn't posted and the Scheduled view shows "Not sent: you can't post there any more." Scheduled messages are private to their author until they post. | US-37 |
 | AC-94 | From a message's More menu, a person can be reminded about it in 20 minutes, 1 hour, 3 hours, tomorrow at 9:00, next week, or at a time they choose. At that time a "Reminder" item appears in Activity (AC-51) and a browser notification shows if they've turned notifications on (AC-52, not during do-not-disturb, AC-54); opening it goes to the message. Reminders are private, listed in the Scheduled view where they can be cancelled, and a reminder about a message the person can no longer read is dropped without notice. | US-37 |
 
-> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links. AC-78 to AC-94 (v1.5) are the familiar-feel work and follow section order.
+### 4.20 Visual polish · after Release 2
+
+**US-38** As a member, I want conversations to look and feel finished, so I can read them at a glance and know what just happened.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-95 | A message with replies shows, under it, the avatars of up to 3 of the most recent different repliers, the reply count ("1 reply", "3 replies") and "Last reply" with a relative time ("just now", "5 minutes ago", "2 hours ago", "yesterday", then a date). The whole row opens the thread, updates live, and also shows under the "This message was deleted." placeholder (AC-36). | US-38 |
+| AC-96 | A message whose text is only 1 to 3 standard emoji (spaces allowed, nothing else) shows them at a larger size. Screen readers read it as usual. | US-38 |
+| AC-97 | When the reader has scrolled up more than one screen from the newest message, a "Jump to recent" button shows at the bottom of the list, reading "↓ N new messages" when messages arrived meanwhile; it scrolls to the newest. When a conversation opens with unread messages above the visible area, a bar at the top reads "N new messages since 10:42" with "Jump" and "Mark as read". Both are reachable by keyboard and announced politely to screen readers. | US-38 |
+| AC-98 | When the start of a conversation's history is loaded, it shows "This is the very beginning of #name" (a lock for a private channel), the topic, and "Created by [person] on [date]", with "Add people" and "Edit topic" for people allowed to do them (§2.2, AC-08, AC-64). A direct message shows its participants' avatars and "This is the very beginning of your conversation with [names]". | US-38 |
+| AC-99 | Hovering over (after a short delay) or focusing a person's name or avatar in messages, the member list and the conversation header shows a card with avatar, name, title, status, presence, local time (AC-59) and a guest or deactivated label, plus "Message" (only where AC-44 allows a direct message) and "View profile" (SCR-17). It closes with Esc or when the pointer leaves; on touch, tapping opens the existing profile card. It shows nothing the profile card doesn't. | US-38 |
+| AC-100 | Actions that finish without a visible change show a short notice (toast): link copied, code copied, message scheduled (with its time), reminder set, saved or removed from Saved, pinned or unpinned, starred or unstarred, marked unread. A toast is announced politely to screen readers, disappears after 5 seconds (paused while hovered or focused), at most 3 show at once, and reversible ones offer Undo. If the action fails, an error toast says so; settings keep their inline errors (AC-72). | US-38 |
+| AC-101 | While a conversation, thread, Activity, Unreads, Threads, Saved, Search or Scheduled view loads, a placeholder shaped like its content (skeleton) shows instead of a spinner. The thread panel, dialogs, menus and toasts open and close with a short transition (at most 200 ms, from the motion tokens). With the system's reduced-motion setting on, there are no transitions. | US-38 |
+| AC-102 | A fenced code block with a language name (```ts) is highlighted for JavaScript, TypeScript, JSX/TSX, JSON, Python, SQL, shell, HTML, CSS, Go, Java, Ruby, YAML, Markdown and diff; any other or no language shows as plain monospace text. Each code block shows its language and a Copy button. Highlighting is built from text elements from a tokenizer, never from HTML (security rule 7), loads only when a code block is shown, and uses semantic colour tokens that meet WCAG AA contrast in light and dark themes. | US-38 |
+
+> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links. AC-78 to AC-94 (v1.5) are the familiar-feel work and follow section order. AC-95 to AC-102 (v1.6) are visual polish.
 
 ---
 
@@ -432,6 +452,7 @@ These are the objects people see and act on, and what each one shows. They tell 
 | Followed thread | Parent message, latest replies, unread mark, following or not | AC-87, AC-90 |
 | Scheduled message | Conversation, text, when it will post; "Not sent" if it couldn't | Private to the author until it posts (AC-93) |
 | Reminder | The message, when it will remind | Private to the person (AC-94) |
+| Toast | A short notice of what just happened, with Undo when it can be reversed | Never holds message text beyond what the person just saw (AC-100) |
 
 ---
 

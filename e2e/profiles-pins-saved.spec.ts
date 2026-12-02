@@ -12,6 +12,7 @@ import {
 import { live, messages, row, sidebarLink, stamp } from "./support/polish";
 import { privateChannel, signInAs } from "./support/join-requests";
 import { createUser, sql, sqlValue } from "./support/users";
+import { chooseMessageAction } from "./support/message-actions";
 
 // Slice 13 · profiles, status, pins, saved items and topics (docs/plans/slice-13.md §3.4; AC-58 to
 // AC-61, AC-64). Each test makes its own people and channel: statuses, pins and saved items are
@@ -221,21 +222,13 @@ test.describe("pins @smoke", () => {
     await postMessage(a.page, channel.id, second);
     await expect(row(b.page, second)).toBeVisible();
 
-    await (
-      await messageActions(a.page, first)
-    )
-      .getByRole("button", { name: "Pin message" })
-      .click();
+    await chooseMessageAction(row(a.page, first), "Pin message");
     await expect(pinsButton(a.page)).toHaveAccessibleName(/1 pinned message/);
     await expect(pinsButton(b.page)).toHaveAccessibleName(/1 pinned message/, { timeout: 5_000 });
     await expect(row(b.page, first).getByText("Pinned")).toBeAttached();
 
     // The other member pins a second one; the list shows both, newest pin first.
-    await (
-      await messageActions(b.page, second)
-    )
-      .getByRole("button", { name: "Pin message" })
-      .click();
+    await chooseMessageAction(row(b.page, second), "Pin message");
     await expect(pinsButton(a.page)).toHaveAccessibleName(/2 pinned messages/, { timeout: 5_000 });
     await pinsButton(a.page).click();
     const list = a.page.getByRole("dialog", { name: "Pinned messages" });
@@ -256,11 +249,7 @@ test.describe("pins @smoke", () => {
     await list.getByRole("button", { name: "Close" }).click();
 
     // Deleting a pinned message removes its pin.
-    await (
-      await messageActions(a.page, first)
-    )
-      .getByRole("button", { name: "Delete message" })
-      .click();
+    await chooseMessageAction(row(a.page, first), "Delete message");
     await a.page
       .getByRole("dialog", { name: "Delete message?" })
       .getByRole("button", { name: "Delete" })
@@ -277,7 +266,7 @@ test.describe("pins @smoke", () => {
     await live(a.page);
     const text = `go there ${stamp()}`;
     await postMessage(a.page, channel.id, text);
-    await (await messageActions(a.page, text)).getByRole("button", { name: "Pin message" }).click();
+    await chooseMessageAction(row(a.page, text), "Pin message");
     await pinsButton(a.page).click();
     await a.page
       .getByRole("dialog", { name: "Pinned messages" })
@@ -308,20 +297,32 @@ test.describe("saved items @smoke", () => {
       row(b.page, text).getByRole("button", { name: "Remove from saved" }),
     ).toBeVisible();
 
-    await b.page.getByRole("link", { name: "Saved" }).click();
+    await b.page
+      .getByRole("navigation", { name: "Channels" })
+      .first()
+      .getByRole("link", { name: "Saved" })
+      .click();
     await expect(b.page.getByRole("heading", { level: 1, name: "Saved" })).toBeVisible();
     const item = b.page.locator("[data-saved-item]", { hasText: text });
     await expect(item).toBeVisible();
     await expect(item).toContainText(a.user.name);
     // Ana's own Saved list is empty: it is private to b.
-    await a.page.getByRole("link", { name: "Saved" }).click();
+    await a.page
+      .getByRole("navigation", { name: "Channels" })
+      .first()
+      .getByRole("link", { name: "Saved" })
+      .click();
     await expect(a.page.getByText("Nothing saved yet.")).toBeVisible();
 
     await item.getByRole("link", { name: /Go to message/ }).click();
     await expect(b.page).toHaveURL(new RegExp(`${channel.id}\\?at=`));
     await expect(row(b.page, text)).toBeVisible();
 
-    await b.page.getByRole("link", { name: "Saved" }).click();
+    await b.page
+      .getByRole("navigation", { name: "Channels" })
+      .first()
+      .getByRole("link", { name: "Saved" })
+      .click();
     await b.page
       .locator("[data-saved-item]", { hasText: text })
       .getByRole("button", { name: "Remove from saved" })
@@ -347,7 +348,11 @@ test.describe("saved items @smoke", () => {
       row(b.page, text).getByRole("button", { name: "Remove from saved" }),
     ).toBeVisible();
 
-    await b.page.getByRole("link", { name: "Saved" }).click();
+    await b.page
+      .getByRole("navigation", { name: "Channels" })
+      .first()
+      .getByRole("link", { name: "Saved" })
+      .click();
     await expect(b.page.locator("[data-saved-item]", { hasText: text })).toBeVisible();
 
     // Bob leaves the private channel from another page's API call; the open list re-reads and drops it.
@@ -399,6 +404,7 @@ test.describe("topic system line @smoke", () => {
       "Pin message",
       "Save message",
       "Reply in thread",
+      "More actions",
     ])
       await expect(line(b.page).getByRole("button", { name })).toHaveCount(0);
     await expect(line(a.page).getByRole("button", { name: "Delete message" })).toHaveCount(0);
@@ -457,16 +463,15 @@ for (const width of [360, 1280]) {
       const text = `axe ${stamp()}`;
       await postMessage(a.page, channel.id, text);
       await expect(row(a.page, text)).toBeVisible();
-      await (
-        await messageActions(a.page, text)
-      )
-        .getByRole("button", { name: "Pin message" })
-        .click();
-      await (
-        await messageActions(a.page, text)
-      )
-        .getByRole("button", { name: "Save message" })
-        .click();
+      await chooseMessageAction(row(a.page, text), "Pin message");
+      // AC-80: below tablet, Save is in the "More actions" menu; from tablet up it is on the bar.
+      if (width < 768) await chooseMessageAction(row(a.page, text), "Save message");
+      else
+        await (
+          await messageActions(a.page, text)
+        )
+          .getByRole("button", { name: "Save message" })
+          .click();
       await expect(messages(a.page)).toBeVisible();
 
       // The conversation with a pin, a save and a status mark.

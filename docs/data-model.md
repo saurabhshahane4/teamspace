@@ -144,7 +144,7 @@ RLS: SELECT for the person themselves, for non-guest members of the workspace, a
 | `workspace_id` | uuid | not null; copied from the channel to make policies cheap | |
 | `added_by` | uuid | null when the user joined themselves | AC-08 |
 | `joined_at` | timestamptz | | |
-| `last_read_seq` | bigint | not null default 0; only moves forward | AC-26, AC-27 |
+| `last_read_seq` | bigint | not null default 0; moves forward through `mark_read` and `mark_conversations_read`; only `mark_unread` sets it back (Slice 18, AC-88, ADR-0026) | AC-26, AC-27, AC-88 |
 
 Leaving deletes the row. Messages keep `author_id` (AC-15).
 
@@ -301,7 +301,68 @@ Index: `(user_id, created_at desc)`. At most 500 per person (`save_message`). Re
 
 Evaluated by clients in the person's `profile.time_zone` (Q-S14-15; `src/lib/settings/schedule.ts`). RLS as `do_not_disturb`: the person and anyone who can see the profile (`private.can_see_person`); SELECT-only grant; written by `set_dnd_schedule`; its changes send `dnd.changed` (§7.2).
 
-### 4.7j `scheduled_message` (Slice 19, AC-93, ADR-0025)
+### 4.7j `sidebar_section` (Slice 17, AC-83, AC-85, ADR-0024)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | default `gen_random_uuid()` | |
+| `user_id` | uuid | not null, `references profile on delete cascade`; the owner | AC-85 |
+| `workspace_id` | uuid | not null, `references workspace on delete cascade` | AC-85 |
+| `name` | text | not null, 1 to 40 characters, trimmed, no control characters | AC-85 |
+| `collapsed` | boolean | not null default false | AC-83 |
+| `created_at` | timestamptz | not null default `now()`; the sidebar's order | |
+
+Unique `(user_id, workspace_id, lower(name))`: names are unique per person and workspace regardless of case. Unique `(id, user_id)` is the target of `sidebar_placement`'s foreign key. At most 20 per person and workspace (`create_sidebar_section`, under an advisory lock per person and workspace). Index `(user_id, workspace_id, created_at)`.
+
+### 4.7k `sidebar_star` (Slice 17, AC-84)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-84 |
+| `channel_id` | uuid | PK part, `references channel on delete cascade`; a channel or a direct message | AC-84 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+### 4.7l `sidebar_placement` (Slice 17, AC-85)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-85 |
+| `channel_id` | uuid | PK part, `references channel on delete cascade`; a channel or a direct message | AC-85 |
+| `section_id` | uuid | not null; `(section_id, user_id) references sidebar_section (id, user_id) on delete cascade`, so it names only its owner's section and deleting the section puts the conversation back in Channels or Direct messages | AC-85 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+One section per conversation. Index `(section_id)`. A starred conversation shows in Starred whatever its placement (Q-S17-4).
+
+### 4.7m `sidebar_collapsed` (Slice 17, AC-83)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-83 |
+| `workspace_id` | uuid | PK part, `references workspace on delete cascade` | AC-83 |
+| `section` | text | PK part, `starred`, `channels` or `dms` | AC-83 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+A row means that built-in section is collapsed; a personal section keeps its own `collapsed` flag. No trigger removes stars or placements when the person leaves a conversation: RLS hides them while the conversation can't be read, and they show again if access returns, as for `saved_message` (Q-S17-5).
+
+### 4.7n `thread_follow` (Slice 18, AC-87, AC-90, ADR-0026)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-90 |
+| `message_id` | uuid | PK part, `references message on delete cascade`: the thread's parent, a top-level message | AC-90 |
+| `channel_id` | uuid | not null, `references channel on delete cascade`; copied from the message so RLS is one helper call | AC-21 |
+| `following` | boolean | not null default true; false is an explicit unfollow, kept so a later reply by someone else doesn't follow the starter again (Q-S18-3) | AC-90 |
+| `last_read_seq` | bigint | not null default 0, `>= 0`; the highest reply seq the person has read in this thread | AC-87 |
+| `updated_at` | timestamptz | not null default `now()` | |
+
+Indexes: `(user_id) where following`, `(message_id) where following`. Written only by triggers and write functions (FF-5):
+- `thread_follow_on_reply` (`message` insert of a reply): the replier follows (again, after an unfollow) with the thread read up to their reply; the thread's starter follows unless they have a row already.
+- `thread_follow_on_mention` (`message_mention` insert): a person mentioned in a reply follows its thread (again, after an unfollow); one mentioned in a top-level message follows it unless they have a row.
+- `set_thread_follow` (explicit follow or unfollow), `mark_thread_read` (§5).
+- Backfill in the migration: every starter of a thread with replies and every replier, read up to the thread's newest reply (Q-S18-4).
+
+A row whose channel the person can no longer read stays but is invisible (§6) and shows again if access returns, as `saved_message`. Changes send `thread.changed` (§7.2).
+### 4.7o `scheduled_message` (Slice 19, AC-93, ADR-0025)
 
 | Column | Type | Rules | AC |
 |---|---|---|---|
@@ -321,7 +382,7 @@ Evaluated by clients in the person's `profile.time_zone` (Q-S14-15; `src/lib/set
 
 Indexes: `(send_at) where status = 'pending'` for the timer, `(author_id, send_at)` for SCR-21. At most 100 `pending` per person (Q-S19-3). The timer deletes `sent` rows older than 30 days.
 
-### 4.7k `reminder` (Slice 19, AC-94, ADR-0025)
+### 4.7p `reminder` (Slice 19, AC-94, ADR-0025)
 
 | Column | Type | Rules | AC |
 |---|---|---|---|
@@ -448,6 +509,10 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `save_message(actor, message)` | Inserts the actor's saved row (idempotent) | Message exists, isn't deleted, isn't a system line and the actor can read its channel (`message_not_found`); fewer than 500 saved (`limit_reached`) | — (denials audited by the route as `saved.denied`) | AC-61 |
 | `unsave_message(actor, message)` | Deletes the actor's own row (idempotent; no readability check, so a person can always clear what they saved) | — | — | AC-61 |
 | `mark_activity_read(actor, message_ids[])` | Inserts `activity_read` rows (idempotent) for the messages the actor can read; ignores the rest and the first 100 are used | Only messages the actor can read (`private.actor_can_read_channel`) | — (nothing is refused) | AC-51 |
+| `set_thread_follow(actor, message, following)` (Slice 18) | Inserts or updates the actor's `thread_follow` row (idempotent: `changed`). Following starts the thread read up to its newest reply (Q-S18-5) | The message exists and the actor can read its channel (`message_not_found`, admins outside a private channel or DM too); kind `user`, and not deleted unless it has replies (`message_not_found`); top level (`validation_failed`); `following` not null (`validation_failed`) | — (denials audited by the route as `thread.follow_denied`) | AC-90 |
+| `mark_thread_read(actor, message)` (Slice 18) | Moves the actor's following row's `last_read_seq` up to the thread's newest reply (`changed`) | Only a row the actor has, is following and can still read; anything else is ignored | — (nothing is refused) | AC-87 |
+| `mark_unread(actor, message)` (Slice 18) | Sets `last_read_seq` to the message's seq minus one, back or forward; returns `channelId`, `lastReadSeq` | The actor can read the channel (`message_not_found`); a live message of kind `user` (`message_not_found`); top level (`validation_failed`); the actor is a member (`not_a_member`) | — (denials audited by the route as `message.unread_denied`) | AC-88 |
+| `mark_conversations_read(actor, ws, channels[], seqs[])` (Slice 18) | For each conversation the actor is in: `last_read_seq = greatest(current, least(seq, channel.last_seq))`, and the actor's unseen mentions in its top-level messages up to that seq are marked seen; returns `marked` | The actor is in the workspace (`workspace_not_found`); lists of equal length, at most 500, seqs `>= 0` (`validation_failed`); conversations the actor isn't in, or of another workspace, are ignored | — | AC-86, AC-23 |
 | `set_channel_mute(actor, channel, muted)` | Inserts or deletes the actor's `channel_mute` row (idempotent: `changed`) | The channel exists and the actor can read it (else `channel_not_found`, for a direct message too); the actor is a member of it (`not_a_member`) | — (denials audited by the route handler as `channel.mute_denied`) | AC-53 |
 | `set_dnd(actor, until)` | Upserts the actor's `do_not_disturb` row | `until` null, or after now and at most 72 hours away (`validation_failed`) | — | AC-54 |
 | `clear_dnd(actor)` | Deletes the actor's row (idempotent) | — | — | AC-54 |
@@ -468,6 +533,12 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `invite_link_lookup(token_hash, actor)` (Slice 15; `actor` may be null) | Returns `workspaceName`, `channelName`, `visibility`, `role`, and for a signed-in actor `inWorkspace`, `inChannel` | Unknown or revoked `invite_link_not_found`; expired or used up `invite_link_expired`; nothing about the channel is returned for either | — | AC-75, AC-77 |
 | `redeem_invite_link(actor, token_hash, request_id)` (Slice 15) | Locks the link (`for update`). Already in the channel: returns it, no use counted. In the workspace: adds the channel member. Not in the workspace: adds a `workspace_member` with the link's role, then the channel member. Counts one use | Link active (404 / 410 codes as above); actor not deactivated in that workspace (`member_deactivated`); 500-member cap when joining the workspace (`limit_reached`) | `invite_link.redeemed` (`via: direct`); `channel.member_added` is not written (the link row is the record) | AC-75, AC-76, AC-77 |
 | `request_link_invitation(token_hash, email, invitation_token_hash, request_id)` (Slice 15; no actor, called for a signed-out person) | Creates an `invitation` (`invite_link_id`, the link's role, `invited_by` = the link's creator, one `invitation_channel` row for the link's channel) and returns `{ ok, send }`. `send` is false, and nothing is created, when the email already belongs to a member of the workspace, a deactivated one, or has a pending invitation from an admin; or when this link sent to this email less than 10 minutes ago. A pending invitation from a link is replaced (revoked, then a new one) | Link active (404 / 410); 20 requests per link per hour and the invitation limit (`rate_limited`) | `invitation.created` (`metadata.inviteLinkId`) when `send` | AC-76, AC-77 |
+| `set_sidebar_star(actor, channel, starred)` (Slice 17) | Inserts or deletes the actor's `sidebar_star` row (idempotent: `changed`) | The actor can read the conversation (`channel_not_found`, admins included for a DM they aren't in) and is in it (`not_a_member`) | — (the route audits denials as `sidebar.denied`) | AC-84 |
+| `create_sidebar_section(actor, ws, name)` (Slice 17) | Creates a personal section; returns `{ id, name, collapsed }` | Actor is in the workspace (`workspace_not_found`); name trimmed, 1 to 40, no control characters (`validation_failed`); not one of the actor's names in this workspace in any case (`section_name_taken`); fewer than 20 (`limit_reached`), under an advisory lock per person and workspace | — (denials: `sidebar.denied`) | AC-85 |
+| `rename_sidebar_section(actor, section, name)` (Slice 17) | Renames it | The actor's own section in a workspace they're still in (`section_not_found`); the name rules above, ignoring the section itself | — | AC-85 |
+| `delete_sidebar_section(actor, section)` (Slice 17) | Deletes it; its placements cascade, so its conversations return to Channels or Direct messages | `section_not_found` as above | — | AC-85 |
+| `move_to_sidebar_section(actor, channel, section)` (Slice 17) | Upserts the actor's `sidebar_placement`; `section` null deletes it (idempotent: `changed`) | As `set_sidebar_star` for the conversation; the section is the actor's, in the conversation's workspace (`section_not_found`) | — | AC-85 |
+| `set_sidebar_collapsed(actor, ws, section, collapsed)` (Slice 17) | `starred`, `channels`, `dms`: inserts or deletes the `sidebar_collapsed` row; a section id: sets its `collapsed` (idempotent: `changed`) | Actor is in the workspace (`workspace_not_found`); any other value, or a section that isn't the actor's in this workspace, `section_not_found` | — | AC-83 |
 | `schedule_message(actor, channel, parent, body, send_at, request_id)` (Slice 19) | Inserts a `pending` row (a repeated `request_id` returns it: `created: false`) | The same membership answer as `post_message` (`channel_not_found`, `not_a_member`); parent as `post_message` (`invalid_parent`); body not blank (`validation_failed`), ≤ 4,000 (`message_too_long`); `send_at` after now and ≤ 120 days (`validation_failed`); < 100 pending per person (`limit_reached`) | — (the route audits denials as `scheduled.denied`) | AC-93 |
 | `update_scheduled_message(actor, id, body, send_at)` (Slice 19) | Edits the text and/or the time (null leaves it) | The author's row (`scheduled_not_found`); still `pending` (`scheduled_not_pending`); same text and time checks | — (route: `scheduled.denied`) | AC-93 |
 | `send_scheduled_now(actor, id)` (Slice 19) | Locks the row and posts it through `post_message` as the author; a sent row returns its message (`created: false`) | The author's row (`scheduled_not_found`); a `failed` row can only be deleted (`scheduled_not_pending`); every `post_message` check, now: a refusal marks the row `failed` with the code and returns it | — (route: `scheduled.denied`) | AC-93 |
@@ -487,8 +558,11 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 | `dm_candidates(ws, prefix)` | People the caller may message (`private.may_message`), name starts with prefix, max 20 | AC-42, AC-44 |
 | `mention_candidates(channel, prefix)` | Channel members whose name starts with prefix, max 8 | AC-22, AC-21 |
 | `search_messages(ws, words, phrases, prefix, in, authors, before_at, before_id, limit)` | Messages and thread replies in the workspace whose current text matches, newest first (keyset on `(created_at, id)`), max 51. **`security definer`, `authenticated` only**: it lists the channels `private.can_read_channel` allows for `auth.uid()` and searches only those (see §6); no actor argument. Returns ids, body, times, channel name (channels only), kind and visibility, not author names (read under `profile` RLS) | AC-48, AC-07, AC-21, AC-45 |
-| `activity_feed(ws, before_at, before_id, limit, unread_only)` | The caller's activity items in a workspace (Q-S11-1 to Q-S11-4): mentions of them, top-level messages in their conversations, replies in threads they started or replied in; not their own, not deleted, the last 30 days, newest first (keyset on `(created_at, id)`). Returns the message's id, channel, parent, kind (`mention`, `dm`, `reply`), body, author, time, the channel's name, kind and visibility, `muted` and `unread`. **`security invoker`**: `message`, `channel` and `message_mention` are read under the caller's RLS, so what they can't read isn't listed | AC-51, AC-07, AC-21, AC-45 |
+| `activity_feed(ws, before_at, before_id, limit, unread_only)` | The caller's activity items in a workspace (Q-S11-1 to Q-S11-4): mentions of them, top-level messages in their conversations, replies in threads they follow (`thread_follow`, Slice 18, AC-90; before it, threads they started or replied in); not their own, not deleted, the last 30 days, newest first (keyset on `(created_at, id)`). Returns the message's id, channel, parent, kind (`mention`, `dm`, `reply`), body, author, time, the channel's name, kind and visibility, `muted` and `unread`. **`security invoker`**: `message`, `channel` and `message_mention` are read under the caller's RLS, so what they can't read isn't listed | AC-51, AC-07, AC-21, AC-45 |
 | `activity_unread_count(ws)` | How many feed items are unread (counted up to 100). Unread: not in `activity_read` and, for a mention, `seen_at` null; for a conversation message, newer than `last_read_seq`; for a reply, nothing else. Items of a muted channel or conversation never count unless they are mentions (AC-53) | AC-51, AC-53 |
+| `unread_conversations(ws)` (Slice 18) | Per conversation (channel or DM) the caller is in with others' unread top-level messages (system lines and deleted ones don't count, as `sidebar_state`): id, kind, name (channels only), visibility, `last_read_seq`, unread count, unseen mention count, `muted`, the newest unread message's time; most recently active first. Muted ones only with an unseen mention (AC-53). **`security invoker`** | AC-86, AC-53 |
+| `followed_threads(ws, before_at, before_id, limit)` (Slice 18) | The threads the caller follows (with replies), most recent reply first (keyset on `(last_reply_at, id)`, max 100): thread id, channel id, kind, name, visibility, `last_reply_at`, reply count, unread count (others' live replies after the row's `last_read_seq`; 0 in a muted channel, Q-S18-8), `muted`. **`security invoker`**: `thread_follow`, `message` and `channel` are read under RLS (AC-21) | AC-87 |
+| `thread_unread_count(ws)` (Slice 18) | How many followed threads have unread replies, outside muted channels (counted up to 100) | AC-89 |
 | `reminder_feed(ws, before_at, before_id, limit)` (Slice 19) | The caller's fired reminders in a workspace, the last 30 days, for live messages they can read now, newest first (keyset on `(fired_at, id)`, the same cursor shape as `activity_feed`): reminder and message ids, parent, body, author, time, the channel's name, kind and visibility, `unread`. **`security invoker`**. The app merges it with `activity_feed`, which is unchanged | AC-94, AC-51 |
 | `reminder_unread_count(ws)` (Slice 19) | Unread items of `reminder_feed` (up to 100); the app adds it to `activity_unread_count` | AC-94 |
 | `find_people(ws, q)` | People the caller may message (`private.can_message`) whose name or any word of it starts with `q`, never the caller, max 8 (`security invoker`) | AC-50, AC-44 |
@@ -532,6 +606,9 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `user_status` | In force (`clear_at is null or clear_at > now()`) **and** (`user_id = auth.uid()` or the caller can read that person's `profile`): the same rule as `do_not_disturb`, so teammates see it, guests only for people they share a channel with, outsiders nothing | AC-58, AC-09 |
 | `message_pin` | `private.can_read_channel(channel_id)`: whoever can read the conversation sees its pins | AC-60 |
 | `saved_message` | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private to the owner, and a message the owner can no longer read drops out of the list by RLS, not by the UI | AC-61 |
+| `sidebar_star`, `sidebar_placement` (Slice 17) | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private to the owner, no admin override, and a conversation the owner can no longer read drops out of every section by RLS (ADR-0024) | AC-84, AC-85 |
+| `sidebar_section`, `sidebar_collapsed` (Slice 17) | `user_id = auth.uid() and private.ws_role(workspace_id) is not null`: the owner's own, while they are an active member of the workspace | AC-83, AC-85 |
+| `thread_follow` | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private to the person; a thread they can no longer read drops out of the Threads view, its count and Activity by RLS (Slice 18) | AC-87, AC-90, AC-21 |
 | `attachment` | `status = 'attached' and private.can_read_channel(channel_id)`: whoever can read the message sees its files; unattached uploads are visible to nobody through the API (the composer shows a local preview) | AC-57 |
 | `attachment_cleanup` | never | AC-57 |
 | `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
@@ -570,7 +647,7 @@ All topics are **private** (clients join with `config: { private: true }`).
 | `user:{uuid}` | `uuid = auth.uid()` | never (server only) |
 | `workspace:{uuid}` | `private.ws_role(uuid) is not null` | `extension = 'presence'` and same check |
 
-`dnd.changed` (Slice 11), `status.changed` (Slice 13) and `workspace.renamed` (Slice 14) are sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read`, `mute.changed`, `saved.changed` and `access.changed` (Slice 14).
+`dnd.changed` (Slice 11), `status.changed` (Slice 13) and `workspace.renamed` (Slice 14) are sent by the database to `workspace:{uuid}`; clients still can't send there except presence. `user:{uuid}` also carries `activity.created`, `activity.read`, `mute.changed`, `saved.changed`, `access.changed` (Slice 14) and `thread.changed` (Slice 18).
 
 Realtime checks these once, when a client joins a topic (and when its token refreshes), with a probe row that has only `topic` and `extension`. A send policy therefore can't depend on `event` or `payload`; that is why typing has its own topic (ADR-0015).
 
@@ -583,12 +660,13 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `message` insert | `message.created` | `channel:{channel_id}` | `messageId, parentId, authorId, seq, changeSeq` |
 | `message` update (edit, delete, reply count) | `message.updated` / `message.deleted` | `channel:{channel_id}` | `messageId, parentId, changeSeq` |
 | `channel_member` insert / delete | `membership.changed` | `user:{user_id}` | `channelId, change: added \| removed` |
-| `channel_member` update of `last_read_seq` | `read_state.updated` | `user:{user_id}` | `channelId, lastReadSeq` |
+| `channel_member` update of `last_read_seq` | `read_state.updated` | `user:{user_id}` | `channelId, lastReadSeq`, plus `back: true` only when the position moved back ("Mark unread", Slice 18, ADR-0026) |
 | `message_mention` insert | `mention.created` | `user:{user_id}` | `messageId, channelId` |
 | `reaction` insert / delete | `reaction.changed` | `channel:{channel_id}` | `messageId` |
 | `channel_member` insert / delete of a direct message | `participants.changed` | `channel:{channel_id}` | `channelId` |
 | `message` insert in a direct message | `dm.message.created`, once per other participant | `user:{participant_id}` | `channelId, messageId, parentId, authorId, seq, changeSeq` (the sidebar can't subscribe to every conversation: Q-S9-20) |
-| `message` insert of a reply | `activity.created`, once per person in the thread (its author and everyone who replied) other than the replier | `user:{person_id}` | `messageId, channelId` (the feed is re-read under RLS; a person who can no longer read the channel gets an id and nothing else) |
+| `message` insert of a reply | `activity.created`, once per person following the thread (`thread_follow`; the thread's author unless they unfollowed it, Slice 18) other than the replier; before Slice 18, its author and everyone who replied | `user:{person_id}` | `messageId, channelId` (the feed is re-read under RLS; a person who can no longer read the channel gets an id and nothing else) |
+| `thread_follow` insert, update or delete (Slice 18) | `thread.changed` | `user:{user_id}` | `threadId` (the Threads view, its count and the Follow buttons re-read under RLS) |
 | `activity_read` insert | `activity.read` | `user:{user_id}` | `messageId` |
 | `channel_mute` insert / delete | `mute.changed` | `user:{user_id}` | `channelId, muted` |
 | `do_not_disturb` insert / update / delete, and `dnd_schedule` insert / update | `dnd.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
@@ -597,6 +675,7 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `message` insert (kind `user` or `system`) | `message.created` also carries `kind` (Slice 13): clients skip a `system` line for unread counts and re-read the channel view for it (the topic changed) | `channel:{channel_id}` | as above plus `kind` |
 | `message_pin` insert / delete | `pin.changed` | `channel:{channel_id}` | `messageId` |
 | `saved_message` insert / delete | `saved.changed` | `user:{user_id}` | `messageId` |
+| `set_sidebar_star`, `create_sidebar_section`, `rename_sidebar_section`, `delete_sidebar_section`, `move_to_sidebar_section`, `set_sidebar_collapsed` when something changed (Slice 17; sent by the function, not a trigger, so a section delete sends one event, not one per placement) | `sidebar.changed` | `user:{actor}` | `workspaceId` |
 | `user_status` insert / update / delete | `status.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
 | `reminder` fired by `run_timers` (Slice 19) | `reminder.fired` | `user:{user_id}` | `reminderId, messageId, channelId` (the tab reads the message under RLS before a notification, ADR-0019) |
 | `scheduled_message` or `reminder` insert / update / delete (Slice 19) | `timers.changed` | `user:{owner}` | `kind: scheduled \| reminder, timerId` |
@@ -628,9 +707,12 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
 | R2-14 | `slice13_profiles_pins_saved` | `profile.title` / `time_zone`, `user_status`, `message_pin`, `saved_message` (RLS, SELECT-only grants), `message.kind` / `system_text`, `update_profile`, `set_status`, `clear_status`, `pin_message`, `unpin_message`, `save_message`, `unsave_message`; `update_channel_topic`, `post_message`, `edit_message`, `delete_message`, `private.reaction_target`, `sidebar_state` and the `message.created` trigger replaced; cleanup and broadcast triggers (Release 2, Slice 13; expand only: new columns have defaults) |
 | R2-15 | `slice14_settings` | `profile` avatar, theme, density and notification columns, `workspace_member.last_active_at`, `workspace_member_deactivated`, `channel_member_dormant`, `dnd_schedule`, bucket `avatars`, `set_member_role`, `set_member_status`, `touch_member`, `list_members`, `rename_workspace`, `set_avatar`, `clear_avatar`, `update_preferences`, `set_dnd_schedule`, `private.can_see_person`, `private.sees_deactivated`, policy changes, `accept_invitation` guard (Release 2, Slice 14; file `20261129150000`) |
+| R2-16 | `slice15_invite_links` | `channel_invite_link` (RLS, SELECT-only grant without `token_hash`), `invitation.invite_link_id`, `create_invite_link`, `revoke_invite_link`, `invite_link_lookup`, `redeem_invite_link`, `request_link_invitation`; `accept_invitation` replaced (channels for any role, link use counted) (Slice 15, ADR-0022; expand only) |
+| R2-17 | `slice17_sidebar_sections` | `sidebar_section`, `sidebar_star`, `sidebar_placement`, `sidebar_collapsed` (each with RLS and SELECT-only grants), `set_sidebar_star`, `create_sidebar_section`, `rename_sidebar_section`, `delete_sidebar_section`, `move_to_sidebar_section`, `set_sidebar_collapsed`, `private.sidebar_changed` (Slice 17, ADR-0024; file `20261203100000`; expand only) |
+| F-18a | `slice18_thread_follows` | `thread_follow` (RLS, SELECT-only grant, backfill), `thread_follow_on_reply` and `thread_follow_on_mention` triggers, `set_thread_follow`, `mark_thread_read`, `mark_unread`, `mark_conversations_read`, `unread_conversations`, `followed_threads`, `thread_unread_count`, `thread.changed`; `private.read_state_updated_broadcast` replaced (adds `back`) (Slice 18, ADR-0026; file `20261203200000`; expand only) |
+| F-18b | `slice18_activity_follows` | `activity_feed` and `private.activity_created_broadcast` replaced: thread replies follow `thread_follow` (AC-51, AC-90; file `20261203210000`; same signatures) |
 | F-19 | `slice19_timers` (file `20261203300000`) | `scheduled_message`, `reminder` (RLS, SELECT-only grants), `schedule_message`, `update_scheduled_message`, `send_scheduled_now`, `delete_scheduled_message`, `set_reminder`, `cancel_reminder`, `mark_reminders_read`, `run_timers`, `reminder_feed`, `reminder_unread_count`, `private.fire_scheduled`, the `timers.changed` triggers; `pg_cron` enabled and two jobs scheduled. **No existing function replaced** (Slice 19, ADR-0025; expand only) |
 | F-19b | `slice19_timers_event_key` (file `20261203300100`) | `private.timers_broadcast` replaced: the event's row id is `timerId`, because the app reads a broadcast's `id` as Realtime's delivery id |
-| R2-16 | `slice15_invite_links` | `channel_invite_link` (RLS, SELECT-only grant without `token_hash`), `invitation.invite_link_id`, `create_invite_link`, `revoke_invite_link`, `invite_link_lookup`, `redeem_invite_link`, `request_link_invitation`; `accept_invitation` replaced (channels for any role, link use counted) (Slice 15, ADR-0022; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

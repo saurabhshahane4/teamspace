@@ -6,7 +6,7 @@ import { decideOwnState } from "@/lib/authz/authorize";
 import { createServiceClient } from "@/lib/supabase/service";
 import { idFrom } from "@/lib/timers/server";
 
-// docs/api.md §3.5c · DELETE /api/reminders/:id → 204 (AC-94). Idempotent, and nothing to audit:
+// docs/api.md §3.5e · DELETE /api/reminders/:id → 204 (AC-94). Idempotent, and nothing to audit:
 // cancel_reminder deletes only the caller's own row, so the answer is the same whether or not the
 // id exists or is someone else's (as un-saving, Q-S13-13). A person can always cancel a reminder,
 // even on a message they can no longer read.

@@ -9,7 +9,7 @@ import type { AuditAction } from "@/lib/contracts/audit";
 import type { ErrorCode } from "@/lib/contracts/errors";
 import type { Database } from "@/lib/supabase/database.types";
 
-// Slice 19 route helpers (docs/api.md §3.5c). Every refusal, from authorize() or from the SQL
+// Slice 19 route helpers (docs/api.md §3.5e). Every refusal, from authorize() or from the SQL
 // function, is audited the same way before answering (security rule 1, Q-S13-18 pattern), without
 // message text.
 

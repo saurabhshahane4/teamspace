@@ -11,7 +11,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { ACME, FINANCE, GENERAL, PRIYA, params, post, send, sessionFor } from "./support/http";
 import { createTestUser } from "./support/users";
 
-// Slice 19 (docs/plans/slice-19.md §3.4) · /api/scheduled and /api/reminders (docs/api.md §3.5c).
+// Slice 19 (docs/plans/slice-19.md §3.4) · /api/scheduled and /api/reminders (docs/api.md §3.5e).
 // AC-93, AC-94. The author is a workspace member made for the test, so the seed users' posting
 // rate limit isn't touched. The timer is called directly (`run_timers`), never waited for.
 

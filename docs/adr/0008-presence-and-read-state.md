@@ -17,7 +17,7 @@ Members show online or away, away after 10 minutes of inactivity (AC-24). Unread
 **Read state (A5).**
 - `channel_member.last_read_seq`, stored in Postgres per user per channel.
 - Unread count = top-level messages with `seq > last_read_seq`, not your own and not deleted. Shown as "99+" above 99. One SQL function, `sidebar_state(workspace_id)`, returns every channel's unread and mention counts on load. After that, the client updates counts from `message.created` events.
-- Opening a channel calls `POST /api/channels/:id/read { seq }`, which only ever moves the value forward. A trigger sends `read_state.updated` to `user:{id}`, so every tab and device clears the count.
+- Opening a channel calls `POST /api/channels/:id/read { seq }`, which only ever moves the value forward (Slice 18: "Mark unread" moves it back through its own function, ADR-0026). A trigger sends `read_state.updated` to `user:{id}`, so every tab and device clears the count.
 - The "New messages" line is placed at the first `seq > last_read_seq`, using the value from when the visit started. The client keeps that value for the whole visit (AC-27).
 - Mentions: `message_mention.seen_at` is set when the message comes into view, in the channel or the thread. The mention badge counts unseen mentions and syncs through `user:{id}`.
 

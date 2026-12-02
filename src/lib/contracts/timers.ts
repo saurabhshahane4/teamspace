@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Slice 19 contracts (docs/api.md §3.5c, §6; docs/plans/slice-19.md; ADR-0025): scheduled messages
+// Slice 19 contracts (docs/api.md §3.5e, §6; docs/plans/slice-19.md; ADR-0025): scheduled messages
 // (AC-93) and reminders (AC-94). The browser works out preset times in the reader's time zone and
 // sends an ISO time; the database checks the same limits again.
 

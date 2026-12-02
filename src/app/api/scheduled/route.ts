@@ -7,7 +7,7 @@ import { checkTimerTime, ScheduleMessageBody } from "@/lib/contracts/timers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { deny, Refused, ScheduledJson } from "@/lib/timers/server";
 
-// docs/api.md §3.5c · POST /api/scheduled { channelId, parentId?, body, sendAt, requestId } → 201
+// docs/api.md §3.5e · POST /api/scheduled { channelId, parentId?, body, sendAt, requestId } → 201
 // ScheduledMessage (200 with the same one when requestId repeats). AC-93. Handler order is security
 // rule 1: requireUser → Zod → authorize("channel.post") → on deny writeAudit("scheduled.denied") +
 // apiError → rpc("schedule_message"). Posting is checked again when it sends (ADR-0025).

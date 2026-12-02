@@ -96,6 +96,13 @@ As listed in ADR-0005. The AC-14 set: `channel.post_denied` (c3) and `channel.ad
 | `invite_link.denied` | denied | channel | A non-admin tried to create or revoke a link (`reason`: `forbidden_role`) |
 | `invitation.created` | allowed | workspace | Also written for an invitation requested through a link, with `metadata.inviteLinkId`; the email is never written |
 
+**Slice 18 (Unreads and Threads, ADR-0026).** Denials only, written by the route; following, reading and marking unread succeed without a row (they change only the person's own state).
+
+| Action | Outcome | Target | When |
+|---|---|---|---|
+| `thread.follow_denied` | denied | message | A follow or unfollow was refused (`reason`: `message_not_found`, `validation_failed`; `metadata.operation`) |
+| `message.unread_denied` | denied | message | "Mark unread" was refused (`reason`: `message_not_found`, `validation_failed`, `not_a_member`) |
+
 ---
 
 ## 5. Test strategy
@@ -165,6 +172,15 @@ Seed users (data-model §9) × tables × operations. For each cell the test asse
 | Invited guest | only in their invited channels and conversations | not listed | not listed | none | only for people they share a channel with |
 | Outsider to the workspace | nothing | nothing | nothing | none | none |
 
+**Unreads and Threads (Slice 18, AC-86 to AC-90, ADR-0026).** `unread_conversations`, `followed_threads` and `thread_unread_count` are `security invoker`, so their matrix is the policies' on `channel_member`, `message`, `channel` and `thread_follow`; `unreads_threads.test.sql` asserts each role's rows, and that `followed_threads` returns exactly the caller's own selects. `thread_follows.test.sql` covers the follow rules and the table; `activity_follows.test.sql` covers AC-51 items and `activity.created` following follows:
+
+| Caller | Conversations and threads they are in | A private channel they were removed from, or never joined | A DM they're not in | Another person's follows | Muted conversation |
+|---|---|---|---|---|---|
+| Member | listed | **not listed** (the follow row stays, hidden by RLS, and returns with access) | not listed | none | Unreads: only with an unseen mention; Threads: listed, not unread |
+| **Admin, not a member** | listed if in them | **not listed** (no override) | **not listed** | none | as member |
+| Invited guest | only their channels and conversations | not listed | not listed | none | as member |
+| Anonymous | cannot execute the functions; no rows of `thread_follow` | | | | |
+
 ### 5.4 AC-14 test map
 
 | Condition | Layer | Test |
@@ -216,6 +232,7 @@ Slices are vertical: database → API → UI → tests, each deployable. Course 
 | **17 · Sidebar sections** (after R2) | Arrange the sidebar | AC-83, AC-84, AC-85 | New personal tables ship with RLS and pgTAP (a person sees only their own rows; a conversation they lost access to drops out); writes through `/api`; e2e across two tabs |
 | **18 · Unreads and Threads** (after R2) | Catch up in one place | AC-86, AC-87, AC-88, AC-89, AC-90 | Views return only what the reader can read now (RLS matrix rows per role); follow rules tested in pgTAP; mark unread syncs across tabs e2e |
 | **19 · Composer and timers** (after R2) | Write faster, send later | AC-91, AC-92, AC-93, AC-94 | ADR-0025; the timer posts through the same checks as a normal post (pgTAP: a removed or deactivated author's message isn't posted); reminders dropped after access is lost; composer toolbar and emoji list keyboard and axe checks |
+| **20 · Visual polish** (after R2) | Look finished | AC-95, AC-96, AC-97, AC-98, AC-99, AC-100, AC-101, AC-102 | ADR-0027; highlighter unit-tested against HTML injection (as Slice 8's renderer); emoji-only and relative-time rules unit-tested; hover card, toasts and jump bars keyboard and axe checks; reduced-motion e2e; no new readable data (hover card matches SCR-17) |
 | **Hardening** (Week 5–6) | Ready for production | NFR-01–NFR-10 | Load test, security review, threat model, runbook, production deploy with rollback drill |
 
 Slice 1 comes before the general messaging work on purpose: it is the course's running example and exercises every layer of the permission model.

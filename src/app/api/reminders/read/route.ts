@@ -6,7 +6,7 @@ import { decideOwnState } from "@/lib/authz/authorize";
 import { RemindersReadBody } from "@/lib/contracts/timers";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// docs/api.md §3.5c · POST /api/reminders/read { reminderIds } → 204 (AC-94): the Activity
+// docs/api.md §3.5e · POST /api/reminders/read { reminderIds } → 204 (AC-94): the Activity
 // "Reminder" items that were opened. Only the caller's own fired reminders change; other ids are
 // ignored, so nothing is learnt and nothing is audited (as POST /api/activity/read). Idempotent.
 const RpcResult = z.object({ ok: z.literal(true), changed: z.number().int() });

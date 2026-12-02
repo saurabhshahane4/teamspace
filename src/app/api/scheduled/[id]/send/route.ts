@@ -6,7 +6,7 @@ import { messageById } from "@/lib/messages/read";
 import { createServiceClient } from "@/lib/supabase/service";
 import { deny, idFrom, Refused } from "@/lib/timers/server";
 
-// docs/api.md §3.5c · POST /api/scheduled/:id/send → 201 Message (200 when it was already sent).
+// docs/api.md §3.5e · POST /api/scheduled/:id/send → 201 Message (200 when it was already sent).
 // AC-93 "Send now". requireUser → authorizeScheduled (the author only) → on deny writeAudit +
 // apiError → rpc("send_scheduled_now"), which posts through post_message as the author: the same
 // checks as a normal post, now. A refusal (they left, lost access, were deactivated) marks the

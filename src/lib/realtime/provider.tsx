@@ -261,7 +261,7 @@ const UserEventsContext = createContext<UserEvents | null>(null);
 
 /** Everything the user's own topic carries (data-model §7.2). */
 const USER_EVENTS =
-  "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created,activity.created,activity.read,mute.changed,saved.changed,access.changed" +
+  "membership.changed,mention.created,read_state.updated,join_request.decided,dm.message.created,activity.created,activity.read,mute.changed,saved.changed,access.changed,sidebar.changed,thread.changed" +
   // Slice 19 (AC-93, AC-94)
   ",reminder.fired,timers.changed";
 

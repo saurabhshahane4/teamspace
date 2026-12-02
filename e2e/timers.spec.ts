@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
+import { chooseMessageAction } from "./support/message-actions";
 import {
   channelPath,
   composer,
@@ -151,11 +152,15 @@ test.describe("composer and timers @smoke", () => {
     await page.goto(channelPath(channel.id));
     await live(page);
 
+    // Slice 16's More menu (AC-80) has the item; it opens the reminder dialog.
     const message = row(page, text);
-    await message.hover();
-    await message.getByRole("button", { name: "Remind me about this message" }).click();
-    await page.getByRole("menuitem", { name: /In 20 minutes/ }).click();
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    await chooseMessageAction(message, "Remind me about this");
+    const dialog = page.getByRole("dialog", { name: "Remind me about this message" });
+    await expect(dialog.getByRole("button", { name: /In 20 minutes/ })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await dialog.getByRole("button", { name: /In 20 minutes/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "I'll remind you" })).toBeAttached();
 
     await page.goto(scheduledPath);
     const pending = page.locator("[data-reminder-item]", { hasText: text });
