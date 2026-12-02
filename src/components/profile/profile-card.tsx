@@ -8,14 +8,20 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import { Avatar } from "@/components/channel/message-list";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
 import { usePresence } from "@/lib/presence/provider";
+import { useIsDeactivated } from "@/lib/profile/deactivated";
+import { canMessage, cardPosition, HOVER_CLOSE_MS, HOVER_OPEN_MS } from "@/lib/profile/hover-card";
 import { describeClear } from "@/lib/profile/status";
 import { browserTimeZone, compareToViewer, formatLocalTime } from "@/lib/profile/time";
 import { useSupabase } from "@/lib/realtime/provider";
@@ -28,6 +34,86 @@ import { useSupabase } from "@/lib/realtime/provider";
 interface CardApi {
   /** Opens the card for a person; `opener` gets the focus back when it closes. */
   open: (person: { id: string; name: string }, opener?: HTMLElement | null) => void;
+  workspaceId: string;
+  viewerId: string;
+  viewerRole: WorkspaceRole;
+  /** AC-99: the hover card's reads, kept for the page (the same loader as the card's). */
+  preview: (personId: string) => Promise<Preview>;
+}
+
+/** What the hover card shows: the SCR-17 read, plus whether AC-44 allows a direct message. */
+type Preview = Read & { sharesChannel?: boolean };
+
+/**
+ * SCR-17's read of a person, as the viewer (RLS): no profile row means "not available" (AC-09).
+ * Shared by the profile card and the hover card (AC-99), so neither shows more than the other.
+ */
+async function loadPerson(
+  supabase: ReturnType<typeof useSupabase>,
+  workspaceId: string,
+  personId: string,
+): Promise<Read> {
+  const [profile, member] = await Promise.all([
+    supabase
+      .from("profile")
+      .select("display_name, avatar_color, title, time_zone")
+      .eq("id", personId)
+      .maybeSingle(),
+    supabase
+      .from("workspace_member")
+      .select("role")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", personId)
+      .maybeSingle(),
+  ]);
+  if (profile.error) return { state: "error" };
+  if (!profile.data) return { state: "unavailable" };
+  return {
+    state: "ready",
+    displayName: profile.data.display_name,
+    avatarColor: profile.data.avatar_color,
+    title: profile.data.title,
+    timeZone: profile.data.time_zone,
+    role: member.data?.role ?? null,
+  };
+}
+
+/** Whether the viewer and the person are both in some channel the viewer can see (AC-44). */
+async function sharesAChannel(
+  supabase: ReturnType<typeof useSupabase>,
+  viewerId: string,
+  personId: string,
+): Promise<boolean> {
+  const [mine, theirs] = await Promise.all([
+    supabase.from("channel_member").select("channel_id").eq("user_id", viewerId),
+    supabase.from("channel_member").select("channel_id").eq("user_id", personId),
+  ]);
+  if (mine.error || theirs.error) return false;
+  const own = new Set((mine.data ?? []).map((row) => row.channel_id));
+  return (theirs.data ?? []).some((row) => own.has(row.channel_id));
+}
+
+/** POST /api/workspaces/:wsId/dms: the conversation's id, or the words for a failure (AC-42). */
+async function startDirectMessage(
+  workspaceId: string,
+  personId: string,
+): Promise<{ id: string } | { error: string }> {
+  try {
+    const response = await fetch(`/api/workspaces/${workspaceId}/dms`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ userIds: [personId] }),
+    });
+    if (response.ok) return { id: ((await response.json()) as { id: string }).id };
+    return {
+      error:
+        response.status === 404
+          ? "You can't message that person."
+          : "Couldn't start a conversation. Try again.",
+    };
+  } catch {
+    return { error: "Couldn't start a conversation. Try again." };
+  }
 }
 
 const ProfileCardContext = createContext<CardApi | null>(null);
@@ -54,22 +140,51 @@ type Read =
 export function ProfileCardProvider({
   workspaceId,
   viewerId,
+  viewerRole = "member",
   children,
 }: {
   workspaceId: string;
   viewerId: string;
+  /** AC-99: who may be offered "Message" depends on the viewer's role too (AC-44). */
+  viewerRole?: WorkspaceRole;
   children: ReactNode;
 }) {
+  const supabase = useSupabase();
   const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const previews = useRef(new Map<string, Promise<Preview>>());
   const api = useMemo<CardApi>(
     () => ({
       open: (person, from) => {
         opener.current = from ?? (document.activeElement as HTMLElement | null);
         setTarget(person);
       },
+      workspaceId,
+      viewerId,
+      viewerRole,
+      preview: (personId) => {
+        let found = previews.current.get(personId);
+        if (!found) {
+          found = (async (): Promise<Preview> => {
+            const read = await loadPerson(supabase, workspaceId, personId);
+            if (read.state !== "ready") return read;
+            // AC-44's shared-channel rule only matters when a guest is involved.
+            const needsChannel = viewerRole === "guest" || read.role === "guest";
+            const sharesChannel = needsChannel
+              ? await sharesAChannel(supabase, viewerId, personId)
+              : false;
+            return { ...read, sharesChannel };
+          })().catch((): Preview => ({ state: "error" }));
+          previews.current.set(personId, found);
+          // A failure isn't kept: the next hover tries again.
+          void found.then((read) => {
+            if (read.state === "error") previews.current.delete(personId);
+          });
+        }
+        return found;
+      },
     }),
-    [],
+    [supabase, workspaceId, viewerId, viewerRole],
   );
   const close = useCallback(() => {
     setTarget(null);
@@ -83,7 +198,10 @@ export function ProfileCardProvider({
   );
 }
 
-/** A person's name as a button that opens their card (keyboard: Enter or Space). */
+/**
+ * A person's name as a button that opens their card (keyboard: Enter or Space). AC-99: hovering it
+ * (after a short delay) or reaching it with the keyboard shows the hover card.
+ */
 export function ProfileButton({
   userId,
   name,
@@ -94,22 +212,41 @@ export function ProfileButton({
   className?: string;
 }) {
   const card = useProfileCard();
+  const { setAnchor, ...hover } = useHoverCard();
   if (!card) return <span className={className}>{name}</span>;
   return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={(event) => card.open({ id: userId, name }, event.currentTarget)}
-      className={`min-w-0 truncate rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${className}`}
+    <span
+      role="presentation"
+      className="inline-flex min-w-0"
+      onPointerEnter={hover.onPointerEnter}
+      onPointerLeave={hover.onPointerLeave}
+      onBlur={hover.onBlur}
+      onKeyDown={hover.onKeyDown}
     >
-      {name}
-    </button>
+      <button
+        ref={setAnchor}
+        type="button"
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          hover.close();
+          card.open({ id: userId, name }, event.currentTarget);
+        }}
+        onFocus={hover.onFocus}
+        className={`min-w-0 truncate rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${className}`}
+      >
+        {name}
+      </button>
+      {hover.open && hover.anchor && (
+        <HoverCard person={{ id: userId, name }} anchor={hover.anchor} onClose={hover.close} />
+      )}
+    </span>
   );
 }
 
 /**
  * An avatar that opens the person's card on a click. A pointer shortcut only: the name beside it is
- * a button and the keyboard route to the same card, so the avatar has no tab stop of its own.
+ * a button and the keyboard route to the same card, so the avatar has no tab stop of its own. AC-99:
+ * hovering it shows the hover card.
  */
 export function ProfileAvatar({
   userId,
@@ -121,17 +258,249 @@ export function ProfileAvatar({
   children: ReactNode;
 }) {
   const card = useProfileCard();
+  const { setAnchor, ...hover } = useHoverCard();
   if (!card) return <>{children}</>;
   return (
     <span
       role="presentation"
-      onClick={() => card.open({ id: userId, name }, null)}
-      className="flex shrink-0 cursor-pointer self-start"
+      className="flex shrink-0 self-start"
+      onPointerEnter={hover.onPointerEnter}
+      onPointerLeave={hover.onPointerLeave}
+      onBlur={hover.onBlur}
+      onKeyDown={hover.onKeyDown}
     >
-      {children}
+      <span
+        ref={setAnchor}
+        role="presentation"
+        onClick={() => {
+          hover.close();
+          card.open({ id: userId, name }, null);
+        }}
+        className="flex shrink-0 cursor-pointer self-start"
+      >
+        {children}
+      </span>
+      {hover.open && hover.anchor && (
+        <HoverCard person={{ id: userId, name }} anchor={hover.anchor} onClose={hover.close} />
+      )}
     </span>
   );
 }
+
+/**
+ * AC-99 · when the hover card is open: a mouse resting on the trigger for `HOVER_OPEN_MS`, or the
+ * keyboard focusing it (`:focus-visible`). It stays while the pointer or focus is on the trigger or
+ * the card (both inside one wrapper), and closes with Esc, which hands focus back to the trigger.
+ * Touch never opens it: a tap is a click, which opens SCR-17.
+ */
+function useHoverCard() {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  // A change waiting for its delay; a newer one (or none) cancels it.
+  const [pending, setPending] = useState<{ next: boolean; ms: number } | null>(null);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => {
+      setOpen(pending.next);
+      setPending(null);
+    }, pending.ms);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  const set = useCallback((next: boolean, ms: number) => {
+    if (ms > 0) return setPending({ next, ms });
+    setPending(null);
+    setOpen(next);
+  }, []);
+  const close = useCallback(() => set(false, 0), [set]);
+  return {
+    open,
+    anchor,
+    setAnchor,
+    close,
+    onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType === "mouse") set(true, open ? 0 : HOVER_OPEN_MS);
+    },
+    onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType === "mouse") set(false, HOVER_CLOSE_MS);
+    },
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      if (event.currentTarget.matches(":focus-visible")) set(true, 0);
+    },
+    /** Focus left the trigger and the card together. */
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) set(false, 0);
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key !== "Escape" || !open) return;
+      // Esc closes the card only; it doesn't also mark the conversation read (AC-63).
+      event.preventDefault();
+      event.stopPropagation();
+      set(false, 0);
+      anchor?.focus();
+    },
+  };
+}
+const CARD_SIZE = { width: 288, height: 240 };
+
+/**
+ * AC-99 · the card itself: avatar with presence, name, guest or deactivated label, title, status,
+ * local time (AC-59), "Message" where AC-44 allows it and "View profile" (SCR-17). Nothing the
+ * profile card doesn't show. Fixed to the window, so a scrolling list doesn't clip it; it sits in
+ * the DOM right after its trigger, so Tab reaches its buttons next.
+ */
+function HoverCard({
+  person,
+  anchor,
+  onClose,
+}: {
+  person: { id: string; name: string };
+  /** The name or avatar it belongs to. */
+  anchor: HTMLElement;
+  onClose: () => void;
+}) {
+  const card = useProfileCard()!;
+  const router = useRouter();
+  const presence = usePresence();
+  const deactivated = useIsDeactivated(person.id);
+  const [read, setRead] = useState<Preview>({ state: "loading" });
+  const [now] = useState(() => new Date());
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const element = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let current = true;
+    void card.preview(person.id).then((result) => {
+      if (current) setRead(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [card, person.id]);
+
+  // Placed under (or over) the trigger once its height is known; a scroll anywhere closes it, as
+  // it would otherwise float away from its name.
+  useLayoutEffect(() => {
+    const rect = anchor.getBoundingClientRect();
+    const height = element.current?.offsetHeight ?? CARD_SIZE.height;
+    const next = cardPosition(
+      rect,
+      { width: window.innerWidth, height: window.innerHeight },
+      { width: CARD_SIZE.width, height },
+    );
+    setPlace((current) =>
+      current && current.left === next.left && current.top === next.top ? current : next,
+    );
+  }, [anchor, read.state]);
+  useEffect(() => {
+    const onScroll = (event: Event) => {
+      if (!element.current?.contains(event.target as Node)) onClose();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return () => window.removeEventListener("scroll", onScroll, true);
+  }, [onClose]);
+
+  const own = person.id === card.viewerId;
+  const name = read.state === "ready" ? read.displayName : person.name;
+  const status = presence?.customStatusOf(person.id) ?? null;
+  const message =
+    read.state === "ready" &&
+    canMessage({
+      own,
+      deactivated,
+      viewerRole: card.viewerRole,
+      targetRole: read.role,
+      sharesChannel: read.sharesChannel ?? false,
+    });
+
+  async function startMessage() {
+    setFailure(null);
+    const result = await startDirectMessage(card.workspaceId, person.id);
+    if ("error" in result) return setFailure(result.error);
+    onClose();
+    router.push(`/w/${card.workspaceId}/c/${result.id}`);
+    router.refresh();
+  }
+
+  return (
+    <div
+      ref={element}
+      role="group"
+      aria-label={`Profile preview: ${name}`}
+      data-hover-card={person.id}
+      style={place ? { left: place.left, top: place.top } : { visibility: "hidden" }}
+      className="menu-motion fixed z-50 flex w-72 flex-col gap-200 rounded-lg border border-ink-muted/30 bg-surface p-300 text-left text-ink shadow-menu"
+    >
+      <div className="flex items-start gap-200">
+        <Avatar
+          name={name}
+          color={read.state === "ready" ? read.avatarColor : 1}
+          userId={read.state === "ready" ? person.id : undefined}
+        />
+        <div className="min-w-0">
+          <p className="body-strong truncate">{name}</p>
+          <p className="flex flex-wrap gap-100">
+            {read.state === "ready" && read.role === "guest" && (
+              <span className="small rounded-sm border border-ink-muted px-100 text-ink-muted">
+                Guest
+              </span>
+            )}
+            {deactivated && <span className="small text-ink-muted">(deactivated)</span>}
+          </p>
+          {read.state === "ready" && read.title && (
+            <p className="small truncate text-ink-muted">{read.title}</p>
+          )}
+        </div>
+      </div>
+      {read.state === "loading" && <p className="small text-ink-muted">Loading profile</p>}
+      {read.state === "unavailable" && <p className="small">This profile isn&apos;t available.</p>}
+      {read.state === "error" && (
+        <p className="small text-danger">Couldn&apos;t load this profile.</p>
+      )}
+      {read.state === "ready" && (
+        <>
+          {status && (
+            <p className="small flex items-start gap-100" data-profile-status>
+              <span aria-hidden>{status.emoji}</span>
+              <span className="min-w-0 break-words">{status.text}</span>
+            </p>
+          )}
+          {read.timeZone && formatLocalTime(now, read.timeZone) && (
+            <p className="small text-ink-muted">
+              Local time <span className="text-ink">{formatLocalTime(now, read.timeZone)}</span>
+            </p>
+          )}
+        </>
+      )}
+      <div className="flex flex-wrap gap-200">
+        {message && (
+          <button type="button" className={PRIMARY_SM} onClick={() => void startMessage()}>
+            Message
+          </button>
+        )}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            onClose();
+            card.open(person, anchor);
+          }}
+          className="small flex h-control-sm items-center rounded-md border border-ink-muted px-200 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        >
+          View profile
+        </button>
+      </div>
+      {failure && (
+        <p role="alert" className="small text-danger">
+          {failure}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const PRIMARY_SM =
+  "small flex h-control-sm items-center rounded-md bg-accent px-200 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
 
 const PRIMARY =
   "flex h-control items-center justify-center gap-100 rounded-md bg-accent px-300 body-strong text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
@@ -202,35 +571,15 @@ function CardBody({
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const [profile, member] = await Promise.all([
-        supabase
-          .from("profile")
-          .select("display_name, avatar_color, title, time_zone")
-          .eq("id", person.id)
-          .maybeSingle(),
-        supabase
-          .from("workspace_member")
-          .select("role")
-          .eq("workspace_id", workspaceId)
-          .eq("user_id", person.id)
-          .maybeSingle(),
-      ]);
-      if (cancelled) return;
-      if (profile.error) return setRead({ state: "error" });
-      // No row: the viewer can't read this profile (AC-09), or it doesn't exist.
-      if (!profile.data) return setRead({ state: "unavailable" });
-      setRead({
-        state: "ready",
-        displayName: profile.data.display_name,
-        avatarColor: profile.data.avatar_color,
-        title: profile.data.title,
-        timeZone: profile.data.time_zone,
-        role: member.data?.role ?? null,
-      });
-    })().catch(() => {
-      if (!cancelled) setRead({ state: "error" });
-    });
+    // No profile row: the viewer can't read this profile (AC-09), or it doesn't exist.
+    loadPerson(supabase, workspaceId, person.id).then(
+      (result) => {
+        if (!cancelled) setRead(result);
+      },
+      () => {
+        if (!cancelled) setRead({ state: "error" });
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -245,29 +594,12 @@ function CardBody({
   async function message() {
     setMessaging(true);
     setFailure(null);
-    try {
-      const response = await fetch(`/api/workspaces/${workspaceId}/dms`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userIds: [person.id] }),
-      });
-      if (response.ok) {
-        const conversation = (await response.json()) as { id: string };
-        onClose();
-        router.push(`/w/${workspaceId}/c/${conversation.id}`);
-        router.refresh();
-        return;
-      }
-      setFailure(
-        response.status === 404
-          ? "You can't message that person."
-          : "Couldn't start a conversation. Try again.",
-      );
-    } catch {
-      setFailure("Couldn't start a conversation. Try again.");
-    } finally {
-      setMessaging(false);
-    }
+    const result = await startDirectMessage(workspaceId, person.id);
+    setMessaging(false);
+    if ("error" in result) return setFailure(result.error);
+    onClose();
+    router.push(`/w/${workspaceId}/c/${result.id}`);
+    router.refresh();
   }
 
   const own = person.id === viewerId;
