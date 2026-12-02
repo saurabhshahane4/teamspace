@@ -36,6 +36,11 @@
 | SCR-16 | Saved items | Page | Release 2 (Slice 13) | US-26 | — |
 | SCR-17 | Profile card | Dialog (shared) | Release 2 (Slice 13) | US-25 | — |
 | SCR-18 | Join by invite link | Page | Slice 15 | US-31 | — |
+| SCR-19 | Unreads | Main area | Slice 18 | US-34 | — |
+| SCR-20 | Threads | Main area | Slice 18 | US-35 | — |
+| SCR-21 | Scheduled (messages and reminders) | Main area | Slice 19 | US-37 | — |
+
+Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar sections), SCR-04 and SCR-05 (grouping, date dividers, action bar, header) and SCR-09 (header).
 
 **Layout:** SCR-02 is the frame for every signed-in screen. Its sidebar is always present, while SCR-04, SCR-09 and SCR-13 replace the main area. SCR-05 opens beside SCR-04. Modals open over the frame.
 
@@ -575,6 +580,21 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 - **ACs covered:** AC-75, AC-76, AC-77
 - **Components:** input, button, empty-state, icon (lock)
 - **Responsive:** single column at all widths; the page works signed out, so it has no sidebar.
+
+### SCR-19 · Unreads (Slice 18)
+
+- **Purpose:** catch up on every unread conversation in one place (AC-86).
+- **To be completed** in the Slice 18 plan pull request (`docs/plans/slice-18.md`), in this file's usual format: entry points, key elements, a states table with ACs, components, responsive behaviour.
+
+### SCR-20 · Threads (Slice 18)
+
+- **Purpose:** follow and answer the threads the person follows (AC-87, AC-90).
+- **To be completed** in the Slice 18 plan pull request.
+
+### SCR-21 · Scheduled (Slice 19)
+
+- **Purpose:** see, edit, send now, reschedule or delete scheduled messages, and cancel reminders (AC-93, AC-94).
+- **To be completed** in the Slice 19 plan pull request (`docs/plans/slice-19.md`).
 
 ## 4. Stretch screens (outline only)
 
