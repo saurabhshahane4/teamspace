@@ -2,6 +2,7 @@
 
 import { Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/navigation/provider";
 import { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "@/components/channel/message-list";
 import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
@@ -38,6 +39,7 @@ export function DmParticipantsDialog({
   onViewChange: (view: ChannelView) => void;
 }) {
   const router = useRouter();
+  const returnTo = useReturnTo(workspaceId);
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [adding, setAdding] = useState(false);
@@ -105,8 +107,9 @@ export function DmParticipantsDialog({
       if (response.ok) {
         reset();
         onClose();
-        // The workspace home opens the next channel; the conversation leaves the sidebar.
-        router.push(`/w/${workspaceId}`);
+        // AC-10: straight to the next channel (or the empty state after the last one), never
+        // through /w/:id's redirect, which blanks the screen until the channel arrives.
+        returnTo.leave(view.id);
         router.refresh();
         return;
       }

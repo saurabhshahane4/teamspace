@@ -3,6 +3,7 @@ import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { openMoreActions } from "./support/message-actions";
 import { channelPath, pair, postMessage, WORKSPACE } from "./support/notifications";
 import { privateChannel } from "./support/join-requests";
+import { frameGaps, watchFrame, watchNavigationsTo } from "./support/navigation";
 import { live, messages, row, stamp } from "./support/polish";
 import { sql } from "./support/users";
 
@@ -187,6 +188,41 @@ test.describe("conversation header and app frame @smoke", () => {
       "aria-current",
       "page",
     );
+  });
+
+  test("AC-82 c6 · Home goes straight back to the last conversation, never through /w/:id, without a blank frame", async ({
+    browser,
+  }) => {
+    const { b } = await pair(browser);
+    const mine = await privateChannel(b.page);
+    await b.page.goto(channelPath(mine.id));
+    await live(b.page);
+
+    await rail(b.page)
+      .getByRole("link", { name: /^Activity/ })
+      .click();
+    await expect(b.page).toHaveURL(new RegExp(`/w/${WORKSPACE}/activity`));
+    const home = rail(b.page).getByRole("link", { name: /^Home/ });
+    // A real link to the conversation, so it opens in a new tab as well.
+    await expect(home).toHaveAttribute("href", channelPath(mine.id));
+    // Unreads and Threads (AC-89) aren't conversations: Home still points at the last one.
+    for (const [name, path] of [
+      [/^Unreads/, "unreads"],
+      [/^Threads/, "threads"],
+      [/^Activity/, "activity"],
+    ] as const) {
+      await rail(b.page).getByRole("link", { name }).click();
+      await expect(b.page).toHaveURL(new RegExp(`/w/${WORKSPACE}/${path}`));
+      await expect(home).toHaveAttribute("href", channelPath(mine.id));
+    }
+    const workspacePage = watchNavigationsTo(b.page, `/w/${WORKSPACE}`);
+    await watchFrame(b.page);
+
+    await home.click();
+    await expect(b.page).toHaveURL(channelPath(mine.id));
+    await expect(b.page.getByRole("heading", { name: `#${mine.name}` })).toBeVisible();
+    expect(workspacePage()).toEqual([]);
+    expect(await frameGaps(b.page)).toBe(0);
   });
 
   for (const width of [360, 1280]) {

@@ -18,6 +18,7 @@ import { parseDensity, parseTheme } from "@/lib/settings/theme";
 import { AvatarsProvider } from "@/lib/profile/avatars";
 import { DeactivatedProvider } from "@/lib/profile/deactivated";
 import { MuteProvider } from "@/lib/notifications/mutes";
+import { ReturnToProvider } from "@/lib/navigation/provider";
 import { NotificationsProvider } from "@/lib/notifications/provider";
 import { PresenceProvider } from "@/lib/presence/provider";
 import { RealtimeProvider, UserEventsProvider } from "@/lib/realtime/provider";
@@ -170,21 +171,27 @@ export default async function WorkspaceLayout({
                               the window fills the screen and the rail's links sit at its top. */}
                             <RailMarksProvider initialHomeUnread={initialHomeUnread}>
                               <ReaderZoneProvider zone={profile?.time_zone ?? null}>
-                                <div className="flex h-dvh flex-col bg-chrome">
-                                  <TopBar workspaceId={workspaceId} workspaceName={workspaceName} />
-                                  <div className="flex min-h-0 flex-1">
-                                    <AppRail
+                                {/* AC-28, AC-10, AC-82: where Close, Back, Home and leaving go, never via /w/:id. */}
+                                <ReturnToProvider channels={channelStates ?? []}>
+                                  <div className="flex h-dvh flex-col bg-chrome">
+                                    <TopBar
                                       workspaceId={workspaceId}
                                       workspaceName={workspaceName}
                                     />
-                                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
-                                      {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
-                                      <NotificationPrompt />
-                                      <NarrowRail workspaceId={workspaceId} />
-                                      {children}
+                                    <div className="flex min-h-0 flex-1">
+                                      <AppRail
+                                        workspaceId={workspaceId}
+                                        workspaceName={workspaceName}
+                                      />
+                                      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
+                                        {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
+                                        <NotificationPrompt />
+                                        <NarrowRail workspaceId={workspaceId} />
+                                        {children}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
+                                </ReturnToProvider>
                               </ReaderZoneProvider>
                             </RailMarksProvider>
                           </ProfileCardProvider>

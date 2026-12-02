@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { SEED_PASSWORD, signIn } from "./support/auth";
+import { frameGaps, watchFrame, watchNavigationsTo } from "./support/navigation";
 
 // Slice 3 · SCR-06 members and settings, leaving and the SCR-02 empty state
 // (docs/plans/slice-3.md §3 PR 5). Tests that add or remove members work on channels they create
@@ -182,7 +183,7 @@ test.describe("channel members and settings @smoke", () => {
     await expect(page.locator("main header").getByText(topic)).toBeVisible();
   });
 
-  test("AC-10 · Priya leaves a private channel after the private warning; it leaves her sidebar", async ({
+  test("AC-10 c1 · Priya leaves a private channel after the private warning; it leaves her sidebar and #general opens without a blank frame", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -198,15 +199,20 @@ test.describe("channel members and settings @smoke", () => {
     await dialog.getByRole("button", { name: "Leave channel" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Leave #${name}?` });
     await expect(confirm.getByText("You'll need to be added again to return")).toBeVisible();
+    const workspacePage = watchNavigationsTo(page, `/w/${WORKSPACE}`);
+    await watchFrame(page);
     await confirm.getByRole("button", { name: "Leave" }).click();
 
-    // The next sidebar channel opens; the one she left is gone from the list.
-    await expect(page).not.toHaveURL(new RegExp(`/c/${id}$`));
-    await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
+    // The next sidebar channel (#general) opens in one navigation, never through /w/:id's
+    // redirect; the one she left is gone from the list.
+    await expect(page).toHaveURL(channelPath(GENERAL));
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: `${name} (private)` })).toHaveCount(0);
+    expect(workspacePage()).toEqual([]);
+    expect(await frameGaps(page)).toBe(0);
   });
 
-  test("AC-10 · leaving the last channel shows the empty state with Browse and Create", async ({
+  test("AC-10 c2 · leaving the last channel shows the empty state with Browse and Create, without a blank frame", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -232,13 +238,16 @@ test.describe("channel members and settings @smoke", () => {
     const confirm = page.getByRole("alertdialog", { name: "Leave #general?" });
     // Public channels don't carry the private warning.
     await expect(confirm.getByText("You'll need to be added again to return")).toHaveCount(0);
+    await watchFrame(page);
     await confirm.getByRole("button", { name: "Leave" }).click();
 
+    // One navigation to /w/:id, which renders the empty state itself (no redirect, no blank).
     await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE}$`));
     const main = page.getByRole("main");
     await expect(
       main.getByRole("heading", { name: "You're not in any channels yet" }),
     ).toBeVisible();
+    expect(await frameGaps(page)).toBe(0);
     await expect(main.getByRole("link", { name: "Browse channels" })).toBeVisible();
     await expect(main.getByRole("button", { name: "Create a channel" })).toBeVisible();
   });
