@@ -156,3 +156,18 @@ The owner asked what to build next "which will give Slack like feel visually fir
 | FF-7 | Out of scope for now | Link previews, custom emoji and message forwarding (still §3.4); huddles and calls; a "Later" list separate from Saved; sorting options for sidebar sections; recurring reminders. | Each needs its own AC; none is needed for the familiar feel |
 
 **Spec changes applied:** `docs/prd.md` → v1.5 (§2.2 rows, §3.3b, §4.16 to §4.19 with AC-78 to AC-94, AC-51 wording, §5 rows); `docs/screens.md` SCR-19 to SCR-21 (outline; each slice's plan pull request completes its screens); `docs/trd.md` §6; `docs/roadmap.md` Phase F.
+
+## 9. Visual polish (decided 2 December 2026)
+
+The owner picked eight items from a list of visual improvements (thread reply summary, big emoji, jump-to-recent, channel intro, hover cards, toasts, skeleton loaders and transitions, syntax-highlighted code) and asked to "plan first and then automatically start building unattended". The choices below were decided by Claude on the owner's behalf on 2 December 2026.
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| VP-1 | One slice or several? | One slice (20), one pull request, built by one agent from `dev` after Slices 16 to 19 merge. | Every item touches the message list, thread panel or shared UI that Slices 16 to 19 change; building after them avoids a second round of conflicts |
+| VP-2 | Schema changes? | None expected. The reply summary's repliers and last-reply time, and a channel's creator and creation time, come from data that's already readable under RLS; if a column or view is missing, add it in migration range `20261204100000`–`20261204199999`. | Keeps the slice UI-only and low risk |
+| VP-3 | How is code highlighted safely? | A tokenizer that returns tokens (for example Shiki's token API), rendered as React text elements with token colours mapped to semantic tokens; loaded lazily. Recorded in ADR-0027. | Security rule 7 forbids HTML rendering of message bodies |
+| VP-4 | Which actions get toasts? | Only actions with no visible result of their own (AC-100). Settings keep inline errors (AC-72). | Toasts for everything become noise |
+| VP-5 | Motion | At most 200 ms, from the motion tokens; none with reduced motion. | Accessibility (NFR-06) |
+| VP-6 | Out of scope for now | Sidebar theme presets, image gallery and lightbox, rich file cards, workspace icon, a mobile tab bar, a welcome tour, status presets. | Each needs its own AC; they were offered and not picked |
+
+**Spec changes applied:** `docs/prd.md` → v1.6 (§3.3c, §4.20 with AC-95 to AC-102, §5 row); `docs/trd.md` §6; `docs/roadmap.md` Phase F. Screens are updated in the Slice 20 plan pull request.
