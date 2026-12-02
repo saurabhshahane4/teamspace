@@ -26,21 +26,32 @@ export async function lookupInvitation(db: Db, tokenHash: string): Promise<Invit
   return InvitationLookup.parse(result);
 }
 
-/** `accept_invitation` for `userId`; its refusals become their error codes. */
+/**
+ * `accept_invitation` for `userId`; its refusals become their error codes. An invitation sent
+ * through an invite link (Slice 15, AC-76) also names the channel to open.
+ */
 export async function acceptInvitation(
   db: Db,
   userId: string,
   tokenHash: string,
   requestId: string,
-): Promise<void> {
+): Promise<{ workspaceId: string; channelId?: string }> {
   const { data, error } = await db.rpc("accept_invitation", {
     p_user: userId,
     p_token_hash: tokenHash,
     p_request_id: requestId,
   });
   if (error) throw error;
-  const result = z.union([z.object({ ok: z.literal(true) }).loose(), Failure]).parse(data);
+  const result = z
+    .union([
+      z
+        .object({ ok: z.literal(true), workspaceId: z.uuid(), channelId: z.uuid().optional() })
+        .loose(),
+      Failure,
+    ])
+    .parse(data);
   if (!result.ok) throw new ApiFailure(knownCode(result.code));
+  return { workspaceId: result.workspaceId, channelId: result.channelId };
 }
 
 /** The workspace's name for the email. */

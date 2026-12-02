@@ -4,6 +4,7 @@ import { mutation, parseBody } from "@/lib/api/handler";
 import { landingPath } from "@/lib/auth/landing";
 import { AcceptInvitationBody, type AcceptInvitationResult } from "@/lib/contracts/invitations";
 import { acceptInvitation, lookupInvitation } from "@/lib/invitations/server";
+import { channelPath } from "@/lib/invite-links/server";
 import { isTokenShape, tokenHashParam } from "@/lib/invitations/token";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -15,6 +16,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 //   email confirmed (the link proves it), the profile row made in the same request
 //   (data-model §4.1), then accept_invitation; if that fails the user is deleted again. Then
 //   they're signed in.
+// - Slice 15 (AC-76): an invitation sent through an invite link opens its channel; others land as
+//   before. A link used up since the email was sent answers 410 invite_link_expired.
 export const POST = mutation(async (request, { requestId, supabase }) => {
   const input = await parseBody(request, AcceptInvitationBody);
   if (!isTokenShape(input.token)) throw new ApiFailure("invitation_not_found");
@@ -23,11 +26,12 @@ export const POST = mutation(async (request, { requestId, supabase }) => {
   const invitation = await lookupInvitation(db, tokenHash);
 
   let userId: string;
+  let accepted: { workspaceId: string; channelId?: string };
   if (invitation.accountExists) {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw new ApiFailure("unauthenticated");
     userId = data.user.id;
-    await acceptInvitation(db, userId, tokenHash, requestId);
+    accepted = await acceptInvitation(db, userId, tokenHash, requestId);
   } else {
     const { displayName, password } = input;
     if (!displayName || !password) {
@@ -61,7 +65,7 @@ export const POST = mutation(async (request, { requestId, supabase }) => {
         avatar_color: 1 + Math.floor(Math.random() * 6),
       });
       if (profile.error) throw profile.error;
-      await acceptInvitation(db, userId, tokenHash, requestId);
+      accepted = await acceptInvitation(db, userId, tokenHash, requestId);
     } catch (error) {
       await db.auth.admin.deleteUser(userId);
       throw error;
@@ -74,6 +78,10 @@ export const POST = mutation(async (request, { requestId, supabase }) => {
     if (error) throw error;
   }
 
-  const body: AcceptInvitationResult = { redirectTo: await landingPath(supabase, userId) };
+  const body: AcceptInvitationResult = {
+    redirectTo: accepted.channelId
+      ? channelPath(accepted.workspaceId, accepted.channelId)
+      : await landingPath(supabase, userId),
+  };
   return NextResponse.json(body);
 });
