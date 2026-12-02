@@ -70,7 +70,7 @@ Unit: `arrange.test.ts` (`AC-83 c5`, `AC-84 c5`, `AC-85 c8`), `contracts/sidebar
 Playwright plus axe (`e2e/sidebar-sections.spec.ts`):
 - `AC-83 c7 · collapsing Channels keeps the open channel, persists across a reload and reaches a second tab` (@smoke)
 - `AC-84 c9 · the header star moves a channel to Starred; Unstar from its sidebar menu moves it back` (@smoke)
-- `AC-85 c16 · a personal section: create, Move to…, rename, delete`
+- `AC-85 c16 · a personal section: create, Move to…, rename, delete` (@smoke since the fix for main run 46963691909)
 
 ## 4. Definition of done (`docs/trd.md` §5.6)
 
