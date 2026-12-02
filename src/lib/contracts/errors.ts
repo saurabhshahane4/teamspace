@@ -15,6 +15,7 @@ export const ERRORS = {
   attachment_not_found: { status: 404, message: "File not found." },
   join_request_not_found: { status: 404, message: "Join request not found." },
   invitation_not_found: { status: 404, message: "This invitation link isn't valid." },
+  invite_link_not_found: { status: 404, message: "This invite link isn't valid." },
   workspace_not_found: { status: 404, message: "Workspace not found." },
   channel_name_taken: { status: 409, message: "That channel name is already taken." },
   already_member: { status: 409, message: "Already a member." },
@@ -24,6 +25,10 @@ export const ERRORS = {
   attachment_not_ready: { status: 409, message: "That file hasn't finished uploading." },
   limit_reached: { status: 409, message: "The limit has been reached." },
   invitation_expired: { status: 410, message: "This invitation has expired." },
+  invite_link_expired: {
+    status: 410,
+    message: "This invite link has expired. Ask an admin for a new one.",
+  },
   join_request_expired: { status: 410, message: "This join request has expired." },
   message_too_long: { status: 413, message: "Messages can be up to 4,000 characters." },
   file_too_large: { status: 413, message: "Files can be up to 25 MB." },

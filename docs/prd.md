@@ -1,10 +1,11 @@
 # teamspace · Product Requirements Document
 
-**Version:** 1.3 · **Status:** MVP built; Release 2 scope agreed · **Owner:** Product
+**Version:** 1.4 · **Status:** MVP and Release 2 built; invite links agreed · **Owner:** Product
 **Derived from:** `docs/brd.md` v1.0 · **Decisions:** `docs/decisions.md`
 
 | Version | Date | Change |
 |---|---|---|
+| 1.4 | 2 Dec 2026 | Added channel invite links (§3.3a, §4.15): an admin creates a link to a channel; people already in the workspace join the channel with it, and newcomers get an email invitation through it. AC-73 to AC-77, §2.2 rows, §5 row. Source: `docs/decisions.md` §7, ADR-0022 |
 | 1.3 | 28 Nov 2026 | Added Release 2 (§3.3, §4.8–§4.13): direct messages, reactions and formatting, search and quick switcher, activity and notifications, files, profiles, pins, saved items, drafts and shortcuts, and a settings area (§4.14). AC-42 to AC-72, NFR-Search. Billing and integrations stay out of scope (§3.4). Source: `docs/decisions.md` §6 |
 | 1.2 | 22 Nov 2026 | Closed Q1–Q5 (§8). Added AC-31 to AC-41 and NFR-Reconnect. Clarified AC-06 (preview) and guest access to channel links (§2.2). Source: `docs/decisions.md` |
 | 1.1 | — | MVP scope agreed |
@@ -49,6 +50,8 @@ Roles in the MVP: **member**, **admin** and **guest**. There are no custom roles
 | Post in a public channel | After joining | After joining | If invited |
 | Read or post in a private channel | If a member | If a member (after joining, logged) | If invited |
 | Add someone to a private channel | If a channel member | Yes | No |
+| Create or revoke a channel invite link (after R2) | No | Yes (logged) | No |
+| Join a channel with a valid invite link (after R2) | Yes (role unchanged) | Yes | Yes (role unchanged; only that channel) |
 | Leave a channel | Yes | Yes | Yes |
 | Edit or delete own messages | Yes | Yes | Yes |
 | Reply in threads and mention people | Where they can post | Where they can post | Where they can post |
@@ -95,6 +98,10 @@ Goal: make teamspace feel as good to use every day as the tools people already k
 - Settings: profile, notifications, appearance, account, and workspace and member management for admins (§4.14)
 
 Later (not in Release 2): audit history screen for admins, SSO, custom roles.
+
+### 3.3a After Release 2
+
+- Channel invite links (§4.15): an admin shares one link to bring people into a channel, instead of inviting each person by email or adding them one by one.
 
 ### 3.4 Out of scope
 
@@ -319,7 +326,21 @@ Every user story (`US-nn`) and acceptance criterion (`AC-nn`) has an ID. Use the
 | AC-71 | Members (admins): lists everyone with role, status and last active, searchable by name or email. An admin can change a person between member and admin, and deactivate or reactivate them. The last admin can't be demoted or deactivated. A deactivated person is signed out within a minute, can't sign in to that workspace, keeps their past messages attributed and labelled "deactivated" (as AC-15), and drops out of mentions and the quick switcher. Every change is written to the audit log. | US-29 |
 | AC-72 | Every settings change saves on its own with a saving indicator; if a save fails, an inline error shows and the previous value comes back. | US-28, US-29 |
 
-> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order.
+### 4.15 Invite links · after Release 2
+
+**US-30** As an admin, I want to share one link that brings people into a channel, so I don't have to add or invite each person separately.
+
+**US-31** As someone given an invite link, I want to open it and end up in the channel, so I can start taking part.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-73 | An admin can create an invite link to a public or private channel (never a direct message). They choose the role for people new to the workspace (guest, the default, or member), an expiry of 1, 7 (the default) or 30 days, and optionally a maximum number of uses from 1 to 500. The full link is shown once, to copy. | US-30 |
+| AC-74 | An admin sees a channel's active links, with role, creator, expiry and uses so far (never the link itself), and can revoke any of them. A revoked link stops working at once, along with any invitation emails sent through it that haven't been accepted. Every create, revoke and use is written to the audit log. | US-30 |
+| AC-75 | Anyone already in the workspace who opens a valid link joins the channel, private ones included, without a join request, and lands in it; their workspace role doesn't change. Someone already in the channel just lands in it, and it doesn't count as a use. | US-31 |
+| AC-76 | A signed-in person who isn't in the workspace joins it with the link's role and the channel at once. Someone signed out who isn't in the workspace enters their email on the link's page and is sent an invitation for the link's role and channel. The page shows the same "Check your email" whatever the email. Accepting works like any invitation (AC-30, AC-38): it adds them to the workspace and the channel and counts one use. | US-31 |
+| AC-77 | An expired or used-up link shows "This invite link has expired. Ask an admin for a new one." A revoked, wrong or malformed link shows "This invite link isn't valid." Neither shows the channel or workspace name. A deactivated person can't use a link (AC-71), and the 500-member limit still applies. | US-31 |
+
+> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links.
 
 ---
 
@@ -335,6 +356,7 @@ These are the objects people see and act on, and what each one shows. They tell 
 | Message | Author, avatar, time, text, "edited" label, reply count | Author shown even if they've left the channel (AC-15); at most 4,000 characters (AC-41); a deleted message with replies shows a placeholder (AC-36) |
 | Thread | Parent message, replies, reply count | Opens beside the channel |
 | Invitation | Email, role, channels (for guests), status: pending, accepted or expired; expiry date | Admin view |
+| Invite link | Channel, role for newcomers, creator, expiry, uses so far and limit; the link itself only once, when created | Admin view (AC-73, AC-74) |
 | Join request | Requester, channel, status: pending, approved, declined or expired | Any channel member approves (AC-33); expires after 14 days (AC-34) |
 | Audit event | Not shown in the MVP | Written for later investigation (BR-09) |
 | Direct message (R2) | Participants' names and avatars, unread and mention counts | 2 to 8 participants; no admin access (AC-45) |

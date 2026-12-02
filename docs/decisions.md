@@ -121,3 +121,22 @@ The owner asked for features that make teamspace appealing to use every day, and
 **Spec changes applied:** `docs/prd.md` → v1.3 (§2.2 roles, §3.3, §3.4, §4.8–§4.14 with AC-42 to AC-72, §5, NFR-Search); `docs/roadmap.md` (Phase E, M9); `docs/trd.md` §6 (Slices 8–14); `docs/screens.md` inventory.
 
 **Still to do per slice, when it starts:** screens and states in `screens.md`, tables and RLS in `data-model.md`, endpoints and events in `api.md`, and an ADR where the architecture changes (search: Postgres full-text vs. alternatives; files: Supabase Storage policies; browser notifications: Notification API vs. Web Push; theme preference: supersedes part of ADR-0011).
+
+---
+
+## 7. Invite links (decided 2 December 2026)
+
+The owner asked for invite links: "admin can create a link and invite people into the channel." The choices below were decided by Claude on the owner's behalf on 2 December 2026 (the owner delegates product calls for this project) and shown to the owner as a plan before the spec was written. The architecture is in ADR-0022.
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| IL-1 | Who can create a link? | Workspace admins only. | Only admins bring people into the workspace (RULE-2), and a link can |
+| IL-2 | Links to what? | One channel, public or private; never a direct message. | Same rule as guest invitations (ADR-0017) |
+| IL-3 | Who can use one? | Anyone already in the workspace, and newcomers. | A link only for existing members would duplicate "Add people" and join requests |
+| IL-4 | What role do newcomers get? | Chosen per link: guest (the default) or member. People already in the workspace keep their role. | With the default, a leaked link exposes one channel, not the whole workspace |
+| IL-5 | How does a newcomer get an account? | They enter their email and receive a normal invitation (ADR-0009) for the link's role and channel. | There is no self-service sign-up (Q-S4-1); the email proves the address, and the account path already exists and is tested |
+| IL-6 | Limits? | Expiry of 1, 7 (default) or 30 days; optional maximum of 1 to 500 uses; revocable at any time, which also revokes its pending invitation emails. | A shared link must be easy to switch off |
+| IL-7 | Can the link be shown again? | No. Only its hash is stored; the full link is shown once, when created. | Same as invitation tokens: a database read can't rebuild working links |
+| IL-8 | Out of scope for now | Restricting a link to an email domain; links made by non-admins; links to several channels. | Each needs its own AC; none is needed to make the feature useful |
+
+**Spec changes applied:** `docs/prd.md` → v1.4 (§2.2 rows, §3.3a, §4.15 with AC-73 to AC-77, §5 row); ADR-0022; `docs/data-model.md` §4.10a, §5, §6, §8; `docs/api.md` §2, §3.6a, §4, §5; `docs/screens.md` SCR-06 and SCR-18; `docs/trd.md` §4.3, §6; `docs/roadmap.md` Phase F; `docs/plans/slice-15.md`.
