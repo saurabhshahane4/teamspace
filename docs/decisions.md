@@ -140,3 +140,19 @@ The owner asked for invite links: "admin can create a link and invite people int
 | IL-8 | Out of scope for now | Restricting a link to an email domain; links made by non-admins; links to several channels. | Each needs its own AC; none is needed to make the feature useful |
 
 **Spec changes applied:** `docs/prd.md` → v1.4 (§2.2 rows, §3.3a, §4.15 with AC-73 to AC-77, §5 row); ADR-0022; `docs/data-model.md` §4.10a, §5, §6, §8; `docs/api.md` §2, §3.6a, §4, §5; `docs/screens.md` SCR-06 and SCR-18; `docs/trd.md` §4.3, §6; `docs/roadmap.md` Phase F; `docs/plans/slice-15.md`.
+
+## 8. Familiar feel (decided 2 December 2026)
+
+The owner asked what to build next "which will give Slack like feel visually first and then functionally", and to build it all in parallel. The choices below were decided by Claude on the owner's behalf on 2 December 2026 (the owner delegates product calls for this project).
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| FF-1 | What makes it feel familiar first? | Layout patterns, not colour: grouped messages, date dividers, a hover action bar, a one-row conversation header, an app rail and top bar (§4.16). The design tokens already come from the design system (#56). | These are what people notice in the first minute; none needs a schema change |
+| FF-2 | Which behaviour next? | Sidebar sections (§4.17), Unreads and Threads views with thread following and "Mark unread" (§4.18), and a composer toolbar, emoji picker, scheduled messages and reminders (§4.19). | Daily habits from the tools people already use; each stays inside the existing access rules |
+| FF-3 | One pull request or several? | Four slices (16 to 19), one pull request each, built in parallel on branches stacked on this spec, merged in order 16 → 19. | Slice scope rules (`docs/trd.md` §6); migrations stay reviewable and reversible one feature at a time |
+| FF-4 | How do parallel slices avoid colliding? | This spec fixes the AC numbers, screen ids, ADR numbers and migration timestamp ranges per slice up front (`docs/roadmap.md` Phase F). Generated files (`database.types.ts`) and shared lists (error codes, `done-acs.json`) are reconciled when each slice merges. | Numbering collisions are the main cost of parallel spec work |
+| FF-5 | Who follows a thread? | Starter, repliers and people mentioned in it, automatically; anyone who can read it can follow or unfollow. AC-51's thread-reply items now follow this. | Matches what people expect, and gives a way to quiet a busy thread |
+| FF-6 | How do scheduled messages and reminders run? | A database timer runs every minute and posts through the same checks as a normal post (ADR-0025). A scheduled message whose author can no longer post isn't sent. | Access is checked when the message posts, not only when it was scheduled |
+| FF-7 | Out of scope for now | Link previews, custom emoji and message forwarding (still §3.4); huddles and calls; a "Later" list separate from Saved; sorting options for sidebar sections; recurring reminders. | Each needs its own AC; none is needed for the familiar feel |
+
+**Spec changes applied:** `docs/prd.md` → v1.5 (§2.2 rows, §3.3b, §4.16 to §4.19 with AC-78 to AC-94, AC-51 wording, §5 rows); `docs/screens.md` SCR-19 to SCR-21 (outline; each slice's plan pull request completes its screens); `docs/trd.md` §6; `docs/roadmap.md` Phase F.

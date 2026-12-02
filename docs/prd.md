@@ -1,10 +1,11 @@
 # teamspace · Product Requirements Document
 
-**Version:** 1.4 · **Status:** MVP and Release 2 built; invite links agreed · **Owner:** Product
+**Version:** 1.5 · **Status:** MVP, Release 2 and invite links built; Slack-style polish agreed · **Owner:** Product
 **Derived from:** `docs/brd.md` v1.0 · **Decisions:** `docs/decisions.md`
 
 | Version | Date | Change |
 |---|---|---|
+| 1.5 | 2 Dec 2026 | Added the familiar-feel work (§3.3b, §4.16–§4.19): grouped messages, date dividers, message action bar, conversation header and app rail; collapsible, starred and custom sidebar sections; Unreads and Threads views, following threads and marking unread; composer formatting toolbar, emoji picker, scheduled messages and reminders. AC-78 to AC-94, §2.2 rows, §5 rows; AC-51 thread replies now follow AC-90. Source: `docs/decisions.md` §8 |
 | 1.4 | 2 Dec 2026 | Added channel invite links (§3.3a, §4.15): an admin creates a link to a channel; people already in the workspace join the channel with it, and newcomers get an email invitation through it. AC-73 to AC-77, §2.2 rows, §5 row. Source: `docs/decisions.md` §7, ADR-0022 |
 | 1.3 | 28 Nov 2026 | Added Release 2 (§3.3, §4.8–§4.13): direct messages, reactions and formatting, search and quick switcher, activity and notifications, files, profiles, pins, saved items, drafts and shortcuts, and a settings area (§4.14). AC-42 to AC-72, NFR-Search. Billing and integrations stay out of scope (§3.4). Source: `docs/decisions.md` §6 |
 | 1.2 | 22 Nov 2026 | Closed Q1–Q5 (§8). Added AC-31 to AC-41 and NFR-Reconnect. Clarified AC-06 (preview) and guest access to channel links (§2.2). Source: `docs/decisions.md` |
@@ -60,6 +61,10 @@ Roles in the MVP: **member**, **admin** and **guest**. There are no custom roles
 | Edit a channel's topic (Release 2) | If a channel member | If a channel member | No |
 | Start a direct message (Release 2) | With any member, admin, or a guest they share a channel with | Same as member | Only with people they share a channel with |
 | Read a direct message (Release 2) | Only if a participant | Only if a participant (no admin override) | Only if a participant |
+| Star conversations, arrange personal sidebar sections (§4.17) | Yes (private to them) | Yes (private to them) | Yes (private to them) |
+| Follow or unfollow a thread, mark a message unread (§4.18) | Where they can read | Where they can read | Where they can read |
+| Schedule a message (§4.19) | Where they can post; checked again when it sends | Same as member | Same as member |
+| Set a reminder on a message (§4.19) | Where they can read (private to them) | Same as member | Same as member |
 
 ---
 
@@ -102,6 +107,15 @@ Later (not in Release 2): audit history screen for admins, SSO, custom roles.
 ### 3.3a After Release 2
 
 - Channel invite links (§4.15): an admin shares one link to bring people into a channel, instead of inviting each person by email or adding them one by one.
+
+### 3.3b Familiar feel (after Release 2)
+
+Goal: make teamspace look and behave like the chat tools people already use every day, first in how it looks, then in how it works. No change to who can see what. Requirements are in §4.16 to §4.19.
+
+- Message layout and app frame: grouped messages, date dividers, a message action bar, a fuller conversation header, an app rail and top bar (§4.16)
+- Sidebar sections: collapse, star, and personal sections (§4.17)
+- Unreads and Threads views, following threads, marking a message unread (§4.18)
+- Composer and timers: formatting toolbar, emoji picker, scheduled messages and reminders (§4.19)
 
 ### 3.4 Out of scope
 
@@ -276,7 +290,7 @@ Every user story (`US-nn`) and acceptance criterion (`AC-nn`) has an ID. Use the
 
 | ID | Acceptance criterion | Story |
 |---|---|---|
-| AC-51 | An Activity view lists mentions of me, new direct messages, and replies in threads I started or replied in, newest first, with unread ones marked; opening an item marks it read and takes me to the message. | US-22 |
+| AC-51 | An Activity view lists mentions of me, new direct messages, and replies in threads I follow (AC-90; before §4.18, threads I started or replied in), newest first, with unread ones marked; opening an item marks it read and takes me to the message. | US-22 |
 | AC-52 | After the user opts in, the browser shows a notification for a mention or direct message while the teamspace tab isn't focused; clicking it opens the message. Notification text is fetched under the user's own access, never carried in the Realtime event. | US-23 |
 | AC-53 | A member can mute a channel: it no longer shows bold for unreads or sends notifications, but mentions still count and notify. | US-23 |
 | AC-54 | A member can turn on do-not-disturb for 30 minutes, 1 hour, until tomorrow, or until turned off; while it's on, no browser notifications are shown and others see a do-not-disturb mark on their avatar. | US-23 |
@@ -340,7 +354,56 @@ Every user story (`US-nn`) and acceptance criterion (`AC-nn`) has an ID. Use the
 | AC-76 | A signed-in person who isn't in the workspace joins it with the link's role and the channel at once. Someone signed out who isn't in the workspace enters their email on the link's page and is sent an invitation for the link's role and channel. The page shows the same "Check your email" whatever the email. Accepting works like any invitation (AC-30, AC-38): it adds them to the workspace and the channel and counts one use. | US-31 |
 | AC-77 | An expired or used-up link shows "This invite link has expired. Ask an admin for a new one." A revoked, wrong or malformed link shows "This invite link isn't valid." Neither shows the channel or workspace name. A deactivated person can't use a link (AC-71), and the 500-member limit still applies. | US-31 |
 
-> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links.
+### 4.16 Message layout and app frame · after Release 2
+
+**US-32** As a member, I want conversations to look compact and familiar, so I can scan them quickly and act on a message without hunting for controls.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-78 | Messages from the same author sent within 5 minutes of the previous one, on the same day and with nothing else between them, show as a group: avatar, name and time only on the first; each later message shows its time in the left gutter on hover or focus. A system line (AC-64), a date divider (AC-79), the "new messages" divider (AC-27) or a failed message starts a new group. Grouping follows the Comfortable or Compact spacing choice (AC-68). | US-32 |
+| AC-79 | A date divider shows before the first message of each day in the reader's time zone (AC-59): "Today", "Yesterday", the weekday for the last 7 days ("Monday"), and otherwise "Monday, 30 November", with the year when it isn't the current one. While scrolling, the divider for the day at the top of the list stays pinned to the top. | US-32 |
+| AC-80 | Hovering over or focusing a message shows an action bar at its top right with React, Reply in thread, Save and More. More holds Pin or Unpin, Copy link, and Edit and Delete for the author. Only actions the person may take are shown. The bar is reachable by keyboard, and at narrow widths it opens from a "More actions" button on the message. Copy link copies a link that opens the conversation at that message, highlighted (as AC-49), and only for people who can read it. | US-32 |
+| AC-81 | A conversation header shows, in one row: the name (a lock for a private channel) as a button that opens the channel's details (SCR-06), the topic (shortened, in full on hover or focus), up to 3 member avatars with the member count, and the pinned count (AC-60). A direct message shows its participants' avatars and names instead of a name and topic. | US-32 |
+| AC-82 | The signed-in frame has a narrow rail on the far left with the workspace's initial, and Home, Activity and Saved buttons showing their unread marks; and a top bar with a search field that opens search (SCR-08) and shows the Ctrl/⌘+K hint, and the person's avatar with presence that opens the profile menu. At narrow widths the rail's buttons move into the sidebar. | US-32 |
+
+### 4.17 Sidebar sections · after Release 2
+
+**US-33** As a member of many channels, I want to arrange my sidebar, so the conversations I care about are easy to find.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-83 | Each sidebar section (Starred, Channels, Direct messages and personal sections) can be collapsed and expanded. A collapsed section still shows the open conversation and any with unread mentions. The state is kept per person and follows them to other devices. | US-33 |
+| AC-84 | A person can star or unstar a channel or direct message from its header or its sidebar menu; starred ones move to a Starred section at the top of the sidebar. Stars are private to the person. A conversation they can no longer read drops out of every section. | US-33 |
+| AC-85 | A person can create up to 20 personal sections (names 1–40 characters, unique for that person regardless of case), rename and delete them, and move a channel or direct message into one with "Move to…" in its sidebar menu. Deleting a section moves its conversations back to Channels or Direct messages. Sections are private to the person. | US-33 |
+
+### 4.18 Unreads and Threads · after Release 2
+
+**US-34** As a busy member, I want to catch up on everything I haven't read in one place, so I don't have to open each channel.
+
+**US-35** As a member, I want to keep up with the threads I'm part of, so replies to me don't get lost.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-86 | An Unreads view lists each conversation with unread messages, most recently active first, with its unread messages (up to 50, with a link to open the rest in the conversation). Muted channels (AC-53) are left out unless they have an unread mention. Each conversation has "Mark as read", and the view has "Mark all as read"; both update the sidebar (AC-26) on all the person's tabs. | US-34 |
+| AC-87 | A Threads view lists the threads the person follows (AC-90), most recent reply first, each with its parent, its latest 3 replies and an unread mark, and a reply box to answer inline. Opening or replying to a thread marks it read. Only threads the person can read now appear (AC-21). | US-35 |
+| AC-88 | "Mark unread" on a message in a conversation moves the person's read position to just before that message, so the conversation shows bold with the count from there (AC-26) and the "new messages" divider above it (AC-27), on all their tabs. | US-34 |
+| AC-89 | The sidebar has Unreads and Threads entries next to Activity, each with an unread mark; the rail (AC-82) has the same entries. | US-34, US-35 |
+| AC-90 | A person follows a thread when they start it, reply in it or are mentioned in it, and can follow or unfollow any thread they can read from the message's More menu or the thread panel. Unfollowing stops thread-reply Activity items (AC-51) and notifications (AC-52) for it; mentions still arrive. | US-35 |
+
+### 4.19 Composer and timers · after Release 2
+
+**US-36** As a member, I want to format and decorate a message without remembering markup, so writing feels quick.
+
+**US-37** As a member, I want to send a message later or be reminded about one, so I can work across time zones and not forget things.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-91 | The composer (channel, direct message and thread) has a formatting toolbar: bold, italic, strikethrough, code, bulleted list, numbered list, quote and code block. Each wraps or prefixes the selected text with the AC-47 markup, with Ctrl/⌘+B, Ctrl/⌘+I and Ctrl/⌘+Shift+X for the first three. Buttons are labelled for screen readers and reachable by keyboard, and the shortcuts appear in the `?` list (AC-63). | US-36 |
+| AC-92 | The composer has an emoji picker, and typing `:` followed by at least 2 letters suggests standard emoji by shortcode (`:tada:`); Enter or Tab inserts the emoji character, Esc closes the list. Only standard Unicode emoji are offered (no custom emoji, §3.4). The suggestion list is usable by keyboard and screen reader. | US-36 |
+| AC-93 | From the send button's menu, a person can schedule a message for 30 minutes from now, tomorrow at 9:00, next Monday at 9:00 (in their time zone), or a date and time they choose up to 120 days ahead. A Scheduled view lists their scheduled messages, where they can edit, send now, reschedule or delete each. A scheduled message posts as them within 1 minute of its time. If by then they can't post there (they left, lost access or were deactivated), it isn't posted and the Scheduled view shows "Not sent: you can't post there any more." Scheduled messages are private to their author until they post. | US-37 |
+| AC-94 | From a message's More menu, a person can be reminded about it in 20 minutes, 1 hour, 3 hours, tomorrow at 9:00, next week, or at a time they choose. At that time a "Reminder" item appears in Activity (AC-51) and a browser notification shows if they've turned notifications on (AC-52, not during do-not-disturb, AC-54); opening it goes to the message. Reminders are private, listed in the Scheduled view where they can be cancelled, and a reminder about a message the person can no longer read is dropped without notice. | US-37 |
+
+> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links. AC-78 to AC-94 (v1.5) are the familiar-feel work and follow section order.
 
 ---
 
@@ -364,7 +427,11 @@ These are the objects people see and act on, and what each one shows. They tell 
 | File (R2) | Image preview, or name, size and download | Up to 25 MB, 10 per message (AC-55) |
 | Status (R2) | Emoji, text, clears-at time, do-not-disturb mark | AC-54, AC-58 |
 | Preferences (R2) | Theme, message spacing, notification choices, do-not-disturb schedule | Per person, kept across devices (AC-67, AC-68) |
-| Activity item (R2) | What happened (mention, DM, thread reply), where, when, read or unread | AC-51 |
+| Activity item (R2) | What happened (mention, DM, thread reply; from §4.19 a reminder), where, when, read or unread | AC-51, AC-94 |
+| Sidebar section | Name, collapsed or expanded, the conversations in it; Starred and personal sections are private to the person | AC-83 to AC-85 |
+| Followed thread | Parent message, latest replies, unread mark, following or not | AC-87, AC-90 |
+| Scheduled message | Conversation, text, when it will post; "Not sent" if it couldn't | Private to the author until it posts (AC-93) |
+| Reminder | The message, when it will remind | Private to the person (AC-94) |
 
 ---
 
