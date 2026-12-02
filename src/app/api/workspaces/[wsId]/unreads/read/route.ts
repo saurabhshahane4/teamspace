@@ -7,7 +7,7 @@ import { knownCode } from "@/lib/channels/actions";
 import { MarkConversationsRead } from "@/lib/contracts/catch-up";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// docs/api.md §3.5c · POST /api/workspaces/:wsId/unreads/read { conversations } → 204 (AC-86).
+// docs/api.md §3.5d · POST /api/workspaces/:wsId/unreads/read { conversations } → 204 (AC-86).
 // "Mark as read" sends one conversation, "Mark all as read" every one shown, each with the newest
 // seq the person was shown. Handler order is security rule 1: requireUser → Zod → authorize (a
 // member of the workspace; an outsider gets workspace_not_found and, being outside it, no audit row,

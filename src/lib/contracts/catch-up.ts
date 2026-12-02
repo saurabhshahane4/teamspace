@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Slice 18 contracts (docs/api.md §3.5c, §4, §6; docs/plans/slice-18.md): Unreads, Threads,
+// Slice 18 contracts (docs/api.md §3.5d, §4, §6; docs/plans/slice-18.md): Unreads, Threads,
 // following and marking unread. Events carry ids only (security rule 3); clients re-read under RLS.
 
 /** The most conversations one "Mark all as read" may name (`mark_conversations_read` checks too). */

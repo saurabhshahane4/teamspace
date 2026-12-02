@@ -10,7 +10,7 @@ import type { AuditAction } from "@/lib/contracts/audit";
 import type { ErrorCode } from "@/lib/contracts/errors";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// docs/api.md §3.5c · PUT and DELETE /api/messages/:id/follow (AC-90) and POST
+// docs/api.md §3.5d · PUT and DELETE /api/messages/:id/follow (AC-90) and POST
 // /api/messages/:id/unread (AC-88). Handler order is security rule 1: requireUser → Zod (the id) →
 // authorizeThread → on deny writeAudit + apiError → rpc('set_thread_follow' | 'mark_unread').
 // Refusals from the function are audited the same way. Following is idempotent; so is marking the

@@ -5,7 +5,7 @@ import { mutation, requireUser } from "@/lib/api/handler";
 import { decideOwnState } from "@/lib/authz/authorize";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// docs/api.md §3.5c · POST /api/threads/:id/read → 204 (AC-87). Handler order is security rule 1:
+// docs/api.md §3.5d · POST /api/threads/:id/read → 204 (AC-87). Handler order is security rule 1:
 // requireUser → Zod (the id) → authorize (always allowed: own state) → rpc('mark_thread_read').
 // Nothing to audit: the function moves only the caller's own read mark, and ignores threads they
 // don't follow or can't read, so the answer is the same whether or not a message exists (as POST

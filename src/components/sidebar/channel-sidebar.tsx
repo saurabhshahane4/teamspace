@@ -1,13 +1,22 @@
 import { Bookmark, Compass, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
+import { cache } from "react";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ActivityLink } from "./activity-link";
 import { ThreadsLink } from "./threads-link";
 import { UnreadsLink } from "./unreads-link";
-import { ChannelLink } from "./channel-link";
 import { NewMessageButton } from "@/components/dm/new-message";
+import type { SidebarItem } from "@/lib/sidebar/arrange";
+import { readPersonalSidebar } from "@/lib/sidebar/personal";
 import type { SidebarDm } from "@/lib/sidebar/read";
+import { createClient } from "@/lib/supabase/server";
 import { CreateChannelButton } from "./create-channel-button";
+import { SidebarSections } from "./sidebar-sections";
+
+/** The person's sidebar arrangement (Slice 17), once per request for both copies of the sidebar. */
+const personalSidebar = cache(async (workspaceId: string) =>
+  readPersonalSidebar(await createClient(), workspaceId),
+);
 
 export interface SidebarChannel {
   id: string;
@@ -50,7 +59,7 @@ interface ChannelSidebarProps {
  * inside an UnreadCountsProvider. "Invite people" opens SCR-12, admins only (AC-28). The page re-reads the list on
  * `membership.changed` (router refresh).
  */
-export function ChannelList({
+export async function ChannelList({
   workspaceId,
   channels,
   dms = [],
@@ -63,6 +72,25 @@ export function ChannelList({
   activityActive = false,
   savedActive = false,
 }: ChannelSidebarProps) {
+  // Slice 17: the person's stars, sections and collapsed state, read once per request for both
+  // copies of the sidebar, as the person (RLS: their own rows, readable conversations only).
+  const personal = await personalSidebar(workspaceId);
+  const channelItems: SidebarItem[] = channels.map((channel) => ({
+    id: channel.id,
+    kind: "channel",
+    name: channel.name,
+    visibility: channel.visibility,
+    unreadCount: channel.unreadCount ?? 0,
+    mentionCount: channel.mentionCount ?? 0,
+  }));
+  const dmItems: SidebarItem[] = dms.map((dm) => ({
+    id: dm.id,
+    kind: dm.kind,
+    name: dm.title,
+    visibility: "private",
+    unreadCount: dm.unreadCount,
+    mentionCount: dm.mentionCount,
+  }));
   return (
     <>
       <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
@@ -91,29 +119,19 @@ export function ChannelList({
           <Search aria-hidden size={14} className="shrink-0" />
           Search
         </Link>
-        <div className="flex items-center justify-between gap-100 px-200">
-          <h2 className="small text-sidebar-text">Channels</h2>
-          {canBrowse && <CreateChannelButton workspaceId={workspaceId} variant="icon" />}
-        </div>
-        {channels.length === 0 ? (
-          <p className="small px-200 text-sidebar-text">You&apos;re not in any channels yet.</p>
-        ) : (
-          <ul className="flex flex-col">
-            {channels.map((channel) => (
-              <li key={channel.id}>
-                <ChannelLink
-                  href={`/w/${workspaceId}/c/${channel.id}`}
-                  name={channel.name}
-                  visibility={channel.visibility}
-                  channelId={channel.id}
-                  active={channel.id === activeChannelId}
-                  unreadCount={channel.unreadCount ?? 0}
-                  mentionCount={channel.mentionCount ?? 0}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        {/* Slice 17 (AC-83 to AC-85): Starred, the person's own sections, then Channels. */}
+        <SidebarSections
+          workspaceId={workspaceId}
+          part="channels"
+          channels={channelItems}
+          dms={dmItems}
+          initial={personal}
+          activeChannelId={activeChannelId}
+          headingAction={
+            canBrowse ? <CreateChannelButton workspaceId={workspaceId} variant="icon" /> : undefined
+          }
+          emptyText="You're not in any channels yet."
+        />
         {canBrowse && (
           <Link
             href={`/w/${workspaceId}/browse`}
@@ -140,30 +158,16 @@ export function ChannelList({
       {/* Slice 9 (SCR-02, AC-45): the caller's direct messages, with the same unread and mention
           counts as channels. Everyone has this section, guests included. */}
       <nav aria-label="Direct messages" className="flex flex-col gap-100 p-300 pt-0">
-        <div className="flex items-center justify-between gap-100 px-200">
-          <h2 className="small text-sidebar-text">Direct messages</h2>
-          <NewMessageButton workspaceId={workspaceId} />
-        </div>
-        {dms.length === 0 ? (
-          <p className="small px-200 text-sidebar-text">No direct messages yet</p>
-        ) : (
-          <ul className="flex flex-col">
-            {dms.map((dm) => (
-              <li key={dm.id}>
-                <ChannelLink
-                  href={`/w/${workspaceId}/c/${dm.id}`}
-                  name={dm.title}
-                  visibility="private"
-                  kind={dm.kind}
-                  channelId={dm.id}
-                  active={dm.id === activeChannelId}
-                  unreadCount={dm.unreadCount}
-                  mentionCount={dm.mentionCount}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <SidebarSections
+          workspaceId={workspaceId}
+          part="dms"
+          channels={channelItems}
+          dms={dmItems}
+          initial={personal}
+          activeChannelId={activeChannelId}
+          headingAction={<NewMessageButton workspaceId={workspaceId} />}
+          emptyText="No direct messages yet"
+        />
       </nav>
     </>
   );

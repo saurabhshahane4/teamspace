@@ -1,5 +1,5 @@
 -- thread_follow, the follow rules, set_thread_follow, mark_thread_read and thread.changed
--- (docs/data-model.md §4.7j, §5, §6, §7.2; docs/plans/slice-18.md §3.4; docs/decisions.md FF-5;
+-- (docs/data-model.md §4.7n, §5, §6, §7.2; docs/plans/slice-18.md §3.4; docs/decisions.md FF-5;
 -- AC-90, AC-87, AC-21, AC-37, AC-45). Seed: data-model §9. Each person posts fewer than 10
 -- messages here (the posting limit counts within one transaction, `now()` doesn't move).
 begin;

@@ -1,7 +1,7 @@
 # Slice 18 · Unreads and Threads — plan
 
 **Milestone:** Phase F, after Release 2 (`docs/roadmap.md` row 18) · **Estimate:** 1 week
-**Sources:** `docs/prd.md` v1.5 §4.18 (AC-86 to AC-90), AC-21, AC-26, AC-27, AC-51 (now worded for follows), AC-52, AC-53, §5 "Followed thread"; `docs/decisions.md` §8 (FF-4, FF-5); ADR-0026 (new), ADR-0008, ADR-0019, ADR-0004; `docs/data-model.md` §4.5, §4.7j, §5, §6, §7.2, §8; `docs/api.md` §2, §3.5c, §4, §6; `docs/screens.md` SCR-02, SCR-04, SCR-05, SCR-19, SCR-20; `docs/trd.md` §4.3, §5.3, §6 row 18
+**Sources:** `docs/prd.md` v1.5 §4.18 (AC-86 to AC-90), AC-21, AC-26, AC-27, AC-51 (now worded for follows), AC-52, AC-53, §5 "Followed thread"; `docs/decisions.md` §8 (FF-4, FF-5); ADR-0026 (new), ADR-0008, ADR-0019, ADR-0004; `docs/data-model.md` §4.5, §4.7n, §5, §6, §7.2, §8; `docs/api.md` §2, §3.5d, §4, §6; `docs/screens.md` SCR-02, SCR-04, SCR-05, SCR-19, SCR-20; `docs/trd.md` §4.3, §5.3, §6 row 18
 
 ## 1. Goal
 
@@ -16,13 +16,13 @@ Exit criteria (`docs/trd.md` §6): the views return only what the reader can rea
 | AC-86: `unread_conversations`, `mark_conversations_read`, `POST /api/workspaces/:wsId/unreads/read`, SCR-19 | Sorting or filtering Unreads; Unreads for replies (they're Threads) |
 | AC-87: `thread_follow.last_read_seq`, `followed_threads`, `mark_thread_read`, `POST /api/threads/:id/read`, SCR-20 with the existing composer inline | A "Later" list (FF-7) |
 | AC-88: `mark_unread`, `POST /api/messages/:id/unread`, `read_state.updated` `back` flag, the hover action and the moved "New messages" line | Mark unread on a reply (replies aren't counted unread, ADR-0008) |
-| AC-89: Unreads and Threads sidebar entries with marks; `thread_unread_count`; the layout's live counts, hooks exported for the rail | The rail's buttons (Slice 16 builds the rail; it imports `useUnreadsMark`, `useThreadsMark`, `UnreadsLink`, `ThreadsLink`) |
-| AC-90: `thread_follow`, automatic follows (triggers), backfill, `set_thread_follow`, `PUT`/`DELETE /api/messages/:id/follow`, Follow in SCR-05 and on the message row; AC-51 items and AC-52 notifications follow follows | Muting a single thread beyond unfollowing; the More menu itself (Slice 16, AC-80) |
+| AC-89: Unreads and Threads sidebar entries and rail entries (`RAIL_ENTRIES`, `RailMarks.unreadsCount` / `threadsCount`) with marks; `thread_unread_count`; the layout's live counts | — |
+| AC-90: `thread_follow`, automatic follows (triggers), backfill, `set_thread_follow`, `PUT`/`DELETE /api/messages/:id/follow`, Follow in SCR-05 and in the message's More menu; AC-51 items and AC-52 notifications follow follows | Muting a single thread beyond unfollowing |
 
 Notes:
 - **One pull request to `dev`**, stacked on the familiar-feel spec (#80), built in parallel with Slices 16, 17 and 19 (FF-3).
 - **Migrations (range `20261203200000`–`20261203299999`):** `20261203200000_slice18_thread_follows.sql` (everything new) and `20261203210000_slice18_activity_follows.sql` (only the two Activity functions replaced, so Slice 19's "Reminder" change to Activity can be reconciled against exactly that file). `database.types.ts` additions are hand-written in the generated format (Q-S18-12).
-- **Collision rules (FF-4):** the row actions are standalone components (`thread-follow-action.tsx`, `mark-unread-action.tsx`) inserted into `message-list.tsx` with a three-line edit; the sidebar entries are standalone (`unreads-link.tsx`, `threads-link.tsx`) inserted next to `activity-link.tsx` with a three-line edit; `composer.tsx` is not touched; `authorize()` additions live in `src/lib/authz/follows.ts`.
+- **Collision rules (FF-4):** "Mark unread" and "Follow thread" are two entries in Slice 16's `MESSAGE_MENU_ITEMS` (E-1), with their rules in `mark-unread-action.ts(x)` / `thread-follow-action.tsx` and five fields on `MessageActionContext` filled in `LiveRow`; Unreads and Threads are two entries in `RAIL_ENTRIES` (E-2); the sidebar entries are standalone (`unreads-link.tsx`, `threads-link.tsx`) inserted next to `activity-link.tsx` with a three-line edit; `composer.tsx` is not touched; `authorize()` additions live in `src/lib/authz/follows.ts`.
 
 ## 3. Work plan
 
@@ -53,7 +53,7 @@ Notes:
 | 1 | `CatchUpProvider` in the workspace layout: the Unreads and Threads counts, re-read on the person's own events; `version` drives the screens |
 | 2 | Sidebar `UnreadsLink`, `ThreadsLink` next to Activity; on a conversation page the Unreads mark comes from the sidebar's live counts (`liveUnreadConversations`) |
 | 3 | SCR-19 `/w/[ws]/unreads` and SCR-20 `/w/[ws]/threads`: server components read the first render; client screens re-read on `version`; the frame wraps the sidebar in the live count providers so Mark as read clears it at once |
-| 4 | `ThreadFollowsProvider` in the channel screen (one wrapper); `ThreadFollowAction` and `MarkUnreadAction` on rows; `ThreadPanelFollow` in SCR-05's header marks the thread read on open and per new reply |
+| 4 | `ThreadFollowsProvider` in the channel screen (one wrapper); "Mark unread" and "Follow thread" items in the More menu (`MESSAGE_MENU_ITEMS`); `ThreadPanelFollow` in SCR-05's header marks the thread read on open and per new reply |
 | 5 | Channel screen: the visit's `lastReadSeq` becomes settable; `read_state.updated` with `back` for this conversation (here or in another tab) moves the "New messages" line |
 
 ### 3.4 Tests (named by AC)
@@ -105,7 +105,7 @@ Each decided by Claude on the owner's behalf, 2026-12-02.
 | Q-S18-10 | New error codes? | None: refusals reuse `message_not_found`, `validation_failed`, `not_a_member`, `workspace_not_found` |
 | Q-S18-11 | Mark unread: back only, or exactly before? | Exactly before the message (back or forward), as other tools do; replies can't be marked |
 | Q-S18-12 | `database.types.ts` | Hand-written in the generated format, because the shared local stack can't be reset while other slices run; CI's "Generated types are current" step checks it against `pnpm db:types` |
-| Q-S18-13 | Rail entries and More menu items | Not built here: hooks and components are exported; Slice 16 wires them at merge |
+| Q-S18-13 | Rail entries and More menu items | Built after Slice 16 merged, through its extension points: E-1 (`MESSAGE_MENU_ITEMS`, the items sit before Pin) and E-2 (`RAIL_ENTRIES` after Activity, marks from `useUnreadsMark` / `useThreadsMark` through `useRailMarks`) |
 
 ## 7. Results
 

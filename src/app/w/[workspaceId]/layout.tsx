@@ -5,6 +5,11 @@ import { DeactivatedNotice } from "@/components/workspace/deactivated-notice";
 import { ProfileCardProvider } from "@/components/profile/profile-card";
 import { DefaultTimeZone } from "@/components/profile/default-time-zone";
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
+import { AppRail, NarrowRail } from "@/components/workspace/app-rail";
+import { homeUnread } from "@/components/workspace/home-unread";
+import { RailMarksProvider } from "@/components/workspace/rail-marks";
+import { TopBar } from "@/components/workspace/top-bar";
+import { ReaderZoneProvider } from "@/lib/profile/reader-zone";
 import { ActivityCountProvider } from "@/lib/activity/counts";
 import { CatchUpProvider } from "@/lib/catch-up/provider";
 import { readThreadUnreadCount, readUnreadConversationCount } from "@/lib/catch-up/read";
@@ -69,6 +74,8 @@ export default async function WorkspaceLayout({
     { data: pictures },
     { data: deactivated },
     { data: workspace },
+    { data: channelStates },
+    { data: dmStates },
     unreadsCount,
     threadsCount,
   ] = await Promise.all([
@@ -87,10 +94,20 @@ export default async function WorkspaceLayout({
     supabase.from("workspace_member_deactivated").select("user_id").eq("workspace_id", workspaceId),
     // AC-70: the workspace's name, in the frame's top bar; a rename re-reads it for everyone.
     supabase.from("workspace").select("name").eq("id", workspaceId).maybeSingle(),
+    // AC-82: the rail's Home mark starts from the same counts as the sidebar (read as the person).
+    supabase.rpc("sidebar_state", { ws: workspaceId }),
+    supabase.rpc("dm_state", { ws: workspaceId }),
     // Slice 18 (AC-89): the Unreads and Threads entries' marks, read as the person.
     readUnreadConversationCount(supabase, workspaceId).catch(() => 0),
     readThreadUnreadCount(supabase, workspaceId).catch(() => 0),
   ]);
+  const conversations = [...(channelStates ?? []), ...(dmStates ?? [])];
+  const initialHomeUnread = homeUnread(
+    Object.fromEntries(conversations.map((row) => [row.id, row.unread_count])),
+    Object.fromEntries(conversations.map((row) => [row.id, row.mention_count])),
+    new Set(muted),
+  );
+  const workspaceName = workspace?.name ?? "";
   const pictureVersions = Object.fromEntries(
     (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
   );
@@ -147,27 +164,29 @@ export default async function WorkspaceLayout({
                       <AvatarsProvider versions={pictureVersions}>
                         <DeactivatedProvider ids={(deactivated ?? []).map((row) => row.user_id)}>
                           <ProfileCardProvider workspaceId={workspaceId} viewerId={auth.user.id}>
-                            {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
-          backdrop and a rounded window holding the page's sidebar and main area. On narrow
-          screens the window fills the screen. */}
-                            <div className="flex h-dvh flex-col bg-chrome">
-                              <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
-                                <span className="body-strong text-sidebar-strong">teamspace</span>
-                                {workspace && (
-                                  <span
-                                    data-workspace-name
-                                    className="body ml-300 text-sidebar-text"
-                                  >
-                                    {workspace.name}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
-                                {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
-                                <NotificationPrompt />
-                                {children}
-                              </div>
-                            </div>
+                            {/* The app frame (design system: chrome, size-topbar, radius-xl). AC-82: a top bar
+                              (search, avatar) on the chrome backdrop, the app rail on its left, and a
+                              rounded window holding the page's sidebar and main area. On narrow screens
+                              the window fills the screen and the rail's links sit at its top. */}
+                            <RailMarksProvider initialHomeUnread={initialHomeUnread}>
+                              <ReaderZoneProvider zone={profile?.time_zone ?? null}>
+                                <div className="flex h-dvh flex-col bg-chrome">
+                                  <TopBar workspaceId={workspaceId} workspaceName={workspaceName} />
+                                  <div className="flex min-h-0 flex-1">
+                                    <AppRail
+                                      workspaceId={workspaceId}
+                                      workspaceName={workspaceName}
+                                    />
+                                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
+                                      {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
+                                      <NotificationPrompt />
+                                      <NarrowRail workspaceId={workspaceId} />
+                                      {children}
+                                    </div>
+                                  </div>
+                                </div>
+                              </ReaderZoneProvider>
+                            </RailMarksProvider>
                           </ProfileCardProvider>
                         </DeactivatedProvider>
                       </AvatarsProvider>

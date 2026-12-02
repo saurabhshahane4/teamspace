@@ -11,7 +11,7 @@ import { createTestUser } from "./support/users";
 
 // Slice 18 (docs/plans/slice-18.md §3.4) · PUT and DELETE /api/messages/:id/follow, POST
 // /api/messages/:id/unread, POST /api/threads/:id/read and POST /api/workspaces/:wsId/unreads/read
-// (docs/api.md §3.5c). AC-86, AC-87, AC-88, AC-90. The author is a workspace member made for the
+// (docs/api.md §3.5d). AC-86, AC-87, AC-88, AC-90. The author is a workspace member made for the
 // test, so the seed users' posting limit isn't touched; the channels are the test's own.
 
 const MEERA = "a0000000-0000-4000-8000-000000000003";

@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { waitForLive } from "./support/auth";
+import { chooseMessageAction, openMoreActions } from "./support/message-actions";
 import {
   addMember,
   channelPath,
@@ -106,8 +107,8 @@ test.describe("Mark unread (AC-88) @smoke", () => {
     await expect(sidebarLink(other, channel.name)).not.toHaveAttribute("data-unread", "true");
 
     const target = list.locator("[data-message-id]", { hasText: texts[1] });
-    await target.hover();
-    await target.getByRole("button", { name: "Mark unread" }).click();
+    // AC-80: "Mark unread" is an item of the message's More menu (Slice 16, E-1).
+    await chooseMessageAction(target, "Mark unread");
 
     // The "New messages" line sits above the marked message here…
     await expect(target).toHaveAttribute("data-first-unread", "true");
@@ -145,6 +146,39 @@ test.describe("Threads (SCR-20) @smoke", () => {
     // Replying marks the thread read (AC-87).
     await expect(card.locator("article")).not.toHaveAttribute("data-unread", "true");
     await expect(sidebar(reader.page).locator("[data-threads-badge]")).toHaveCount(0);
+  });
+
+  test("AC-90 c3 · AC-89 c1 · Follow thread from the More menu; the rail's Threads entry shows the mark", async ({
+    browser,
+  }) => {
+    const { writer, reader, channel } = await pair(browser);
+    const text = `follow me ${stamp()}`;
+    const parent = await postMessage(writer.page, channel.id, text);
+    await postMessage(writer.page, channel.id, `first ${stamp()}`, parent.id);
+
+    await reader.page.goto(channelPath(channel.id));
+    await waitForLive(reader.page);
+    const list = reader.page.getByRole("region", { name: /^Messages in #/ });
+    const message = list.locator("[data-message-id]", { hasText: text });
+
+    // Not following yet: the menu offers to follow; choosing it flips the item.
+    await chooseMessageAction(message, "Follow thread");
+    const menu = await openMoreActions(message);
+    await expect(
+      menu.getByRole("menuitem", { name: "Unfollow thread", exact: true }),
+    ).toBeVisible();
+    await reader.page.keyboard.press("Escape");
+
+    // A new reply in the followed thread lights the rail's Threads entry (AC-89).
+    await postMessage(writer.page, channel.id, `second ${stamp()}`, parent.id);
+    await reader.page.goto(`/w/${WORKSPACE}/unreads`);
+    const rail = reader.page.getByRole("navigation", { name: "Workspace" });
+    const threads = rail.getByRole("link", { name: /^Threads/ });
+    await expect(threads.locator("[data-rail-mark]")).toHaveText(/1/);
+    await threads.click();
+    await expect(reader.page).toHaveURL(/\/threads$/);
+    await expect(threads).toHaveAttribute("aria-current", "page");
+    await expect(reader.page.locator(`[data-followed-thread="${parent.id}"]`)).toBeVisible();
   });
 
   test("AC-90 c3 c6 · unfollowing stops thread-reply Activity items; a mention still arrives", async ({

@@ -6,37 +6,14 @@ import { useThreadFollows } from "@/lib/catch-up/follows";
 import { markThreadRead } from "@/lib/catch-up/write";
 import type { Row } from "@/lib/messages/apply";
 
-// AC-90 · "Follow thread" / "Unfollow thread". On a message row it is one of the hover actions
-// (until Slice 16's More menu takes it, AC-80); in the thread panel it is a button in the header,
-// and opening the panel marks the thread read (AC-87). Shown only inside a ThreadFollowsProvider.
-
-const ACTION =
-  "flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+// AC-90 · "Follow thread" / "Unfollow thread". On a message it is an item of the More menu
+// (`MESSAGE_MENU_ITEMS`, AC-80), shown by `canFollowRow`; in the thread panel it is a button in the
+// header, and opening the panel marks the thread read (AC-87). Only inside a ThreadFollowsProvider.
 
 /** Whether a row offers the action: a settled top-level message that has a thread or is followed. */
 export function canFollowRow(row: Row, followed: ReadonlySet<string>): boolean {
   if (row.status !== undefined || row.parentId !== null || row.kind === "system") return false;
   return row.replyCount > 0 || followed.has(row.id);
-}
-
-/** The message row's action (hover bar; More menu after Slice 16). */
-export function ThreadFollowAction({ row }: { row: Row }) {
-  const follows = useThreadFollows();
-  if (!follows || !canFollowRow(row, follows.followed)) return null;
-  const following = follows.followed.has(row.id);
-  const Icon = following ? BellOff : Bell;
-  return (
-    <button
-      type="button"
-      aria-label={following ? "Unfollow thread" : "Follow thread"}
-      aria-pressed={following}
-      data-follow-thread
-      onClick={() => void follows.setFollowing(row.id, !following)}
-      className={ACTION}
-    >
-      <Icon aria-hidden size={16} />
-    </button>
-  );
 }
 
 /**

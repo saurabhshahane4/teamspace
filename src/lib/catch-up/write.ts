@@ -1,4 +1,4 @@
-// Slice 18 · the browser's writes (docs/api.md §3.5c). Every one goes through an /api route
+// Slice 18 · the browser's writes (docs/api.md §3.5d). Every one goes through an /api route
 // (security rule 1); each resolves to whether it worked, and never throws.
 
 async function call(url: string, method: string, body?: unknown): Promise<Response | null> {

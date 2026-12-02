@@ -6,6 +6,7 @@ import { MentionCountsProvider } from "@/lib/mentions/counts";
 import { countMaps, readDms } from "@/lib/sidebar/read";
 import type { createClient } from "@/lib/supabase/server";
 import { UnreadCountsProvider } from "@/lib/unreads/counts";
+import { HomeUnreadReporter } from "@/components/workspace/rail-marks";
 import { SidebarEvents } from "./sidebar-events";
 
 /**
@@ -63,6 +64,8 @@ export async function CatchUpFrame({
         directIds={dms.map((dm) => dm.id)}
       >
         <SidebarEvents />
+        {/* AC-82: the rail's Home mark follows these live counts too (Slice 16). */}
+        <HomeUnreadReporter />
         <div className="flex min-h-0 flex-1">
           <ChannelSidebar {...nav} />
           <main className="flex min-w-0 flex-1 flex-col">

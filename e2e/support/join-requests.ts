@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-import { SEED_PASSWORD, signIn } from "./auth";
+import { SEED_PASSWORD, SETUP_TIMEOUT, signIn } from "./auth";
 import { ACME, createUser, sql, sqlValue, type TestUser } from "./users";
 
 // Slice 7 · join requests (docs/plans/slice-7.md §2 notes). Requests are rate limited per user and
@@ -21,7 +21,7 @@ export async function signInAs(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(SEED_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}/, { timeout: SETUP_TIMEOUT });
 }
 
 /** A page signed in as a seed user, in a context of its own. */
