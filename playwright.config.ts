@@ -17,6 +17,9 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "retain-on-failure",
+    // AC-101 (docs/plans/slice-20.md Q-S20-9): tests run with reduced motion, so axe never scans a
+    // half-faded dialog and clicks never wait on an animation. The motion test turns it back on.
+    contextOptions: { reducedMotion: "reduce" },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

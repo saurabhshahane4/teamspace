@@ -7,6 +7,7 @@ import type { ChannelKind } from "@/lib/contracts/channels";
 import type { Attachment } from "@/lib/contracts/files";
 import { ERRORS, type ErrorBody } from "@/lib/contracts/errors";
 import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
+import { exitDuration } from "@/lib/motion";
 import { useDraft } from "@/lib/drafts/use-draft";
 import type { Message } from "@/lib/contracts/messages";
 import { applyChange, type Row } from "@/lib/messages/apply";
@@ -63,6 +64,15 @@ export function ThreadPanel(props: ThreadPanelProps) {
   const [confirming, setConfirming] = useState<Row | null>(null);
   const queued = useRef<Row[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
+  // AC-101: the panel slides out (duration-base) before it goes; at once with reduced motion.
+  const [closing, setClosing] = useState(false);
+  function close() {
+    if (closing) return;
+    const ms = exitDuration();
+    if (ms === 0) return props.onClose();
+    setClosing(true);
+    setTimeout(props.onClose, ms);
+  }
 
   /** Reads the parent and its replies; keeps optimistic rows that haven't been stored yet. */
   const read = useCallback(
@@ -269,13 +279,15 @@ export function ThreadPanel(props: ThreadPanelProps) {
     <aside
       ref={panel}
       aria-label="Thread"
+      data-thread-panel
+      data-closing={closing || undefined}
       className="fixed inset-0 z-20 flex flex-col bg-surface tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-ink-muted tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
     >
       <header className="flex h-header items-center gap-200 border-b border-ink-muted px-400">
         <button
           type="button"
           aria-label="Close thread"
-          onClick={props.onClose}
+          onClick={close}
           className="flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus tablet:order-last tablet:ml-auto"
         >
           <ArrowLeft aria-hidden size={16} className="tablet:hidden" />
@@ -290,12 +302,12 @@ export function ThreadPanel(props: ThreadPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-400">
         {load === "loading" && (
-          <div role="status" aria-busy className="flex flex-col gap-300">
+          <div role="status" aria-busy data-skeleton="thread" className="flex flex-col gap-300">
             <span className="sr-only">Loading replies</span>
             {[0, 1, 2].map((n) => (
               <div key={n} aria-hidden className="flex gap-200">
-                <span className="size-avatar shrink-0 animate-pulse rounded-md bg-ink-muted/20" />
-                <span className="h-input flex-1 animate-pulse rounded-md bg-ink-muted/20" />
+                <span className="size-avatar shrink-0 rounded-md bg-ink-muted/20 motion-safe:animate-pulse" />
+                <span className="h-input flex-1 rounded-md bg-ink-muted/20 motion-safe:animate-pulse" />
               </div>
             ))}
           </div>
