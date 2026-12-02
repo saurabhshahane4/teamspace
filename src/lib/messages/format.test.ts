@@ -188,8 +188,13 @@ describe("AC-47 · blocks", () => {
     ]);
   });
 
-  it("AC-47 · a fence may carry a language label, which isn't shown", () => {
-    expect(parseMessage("```ts\nlet x = 1;\n```")).toEqual([{ type: "code", text: "let x = 1;" }]);
+  it("AC-47 AC-102 c8 · a fence may carry a language label, kept for highlighting", () => {
+    expect(parseMessage("```ts\nlet x = 1;\n```")).toEqual([
+      { type: "code", text: "let x = 1;", lang: "ts" },
+    ]);
+    expect(parseMessage("```\nlet x = 1;\n```")[0]).not.toHaveProperty("lang");
+    // A label is letters, digits, `_`, `+` and `-` only; anything else isn't a fence.
+    expect(parseMessage('```ts" onload="x\nlet x = 1;\n```')[0].type).toBe("paragraph");
   });
 
   it("AC-47 · an unclosed fence stays as typed", () => {

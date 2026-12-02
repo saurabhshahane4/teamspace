@@ -30,6 +30,16 @@
   --sidebar-active-bg: #d7efe9;
   --sidebar-active-text: #0d2b30;
   --badge-text: #2b1c00;
+  --code-comment: #56636a;
+  --code-keyword: #8a2f8f;
+  --code-string: #1d6b2c;
+  --code-number: #94470f;
+  --code-function: #2457a6;
+  --code-type: #0b6670;
+  --code-tag: #a3262f;
+  --code-attribute: #765000;
+  --code-inserted: #1d6b2c;
+  --code-deleted: #b42318;
 
   /* shadow */
   --shadow-menu: 0 4px 16px rgb(16 24 32 / 0.12);
@@ -112,6 +122,16 @@
   --sidebar-active-bg: #cfe9e3;
   --sidebar-active-text: #0b2226;
   --badge-text: #2b1c00;
+  --code-comment: #a9b9bc;
+  --code-keyword: #e2a8f2;
+  --code-string: #9ed99a;
+  --code-number: #f6b783;
+  --code-function: #8fbaf8;
+  --code-type: #72d4d9;
+  --code-tag: #fa9a90;
+  --code-attribute: #f2cf73;
+  --code-inserted: #9ed99a;
+  --code-deleted: #fa9a90;
 
   /* shadow */
   --shadow-menu: 0 4px 16px rgb(0 0 0 / 0.5);
@@ -181,6 +201,13 @@
     font-family: var(--font-mono);
     font-size: 13px;
     line-height: 18px;
+    font-weight: 400;
+  }
+
+  .emoji-big {
+    font-family: var(--font-sans);
+    font-size: 32px;
+    line-height: 40px;
     font-weight: 400;
   }
 }
