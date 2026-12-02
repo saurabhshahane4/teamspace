@@ -63,6 +63,8 @@ export function useReactionsStore(viewerId: string, canReact: boolean): Reaction
   const watched = useRef(new Map<string, number>());
   const loaded = useRef(new Set<string>());
   const queue = useRef(new Set<string>());
+  /** The newest read started for each message; an older read that finishes later is dropped. */
+  const generation = useRef(new Map<string, number>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = useRef(byMessage);
   useEffect(() => {
@@ -71,6 +73,15 @@ export function useReactionsStore(viewerId: string, canReact: boolean): Reaction
 
   const read = useCallback(
     async (ids: string[]) => {
+      // Reads for one message can overlap (an event arrives while the last read is in flight) and
+      // finish out of order; only the newest may write, or a stale count stays on screen.
+      const started = new Map(
+        ids.map((id) => {
+          const n = (generation.current.get(id) ?? 0) + 1;
+          generation.current.set(id, n);
+          return [id, n] as const;
+        }),
+      );
       const { data, error } = await supabase
         .from("reaction")
         .select(
@@ -89,7 +100,8 @@ export function useReactionsStore(viewerId: string, canReact: boolean): Reaction
             name: row.reactor?.display_name ?? null,
             createdAt: row.created_at,
           });
-        for (const [id, rows] of fresh) next.set(id, rows);
+        for (const [id, rows] of fresh)
+          if (generation.current.get(id) === started.get(id)) next.set(id, rows);
         return next;
       });
     },
