@@ -73,6 +73,9 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 - **Key elements:**
   - **Header:** workspace name · user avatar with presence (opens SCR-10)
   - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only) · **"Search"** (Slice 10, SCR-08): a link with a search icon above the "Channels" heading, "Search" · **"Direct messages"** (Slice 9, SCR-09): a heading with a "New message" icon button, then one row per conversation, newest activity first: person or people icon, the other participants' names, bold with the same unread count and mention badge as a channel row (AC-23, AC-26), the draft pencil (AC-62); "No direct messages yet" when empty. Shown to guests too
+  - **Sections** (Slice 17, AC-83 to AC-85, ADR-0024): below Activity, Saved and Search, in this order: **Starred** (only while something is starred), the person's own sections (oldest first), **Channels**, then **Direct messages** (its own navigation landmark, as before). Each heading is a button with a chevron (`aria-expanded`) that collapses or expands its section. A conversation is in exactly one section: Starred when starred, else the personal section it was moved to, else Channels or Direct messages. A section mixing channels and conversations lists the channels first (by name), then the conversations (newest activity first). Personal section headings have an "Options for section <name>" button (Rename section, Delete section). "New section" (folder-plus icon) sits after the Channels list, above "Browse channels"
+  - **Row menu:** every channel and conversation row has a "More options for <name>" button (shown on hover or focus, always reachable by keyboard) opening a menu: **Star** or **Unstar**, then a "Move to…" group with each personal section the row isn't in, "Channels" or "Direct messages" when it is in a personal section, and "New section…" (creates the section and moves the row into it). ↑ ↓ Home End move, Escape closes and returns focus to the button
+  - **Header star (SCR-04 and SCR-09):** a "Star" / "Unstar" toggle (`aria-pressed`, star icon filled when on) beside Mute, for members and participants; it moves the row to or from Starred at once (AC-84)
   - **Main area:** the current channel (SCR-04) or Browse (SCR-13)
 
 | State | When | What the user sees | AC |
@@ -86,6 +89,12 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Activity | Always | An "Activity" link (bell icon) above "Search", with a badge of the unread activity items ("99+" above 99) and the hidden text " unread"; live (Slice 11, Q-S11-6) | AC-51 |
 | Muted channel or conversation | The person muted it (AC-53) | The name in normal weight, no unread count, a bell-off icon and the hidden text "(muted)"; a mention badge still shows (Slice 11, Q-S11-11) | AC-53 |
 | Keyboard | Alt+↓ / Alt+↑ | Focus moves to the next or previous sidebar item (channels, Browse, Invite), wrapping at the ends; Enter opens it (Q-S8-10) | AC-63 |
+| Starred | The person starred at least one conversation | A "Starred" section at the top of the sections, above their own sections and Channels; starred rows are no longer in Channels, Direct messages or a personal section | AC-84 |
+| Collapsed section | The person collapsed a section (any of them) | Chevron right, `aria-expanded="false"`; the section shows only the open conversation and any with unread mentions (with their badges), plus hidden text "n more in <section>, collapsed". The same on a reload, in another tab (live, `sidebar.changed`) and on another device | AC-83 |
+| Personal section | The person made one ("New section", or "Move to… › New section…") | Its heading among the sections; empty until something is moved in. Rename and Delete under "Options for section <name>"; Delete asks "Delete <name>?" ("Its conversations go back to Channels and Direct messages. Nobody else is affected.") | AC-85 |
+| Section name refused | A name already used (any case), empty, over 40 characters, or a 21st section | Inline under the name in the dialog: "You already have a section with that name.", "Enter a name.", "Use at most 40 characters.", "You can have up to 20 sections." | AC-85 |
+| Lost access | The person was removed from a starred or moved conversation, or deactivated | The row disappears from every section on the next read (RLS); it comes back where it was if access returns | AC-84 |
+| Sidebar write failed | A star, move or collapse didn't save | The sidebar goes back to the stored state and shows "Couldn't change the sidebar. Try again." (`role="alert"`) | AC-83 to AC-85 |
 
 **Role variants**
 
@@ -93,9 +102,9 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 |---|---|
 | Member | "+" and "Browse channels" shown; no "Invite people" |
 | Admin | Also shows "Invite people" |
-| Guest | Only invited channels; no "+", "Browse channels" or "Invite people"; "Guest" label by their name |
+| Guest | Only invited channels; no "+", "Browse channels" or "Invite people"; "Guest" label by their name. Stars, personal sections and collapsing work as for everyone (Slice 17, PRD §2.2) |
 
-- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63
+- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63, AC-83, AC-84, AC-85
 - **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state
 - **Responsive:** tablet → sidebar collapses to a rail with icons and badges; narrow → sidebar behind a menu button, main area full width.
 
