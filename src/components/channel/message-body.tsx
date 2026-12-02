@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { isBigEmoji } from "@/lib/messages/big-emoji";
 import { type Block, type Inline, parseMessage } from "@/lib/messages/format";
+import { CodeBlock } from "./code-block";
 import { MentionChip, useMentionView, type MentionView } from "./mentions";
 
 /**
@@ -11,6 +13,14 @@ import { MentionChip, useMentionView, type MentionView } from "./mentions";
  */
 export function MessageBody({ body, suffix }: { body: string; suffix?: ReactNode }) {
   const view = useMentionView();
+  // AC-96: only 1 to 3 emoji: the same text, larger. Screen readers read it as usual.
+  if (isBigEmoji(body))
+    return (
+      <p data-big-emoji className="whitespace-pre-wrap">
+        <span className="emoji-big">{body.trim()}</span>
+        {suffix}
+      </p>
+    );
   const blocks = parseMessage(body);
   const last = blocks.at(-1);
   return (
@@ -52,11 +62,8 @@ function BlockView({
         </blockquote>
       );
     case "code":
-      return (
-        <pre className="code overflow-x-auto rounded-md bg-ink-muted/15 p-200">
-          <code>{block.text}</code>
-        </pre>
-      );
+      // AC-102: language label, Copy, and highlighting from tokens (never HTML).
+      return <CodeBlock text={block.text} lang={block.lang} />;
     case "list": {
       const items = block.items.map((item, index) => (
         <li key={index}>

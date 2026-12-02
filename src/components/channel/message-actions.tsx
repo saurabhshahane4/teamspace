@@ -1,6 +1,7 @@
 "use client";
 
-import { Bookmark, Check, MessageSquare, MoreHorizontal } from "lucide-react";
+import { Bookmark, MessageSquare, MoreHorizontal } from "lucide-react";
+import { useToast } from "@/components/toast/toast-provider";
 import { useParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { activityHref } from "@/lib/activity/href";
@@ -29,23 +30,22 @@ export function MessageActionBar({
   canReact: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
+  const toast = useToast();
   const { row, canReply, canSave, saved } = context;
   const { workspaceId } = useParams<{ workspaceId: string }>();
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), 2_000);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
   const withCopy: Omit<MessageActionContext, "narrow"> = {
     ...context,
     copyLink: () => {
       // The AC-49 open-at-message link; it opens only for people who can read the message.
       const href = activityHref(workspaceId, row);
+      // AC-100: "Link copied", or an error toast.
       void copyText(new URL(href, window.location.origin).toString()).then((ok) =>
-        setCopied(ok ? "ok" : "failed"),
+        toast.show(
+          ok
+            ? { id: "link-copied", message: "Link copied" }
+            : { id: "link-copied", message: "Couldn't copy the link.", tone: "error" },
+        ),
       );
     },
   };
@@ -84,16 +84,6 @@ export function MessageActionBar({
         </button>
       )}
       {anyItem && <MoreMenu context={withCopy} onOpenChange={setMenuOpen} />}
-      <span role="status" className="small whitespace-nowrap text-ink-muted empty:hidden">
-        {copied === "ok" ? (
-          <span className="flex items-center gap-050 px-100">
-            <Check aria-hidden size={12} />
-            Link copied
-          </span>
-        ) : copied === "failed" ? (
-          <span className="px-100 text-danger">Couldn&apos;t copy the link.</span>
-        ) : null}
-      </span>
     </div>
   );
 }

@@ -67,6 +67,43 @@ describe("AC-47 · MessageBody renders React elements, never HTML", () => {
   });
 });
 
+describe("AC-96 · big emoji", () => {
+  it("AC-96 c8 · an emoji-only message is the same text in a larger style, read as usual", () => {
+    expect(html("🎉 👍")).toBe(
+      '<p data-big-emoji="true" class="whitespace-pre-wrap"><span class="emoji-big">🎉 👍</span></p>',
+    );
+    expect(html("ok 🎉")).toBe('<p class="whitespace-pre-wrap">ok 🎉</p>');
+  });
+});
+
+describe("AC-102 · code blocks", () => {
+  it("AC-102 c9 · every code block shows its language and a Copy button", () => {
+    const ts = html("```ts\nlet x = 1;\n```");
+    expect(ts).toContain('data-language="typescript"');
+    expect(ts).toContain(">TypeScript</span>");
+    expect(ts).toMatch(/<button[^>]*aria-label="Copy code \(TypeScript\)"[^>]*>.*Copy<\/button>/);
+    const plain = html("```\nlet x = 1;\n```");
+    expect(plain).toContain('data-language="plain"');
+    expect(plain).toContain(">Plain text</span>");
+    const other = html("```rust\nfn main() {}\n```");
+    expect(other).toContain('data-language="plain"');
+    expect(other).toContain(">rust</span>");
+  });
+
+  it("AC-102 c10 · markup inside a fence of any language renders as text before highlighting", () => {
+    const labels = ["", "js", "ts", "jsx", "tsx", "json", "py", "sql", "sh", "html", "css", "go"]
+      .concat(["java", "rb", "yaml", "md", "diff", "rust", "zzz"])
+      .map((label) => label);
+    for (const label of labels) {
+      const out = html(
+        `\`\`\`${label}\n<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n\`\`\``,
+      );
+      expect(out, label).not.toMatch(/<(script|img)\b/);
+      expect(out, label).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    }
+  });
+});
+
 describe("security rule 7 · no raw HTML sinks in the source", () => {
   it("AC-47 · nothing under src/ uses React's raw-HTML prop, innerHTML or an HTML-emitting markdown library", () => {
     const root = path.resolve(import.meta.dirname, "../..");

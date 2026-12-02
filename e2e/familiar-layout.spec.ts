@@ -93,7 +93,8 @@ test.describe("message layout @smoke", () => {
     await b.page.keyboard.press("Enter");
     await b.page.keyboard.press("End");
     await b.page.keyboard.press("Enter");
-    await expect(bar.getByText("Link copied")).toBeVisible();
+    // AC-100: a toast says so.
+    await expect(b.page.locator("[data-toast]", { hasText: "Link copied" })).toBeVisible();
     const link = await b.page.evaluate(() => navigator.clipboard.readText());
     expect(link).toContain(`/w/${WORKSPACE}/c/${channel.id}?at=${message.id}`);
     await b.page.goto(link);

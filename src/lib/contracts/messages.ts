@@ -54,6 +54,11 @@ export interface Message {
   deleted: boolean;
   replyCount: number;
   lastReplyAt: string | null;
+  /**
+   * AC-95: up to 3 different people who replied most recently, newest first (top-level messages
+   * read in the browser; [] or absent otherwise). Read under RLS, never a body.
+   */
+  repliers?: { id: string; displayName: string; avatarColor: number }[];
   mentions: string[];
   /** In upload order; [] when the message has no files (AC-55). */
   attachments: Attachment[];

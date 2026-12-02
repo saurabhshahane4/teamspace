@@ -22,3 +22,71 @@
 [data-density="compact"] [data-message-list] > [data-grouped] {
   margin-top: 0;
 }
+
+/*
+ * AC-101 (docs/decisions.md VP-5): short transitions from the motion tokens (duration-fast 120 ms,
+ * duration-base 180 ms; never over 200 ms) for the thread panel, dialogs, menus, the hover card and
+ * toasts. All of it lives in this media query, so the system's reduced-motion setting turns every
+ * one off. Opacity only on dialogs: a transform there would trap the hover card's fixed position.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ts-panel-in {
+    from {
+      opacity: 0;
+      translate: var(--space-600) 0;
+    }
+  }
+  @keyframes ts-panel-out {
+    to {
+      opacity: 0;
+      translate: var(--space-600) 0;
+    }
+  }
+  @keyframes ts-pop-in {
+    from {
+      opacity: 0;
+      translate: 0 calc(-1 * var(--space-100));
+    }
+  }
+  @keyframes ts-rise-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--space-200);
+    }
+  }
+
+  [data-thread-panel] {
+    animation: ts-panel-in var(--duration-base) var(--ease-standard);
+  }
+  [data-thread-panel][data-closing] {
+    animation: ts-panel-out var(--duration-base) var(--ease-standard) forwards;
+  }
+
+  dialog,
+  dialog::backdrop {
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-standard),
+      overlay var(--duration-base) var(--ease-standard) allow-discrete,
+      display var(--duration-base) var(--ease-standard) allow-discrete;
+  }
+  dialog[open],
+  dialog[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    dialog[open],
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  [role="menu"],
+  .menu-motion {
+    animation: ts-pop-in var(--duration-fast) var(--ease-standard);
+  }
+
+  .toast {
+    animation: ts-rise-in var(--duration-base) var(--ease-standard);
+  }
+}

@@ -32,6 +32,16 @@
   --color-sidebar-active-bg: var(--sidebar-active-bg);
   --color-sidebar-active-text: var(--sidebar-active-text);
   --color-badge-text: var(--badge-text);
+  --color-code-comment: var(--code-comment);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-string: var(--code-string);
+  --color-code-number: var(--code-number);
+  --color-code-function: var(--code-function);
+  --color-code-type: var(--code-type);
+  --color-code-tag: var(--code-tag);
+  --color-code-attribute: var(--code-attribute);
+  --color-code-inserted: var(--code-inserted);
+  --color-code-deleted: var(--code-deleted);
 
   /* Spacing: p-200, gap-400, ... */
   --spacing-050: var(--space-050);
