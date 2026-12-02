@@ -211,7 +211,7 @@ reset role;
 -- A row Arjun can't use: a follow of a #finance thread he isn't in (as if he had lost access).
 insert into public.thread_follow (user_id, message_id, channel_id) values ((select arjun from t), (select f from th), (select finance from t));
 -- One transaction has one now(): give thread A an older last reply, so the order is testable.
-update public.message set last_reply_at = now() - interval '1 minute' where id = (select a from th);
+update public.message set last_reply_at = now() - interval '1 minute' where id in ((select a from th), (select g1 from m));
 
 create function pg_temp.thread_ids() returns uuid[] language sql as $$
   select coalesce(array_agg(f.thread_id order by f.thread_id), '{}'::uuid[]) from public.followed_threads((select ws from t)) f;
