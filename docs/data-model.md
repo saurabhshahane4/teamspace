@@ -301,6 +301,49 @@ Index: `(user_id, created_at desc)`. At most 500 per person (`save_message`). Re
 
 Evaluated by clients in the person's `profile.time_zone` (Q-S14-15; `src/lib/settings/schedule.ts`). RLS as `do_not_disturb`: the person and anyone who can see the profile (`private.can_see_person`); SELECT-only grant; written by `set_dnd_schedule`; its changes send `dnd.changed` (§7.2).
 
+### 4.7j `sidebar_section` (Slice 17, AC-83, AC-85, ADR-0024)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | default `gen_random_uuid()` | |
+| `user_id` | uuid | not null, `references profile on delete cascade`; the owner | AC-85 |
+| `workspace_id` | uuid | not null, `references workspace on delete cascade` | AC-85 |
+| `name` | text | not null, 1 to 40 characters, trimmed, no control characters | AC-85 |
+| `collapsed` | boolean | not null default false | AC-83 |
+| `created_at` | timestamptz | not null default `now()`; the sidebar's order | |
+
+Unique `(user_id, workspace_id, lower(name))`: names are unique per person and workspace regardless of case. Unique `(id, user_id)` is the target of `sidebar_placement`'s foreign key. At most 20 per person and workspace (`create_sidebar_section`, under an advisory lock per person and workspace). Index `(user_id, workspace_id, created_at)`.
+
+### 4.7k `sidebar_star` (Slice 17, AC-84)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-84 |
+| `channel_id` | uuid | PK part, `references channel on delete cascade`; a channel or a direct message | AC-84 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+### 4.7l `sidebar_placement` (Slice 17, AC-85)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-85 |
+| `channel_id` | uuid | PK part, `references channel on delete cascade`; a channel or a direct message | AC-85 |
+| `section_id` | uuid | not null; `(section_id, user_id) references sidebar_section (id, user_id) on delete cascade`, so it names only its owner's section and deleting the section puts the conversation back in Channels or Direct messages | AC-85 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+One section per conversation. Index `(section_id)`. A starred conversation shows in Starred whatever its placement (Q-S17-4).
+
+### 4.7m `sidebar_collapsed` (Slice 17, AC-83)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `user_id` | uuid | PK part, `references profile on delete cascade` | AC-83 |
+| `workspace_id` | uuid | PK part, `references workspace on delete cascade` | AC-83 |
+| `section` | text | PK part, `starred`, `channels` or `dms` | AC-83 |
+| `created_at` | timestamptz | not null default `now()` | |
+
+A row means that built-in section is collapsed; a personal section keeps its own `collapsed` flag. No trigger removes stars or placements when the person leaves a conversation: RLS hides them while the conversation can't be read, and they show again if access returns, as for `saved_message` (Q-S17-5).
+
 ### 4.8 `message_revision`
 
 | Column | Type | Rules |
@@ -433,6 +476,12 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `invite_link_lookup(token_hash, actor)` (Slice 15; `actor` may be null) | Returns `workspaceName`, `channelName`, `visibility`, `role`, and for a signed-in actor `inWorkspace`, `inChannel` | Unknown or revoked `invite_link_not_found`; expired or used up `invite_link_expired`; nothing about the channel is returned for either | — | AC-75, AC-77 |
 | `redeem_invite_link(actor, token_hash, request_id)` (Slice 15) | Locks the link (`for update`). Already in the channel: returns it, no use counted. In the workspace: adds the channel member. Not in the workspace: adds a `workspace_member` with the link's role, then the channel member. Counts one use | Link active (404 / 410 codes as above); actor not deactivated in that workspace (`member_deactivated`); 500-member cap when joining the workspace (`limit_reached`) | `invite_link.redeemed` (`via: direct`); `channel.member_added` is not written (the link row is the record) | AC-75, AC-76, AC-77 |
 | `request_link_invitation(token_hash, email, invitation_token_hash, request_id)` (Slice 15; no actor, called for a signed-out person) | Creates an `invitation` (`invite_link_id`, the link's role, `invited_by` = the link's creator, one `invitation_channel` row for the link's channel) and returns `{ ok, send }`. `send` is false, and nothing is created, when the email already belongs to a member of the workspace, a deactivated one, or has a pending invitation from an admin; or when this link sent to this email less than 10 minutes ago. A pending invitation from a link is replaced (revoked, then a new one) | Link active (404 / 410); 20 requests per link per hour and the invitation limit (`rate_limited`) | `invitation.created` (`metadata.inviteLinkId`) when `send` | AC-76, AC-77 |
+| `set_sidebar_star(actor, channel, starred)` (Slice 17) | Inserts or deletes the actor's `sidebar_star` row (idempotent: `changed`) | The actor can read the conversation (`channel_not_found`, admins included for a DM they aren't in) and is in it (`not_a_member`) | — (the route audits denials as `sidebar.denied`) | AC-84 |
+| `create_sidebar_section(actor, ws, name)` (Slice 17) | Creates a personal section; returns `{ id, name, collapsed }` | Actor is in the workspace (`workspace_not_found`); name trimmed, 1 to 40, no control characters (`validation_failed`); not one of the actor's names in this workspace in any case (`section_name_taken`); fewer than 20 (`limit_reached`), under an advisory lock per person and workspace | — (denials: `sidebar.denied`) | AC-85 |
+| `rename_sidebar_section(actor, section, name)` (Slice 17) | Renames it | The actor's own section in a workspace they're still in (`section_not_found`); the name rules above, ignoring the section itself | — | AC-85 |
+| `delete_sidebar_section(actor, section)` (Slice 17) | Deletes it; its placements cascade, so its conversations return to Channels or Direct messages | `section_not_found` as above | — | AC-85 |
+| `move_to_sidebar_section(actor, channel, section)` (Slice 17) | Upserts the actor's `sidebar_placement`; `section` null deletes it (idempotent: `changed`) | As `set_sidebar_star` for the conversation; the section is the actor's, in the conversation's workspace (`section_not_found`) | — | AC-85 |
+| `set_sidebar_collapsed(actor, ws, section, collapsed)` (Slice 17) | `starred`, `channels`, `dms`: inserts or deletes the `sidebar_collapsed` row; a section id: sets its `collapsed` (idempotent: `changed`) | Actor is in the workspace (`workspace_not_found`); any other value, or a section that isn't the actor's in this workspace, `section_not_found` | — | AC-83 |
 | `channel_preview(actor, channel)` | Returns what the actor may see of one channel (ADR-0004 A12 table) | Guest or outsider without access → `channel_not_found` | — | AC-07, AC-37 |
 
 Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
@@ -487,6 +536,8 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `user_status` | In force (`clear_at is null or clear_at > now()`) **and** (`user_id = auth.uid()` or the caller can read that person's `profile`): the same rule as `do_not_disturb`, so teammates see it, guests only for people they share a channel with, outsiders nothing | AC-58, AC-09 |
 | `message_pin` | `private.can_read_channel(channel_id)`: whoever can read the conversation sees its pins | AC-60 |
 | `saved_message` | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private to the owner, and a message the owner can no longer read drops out of the list by RLS, not by the UI | AC-61 |
+| `sidebar_star`, `sidebar_placement` (Slice 17) | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private to the owner, no admin override, and a conversation the owner can no longer read drops out of every section by RLS (ADR-0024) | AC-84, AC-85 |
+| `sidebar_section`, `sidebar_collapsed` (Slice 17) | `user_id = auth.uid() and private.ws_role(workspace_id) is not null`: the owner's own, while they are an active member of the workspace | AC-83, AC-85 |
 | `attachment` | `status = 'attached' and private.can_read_channel(channel_id)`: whoever can read the message sees its files; unattached uploads are visible to nobody through the API (the composer shows a local preview) | AC-57 |
 | `attachment_cleanup` | never | AC-57 |
 | `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
@@ -550,6 +601,7 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `message` insert (kind `user` or `system`) | `message.created` also carries `kind` (Slice 13): clients skip a `system` line for unread counts and re-read the channel view for it (the topic changed) | `channel:{channel_id}` | as above plus `kind` |
 | `message_pin` insert / delete | `pin.changed` | `channel:{channel_id}` | `messageId` |
 | `saved_message` insert / delete | `saved.changed` | `user:{user_id}` | `messageId` |
+| `set_sidebar_star`, `create_sidebar_section`, `rename_sidebar_section`, `delete_sidebar_section`, `move_to_sidebar_section`, `set_sidebar_collapsed` when something changed (Slice 17; sent by the function, not a trigger, so a section delete sends one event, not one per placement) | `sidebar.changed` | `user:{actor}` | `workspaceId` |
 | `user_status` insert / update / delete | `status.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
@@ -580,6 +632,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-14 | `slice13_profiles_pins_saved` | `profile.title` / `time_zone`, `user_status`, `message_pin`, `saved_message` (RLS, SELECT-only grants), `message.kind` / `system_text`, `update_profile`, `set_status`, `clear_status`, `pin_message`, `unpin_message`, `save_message`, `unsave_message`; `update_channel_topic`, `post_message`, `edit_message`, `delete_message`, `private.reaction_target`, `sidebar_state` and the `message.created` trigger replaced; cleanup and broadcast triggers (Release 2, Slice 13; expand only: new columns have defaults) |
 | R2-15 | `slice14_settings` | `profile` avatar, theme, density and notification columns, `workspace_member.last_active_at`, `workspace_member_deactivated`, `channel_member_dormant`, `dnd_schedule`, bucket `avatars`, `set_member_role`, `set_member_status`, `touch_member`, `list_members`, `rename_workspace`, `set_avatar`, `clear_avatar`, `update_preferences`, `set_dnd_schedule`, `private.can_see_person`, `private.sees_deactivated`, policy changes, `accept_invitation` guard (Release 2, Slice 14; file `20261129150000`) |
 | R2-16 | `slice15_invite_links` | `channel_invite_link` (RLS, SELECT-only grant without `token_hash`), `invitation.invite_link_id`, `create_invite_link`, `revoke_invite_link`, `invite_link_lookup`, `redeem_invite_link`, `request_link_invitation`; `accept_invitation` replaced (channels for any role, link use counted) (Slice 15, ADR-0022; expand only) |
+| R2-17 | `slice17_sidebar_sections` | `sidebar_section`, `sidebar_star`, `sidebar_placement`, `sidebar_collapsed` (each with RLS and SELECT-only grants), `set_sidebar_star`, `create_sidebar_section`, `rename_sidebar_section`, `delete_sidebar_section`, `move_to_sidebar_section`, `set_sidebar_collapsed`, `private.sidebar_changed` (Slice 17, ADR-0024; file `20261203100000`; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

@@ -10,8 +10,10 @@ select tables_are(
         'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction',
         'activity_read', 'channel_mute', 'do_not_disturb', 'attachment', 'attachment_cleanup',
         'user_status', 'message_pin', 'saved_message',
-        'workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule', 'channel_invite_link'],
-  'Slice 0–15 tables exist in public'
+        'workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule', 'channel_invite_link',
+        -- Slice 17 (AC-83 to AC-85)
+        'sidebar_section', 'sidebar_star', 'sidebar_placement', 'sidebar_collapsed'],
+  'Slice 0–17 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table

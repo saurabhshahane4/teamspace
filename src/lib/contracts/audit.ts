@@ -41,5 +41,7 @@ export const AUDIT_ACTIONS = [
   "account.password_changed",
   "account.password_failed",
   "account.sessions_revoked",
+  // Slice 17 (AC-83 to AC-85): a refused star, move, section change or collapse.
+  "sidebar.denied",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

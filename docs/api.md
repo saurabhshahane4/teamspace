@@ -58,13 +58,15 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
 | 404 | `invite_link_not_found` | Unknown, revoked or malformed invite link (Slice 15, AC-77) | SCR-18 invalid; SCR-06 refreshes the link list |
 | 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
+| 404 | `section_not_found` | A personal sidebar section that doesn't exist, isn't the caller's, or is in another workspace; also an unknown section name when collapsing (Slice 17, AC-83, AC-85) | The sidebar re-reads its sections |
 | 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
 | 409 | `already_member` | Already in the workspace or channel | Inline |
 | 409 | `last_admin` | The change would leave the workspace with no admin: demoting or deactivating the only one (AC-71) | Inline on the row: "A workspace needs at least one admin." |
+| 409 | `section_name_taken` | The caller already has a sidebar section with that name in this workspace, in any case (Slice 17, AC-85) | Inline on the name: "You already have a section with that name." |
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
 | 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
 | 409 | `attachment_not_ready` | The upload hasn't finished, is missing or isn't the size it declared (AC-55) | Retry the upload |
-| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) more than 8 people in a group conversation (AC-43), or 30 unattached uploads (Q-S12-6) | Inline, or the picker does nothing |
+| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) more than 8 people in a group conversation (AC-43), or 30 unattached uploads (Q-S12-6); Slice 17: 20 personal sidebar sections per person and workspace (AC-85) | Inline, or the picker does nothing |
 | 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
 | 410 | `invite_link_expired` | Invite link past its expiry or out of uses; also when accepting an invitation sent through a link that has since been revoked or used up (Slice 15, AC-77) | SCR-18 expired; SCR-14 expired |
 | 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
@@ -229,6 +231,20 @@ A system line is a top-level `Message` by the person who changed the topic. `POS
 | `PUT /api/channels/:id/mute` | channel member (any role), or participant of a conversation | — → 204. Idempotent | 403 `not_a_member` (a public channel the caller can read but isn't in; audited as `channel.mute_denied`), 404 `channel_not_found` (a private channel or conversation the caller isn't in, an admin included, a guest outside it; audited as `channel.mute_denied` when the channel exists) | AC-53 |
 | `DELETE /api/channels/:id/mute` | same | — → 204. Idempotent | same | AC-53 |
 
+### 3.5c Sidebar sections (Slice 17, ADR-0024)
+
+Every role, for themselves only (PRD §2.2). Denials are audited as `sidebar.denied` (with `metadata.operation`) when the caller is in the workspace; an outsider's attempt names no workspace and isn't audited. Each change sends `sidebar.changed` to the caller's own topic (§6).
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `PUT /api/channels/:id/star` | channel member (any role), or participant of a conversation | — → 204. Idempotent | 403 `not_a_member` (a public channel the caller can read but isn't in), 404 `channel_not_found` (unknown, deleted, a private channel or conversation the caller isn't in, an admin included, a guest outside it) | AC-84 |
+| `DELETE /api/channels/:id/star` | same | — → 204. Idempotent | same | AC-84 |
+| `PUT /api/channels/:id/section` | same | `{ sectionId: uuid \| null }` (strict) → 204. Null puts the conversation back in Channels or Direct messages. Idempotent | 400, 403 / 404 as for a star, 404 `section_not_found` (not the caller's, or in another workspace) | AC-85 |
+| `POST /api/workspaces/:wsId/sidebar-sections` | any member of the workspace (guests too) | `{ name }` (strict; trimmed, 1 to 40 characters, no control characters) → 201 `{ id, name, collapsed }` | 400, 403 `member_deactivated`, 404 `workspace_not_found`, 409 `section_name_taken`, 409 `limit_reached` (20 per person and workspace) | AC-85 |
+| `PATCH /api/sidebar-sections/:id` | the section's owner | `{ name }` (as above) → 200 `{ id, name, collapsed }` | 400, 403 `member_deactivated`, 404 `section_not_found`, 409 `section_name_taken` | AC-85 |
+| `DELETE /api/sidebar-sections/:id` | the section's owner | — → 204; its conversations go back to Channels or Direct messages | 403 `member_deactivated`, 404 `section_not_found` | AC-85 |
+| `PUT /api/workspaces/:wsId/sidebar-collapsed` | any member of the workspace | `{ section: "starred" \| "channels" \| "dms" \| <section id>, collapsed: boolean }` (strict) → 204. Idempotent | 400, 403 `member_deactivated`, 404 `workspace_not_found`, 404 `section_not_found` | AC-83 |
+
 ### 3.6 Invitations
 
 | Method · Path | Who | Body → Response | Errors | AC |
@@ -282,6 +298,7 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Sidebar | `rpc('sidebar_state', { ws })` (channels only) | SCR-02 | AC-12, AC-23, AC-26 |
 | Direct messages | `rpc('dm_state', { ws })`: id, kind, unread, mentions, the other participants, newest activity first | SCR-02 | AC-23, AC-26, AC-45 |
 | People to message | `rpc('dm_candidates', { ws, prefix })`: only people the caller may message (AC-44), max 20 | SCR-09 | AC-42, AC-44 |
+| Sidebar sections (Slice 17) | `sidebar_star` (`channel_id`), `sidebar_section` where `workspace_id` (`id, name, collapsed`, oldest first), `sidebar_placement` (`channel_id, section_id`), `sidebar_collapsed` where `workspace_id` (`section`): the caller's own rows, and only stars and placements of conversations they can read now (RLS). Read once per request on the server for the first paint and again in the browser on `sidebar.changed`, `membership.changed` and a rejoin of `user:{id}` (`src/lib/sidebar/personal.ts`) | SCR-02, SCR-04 | AC-83, AC-84, AC-85 |
 | Search | `rpc('search_messages', { ws, p_words, p_phrases, p_prefix, p_in, p_authors, p_before_at, p_before_id, p_limit })`: messages and thread replies the caller can read now, newest first, 20 per page (asks for 21). The application parses the box text (`src/lib/search/query.ts`), resolves `from:@name` to ids through `profile` as the caller, and reads author names as the caller. There is no endpoint, no audit row and no new error code: what the caller can't read is simply absent (ADR-0018) | SCR-08 | AC-48, AC-07, AC-21, AC-45 |
 | Quick switcher | `channel` where `workspace_id`, `kind = 'channel'` (own and public channels under RLS), `rpc('dm_state')`, `rpc('find_people', { ws, q })` (max 8); choosing a person calls `POST /api/workspaces/:wsId/dms` (§3.3a) | SCR-04 | AC-50, AC-44 |
 | Activity | `rpc('activity_feed', { ws, p_before_at, p_before_id, p_limit, p_unread_only })` (20 per page, asks for 21) and `rpc('activity_unread_count', { ws })`. As search, the application reads author names and conversation titles as the caller; there is no endpoint, no audit row and no new error code | SCR-11, SCR-02 | AC-51 |
@@ -344,6 +361,7 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `participants.changed` | `channel:{id}` (direct messages only) | `{ channelId }` | Re-read the conversation's `ChannelView` (header and participants list) | AC-43 |
 | `pin.changed` | `channel:{id}` | `{ messageId }` | Re-read the conversation's pins under RLS: the header count, the list and the pin mark on rows | AC-60 |
 | `saved.changed` | `user:{id}` | `{ messageId }` | Re-read the person's saved ids (and the Saved list if open) | AC-61 |
+| `sidebar.changed` | `user:{id}` | `{ workspaceId }` | Re-read the person's stars, sections, placements and collapsed sections under RLS (another tab or device, or this one) | AC-83, AC-84, AC-85 |
 | `status.changed` | `workspace:{id}` | `{ userId }` | Re-read `user_status` under RLS: show, change or clear that person's status emoji | AC-58 |
 | `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |

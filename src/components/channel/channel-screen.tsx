@@ -50,6 +50,7 @@ import { ChannelNotFound } from "./not-found";
 import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
+import { StarButton } from "@/components/sidebar/star-button";
 
 interface ChannelScreenProps {
   workspaceId: string;
@@ -797,6 +798,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
               {marksError}
             </span>
           )}
+          {/* AC-84 (Slice 17), extension point E-3: star the open conversation. */}
+          {isMember && <StarButton channelId={channelId} />}
           {readable && (shownPins.length > 0 || isMember) && (
             <button
               type="button"
