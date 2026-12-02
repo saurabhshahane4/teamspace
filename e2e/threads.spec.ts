@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn, waitForLive } from "./support/auth";
+import { chooseMessageAction } from "./support/message-actions";
 
 // Slice 5 PR 4 · thread panel and deleted placeholder (docs/plans/slice-5.md §3 PR 4).
 // Every test posts its own parent with a random suffix; no seed message changes.
@@ -142,8 +143,7 @@ test.describe("thread panel @smoke", () => {
     await waitForLive(priya);
 
     const parentRow = priya.locator(`[data-message-id="${id}"]`);
-    await parentRow.hover();
-    await parentRow.getByRole("button", { name: "Delete message" }).click();
+    await chooseMessageAction(parentRow, "Delete message");
     await priya.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 
     await expect(parentRow.getByText("This message was deleted.")).toBeVisible();

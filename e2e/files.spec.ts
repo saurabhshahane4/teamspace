@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
+import { chooseMessageAction } from "./support/message-actions";
 import {
   api,
   channelPath,
@@ -264,8 +265,7 @@ test.describe("files @smoke", () => {
     expect((await meera.request.get(href, { maxRedirects: 0 })).status()).toBe(404);
 
     // Deleting the message deletes its files.
-    await row(vikram, text).hover();
-    await row(vikram, text).getByRole("button", { name: "Delete" }).click();
+    await chooseMessageAction(row(vikram, text), "Delete message");
     await vikram
       .getByRole("dialog", { name: "Delete message?" })
       .getByRole("button", { name: "Delete" })

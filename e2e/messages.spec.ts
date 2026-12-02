@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn, waitForLive } from "./support/auth";
+import { chooseMessageAction, openMoreActions } from "./support/message-actions";
 
 // Slice 2 · history, avatars, edit and delete (docs/plans/slice-2.md §3 PR 4).
 
@@ -111,8 +112,7 @@ test.describe("edit and delete @smoke", () => {
     const mine = row(priya, text);
     const id = await mine.getAttribute("data-message-id");
 
-    await mine.hover();
-    await mine.getByRole("button", { name: "Edit message" }).click();
+    await chooseMessageAction(mine, "Edit message");
     const editor = priya.getByRole("textbox", { name: "Edit message" });
     await expect(editor).toBeFocused();
     await editor.fill(`${text} moved to 10:30`);
@@ -130,8 +130,7 @@ test.describe("edit and delete @smoke", () => {
     const { priya } = await priyaAndVikram(browser, text);
     const mine = row(priya, text);
 
-    await mine.hover();
-    await mine.getByRole("button", { name: "Edit message" }).click();
+    await chooseMessageAction(mine, "Edit message");
     const editor = priya.getByRole("textbox", { name: "Edit message" });
     await editor.fill("Discarded");
     await editor.press("Escape");
@@ -147,8 +146,7 @@ test.describe("edit and delete @smoke", () => {
     const { priya, vikram } = await priyaAndVikram(browser, text);
     const mine = row(priya, text);
 
-    await mine.hover();
-    await mine.getByRole("button", { name: "Delete message" }).click();
+    await chooseMessageAction(mine, "Delete message");
     const dialog = priya.getByRole("dialog", { name: "Delete message?" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Delete" }).click();
@@ -162,8 +160,7 @@ test.describe("edit and delete @smoke", () => {
     const { priya } = await priyaAndVikram(browser, text);
     const mine = row(priya, text);
 
-    await mine.hover();
-    await mine.getByRole("button", { name: "Delete message" }).click();
+    await chooseMessageAction(mine, "Delete message");
     await expect(priya.getByRole("dialog", { name: "Delete message?" })).toBeVisible();
     await priya.keyboard.press("Escape");
 
@@ -176,9 +173,9 @@ test.describe("edit and delete @smoke", () => {
     const { vikram } = await priyaAndVikram(browser, text);
     const theirs = row(vikram, text);
 
-    await theirs.hover();
-
-    await expect(theirs.getByRole("button", { name: /Edit message|Delete message/ })).toHaveCount(
+    const menu = await openMoreActions(theirs);
+    await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /Edit message|Delete message/ })).toHaveCount(
       0,
     );
   });
@@ -192,14 +189,12 @@ test.describe("edit and delete @smoke", () => {
       await priya.setViewportSize({ width, height: 800 });
       const mine = row(priya, text);
 
-      await mine.hover();
-      await mine.getByRole("button", { name: "Edit message" }).click();
+      await chooseMessageAction(mine, "Edit message");
       await expect(priya.getByRole("textbox", { name: "Edit message" })).toBeVisible();
       await expectNoSeriousA11yViolations(priya);
       await priya.keyboard.press("Escape");
 
-      await mine.hover();
-      await mine.getByRole("button", { name: "Delete message" }).click();
+      await chooseMessageAction(mine, "Delete message");
       await expect(priya.getByRole("dialog", { name: "Delete message?" })).toBeVisible();
       await expectNoSeriousA11yViolations(priya);
     });
