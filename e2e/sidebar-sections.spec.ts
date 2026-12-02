@@ -111,7 +111,9 @@ test.describe("Sidebar sections", () => {
     );
   });
 
-  test("AC-85 c16 · a personal section: create, Move to…, rename, delete", async ({ page }) => {
+  test("AC-85 c16 · a personal section: create, Move to…, rename, delete @smoke", async ({
+    page,
+  }) => {
     const team = makeTeam("Sbp");
     await signIn(page, team.member.email);
 
@@ -149,7 +151,9 @@ test.describe("Sidebar sections", () => {
       .getByRole("group", { name: "Move to…" })
       .getByRole("menuitem", { name: "Launch" })
       .click();
-    const launch = sidebar(page).locator("section", { has: heading(page, "Launch") });
+    // A section is a region named by its heading. (A `has:` locator must be relative to the
+    // section; `heading(page, …)` starts at the page's navigation, so it never matched.)
+    const launch = sidebar(page).getByRole("region", { name: "Launch", exact: true });
     await expect(launch.getByRole("link", { name: team.second })).toBeVisible();
     await expect(section(page, "channels").getByRole("link", { name: team.second })).toHaveCount(0);
 
