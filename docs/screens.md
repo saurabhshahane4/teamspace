@@ -104,6 +104,9 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Section name refused | A name already used (any case), empty, over 40 characters, or a 21st section | Inline under the name in the dialog: "You already have a section with that name.", "Enter a name.", "Use at most 40 characters.", "You can have up to 20 sections." | AC-85 |
 | Lost access | The person was removed from a starred or moved conversation, or deactivated | The row disappears from every section on the next read (RLS); it comes back where it was if access returns | AC-84 |
 | Sidebar write failed | A star, move or collapse didn't save | The sidebar goes back to the stored state and shows "Couldn't change the sidebar. Try again." (`role="alert"`) | AC-83 to AC-85 |
+| Loading a view (Slice 20) | A conversation, Activity, Unreads, Threads, Saved, Search or Scheduled is on its way (`loading.tsx`) | The window shows a placeholder shaped like the page: the sidebar's column of row bars (from `tablet`), then a header bar and either message rows (avatar square, name bar, line bar) and a composer bar, or list cards. `role="status"`, `aria-busy`, hidden text "Loading conversation" / "Loading activity" …; the bars pulse only without reduced motion. No spinner | AC-101 |
+| Toasts (Slice 20) | An action finished without a visible change of its own (VP-4): Copy link, code Copy, schedule, reminder, save, pin, star, mark unread; or it failed | A region "Notifications" (bottom left from `tablet`, under the top of the window below it) of up to 3 toasts, oldest on top; a 4th pushes the oldest out. A toast is `ink` with `surface` text (an error is `danger` / `on-danger` with an alert icon), its words, **Undo** when the action can be reversed, and "Dismiss" (X). Each is said once through a polite `role="status"`. It goes after 5 s; while the pointer is over the toasts or focus is in them the time stands still. Settings keep their inline errors (AC-72) | AC-100 |
+| Motion (Slice 20) | Thread panel, dialogs, menus, the hover card and toasts open or close | A short fade or slide from the motion tokens (`duration-fast` 120 ms for menus and the hover card, `duration-base` 180 ms for the rest; never over 200 ms). With the system's reduced-motion setting: none | AC-101 |
 
 **Role variants**
 
@@ -113,8 +116,8 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Admin | Also shows "Invite people" |
 | Guest | Only invited channels; no "+", "Browse channels" or "Invite people"; "Guest" label by their name. Stars, personal sections and collapsing work as for everyone (Slice 17, PRD §2.2) |
 
-- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63, AC-82, AC-83, AC-84, AC-85
-- **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state, app-rail, top-bar
+- **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63, AC-82, AC-83, AC-84, AC-85, AC-100, AC-101
+- **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state, app-rail, top-bar, toast, skeleton
 - **Responsive:** `tablet` and up → top bar, app rail and the window with the sidebar; narrow → sidebar behind a menu button with the rail's links in a row above it, main area full width.
 
 ### SCR-03 · Create workspace
@@ -149,7 +152,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | State | When | What the user sees | AC |
 |---|---|---|---|
 | Default | Member opens a channel with messages | Latest 50 messages, oldest to newest; composer enabled | AC-12, AC-17, AC-19 |
-| Loading | Messages being fetched | Skeleton message rows; composer disabled | AC-19 |
+| Loading | Messages being fetched | Skeleton message rows (avatar square, name bar, line bars) and a composer bar, in the frame's sidebar column; `role="status"` "Loading conversation"; no spinner (Slice 20, `loading.tsx`) | AC-19, AC-101 |
 | Loading older | Scrolled to the top | Spinner at the top of the list | AC-19 |
 | Empty | No messages yet | "No messages yet. Start the conversation." Composer enabled | NEW |
 | Error | Messages fail to load | "Couldn't load messages" with Retry | NEW |
@@ -174,7 +177,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Quick switcher: can't message | A person is picked and `POST /dms` answers 404 | Inline "You can't message that person." under the field; the switcher stays open | AC-44 |
 | Mute | A member of the channel (any role) or participant of the conversation | A "Mute" button with a bell icon in the header, before the profile avatar; `aria-pressed`; when muted it reads "Unmute" with a bell-off icon. Not shown to someone who isn't a member. A failed change shows the inline error "Couldn't change mute. Try again." (Slice 11, Q-S11-11, Q-S11-12) | AC-53 |
 | Pinned | A message is pinned (Slice 13, AC-60) | A small pin icon (lucide `Pin`) with the hidden text "Pinned" before the time on the row | AC-60 |
-| Pin and save actions | Hover or focus on a message | From Slice 16 Save is on the action bar and Pin in its More actions menu (AC-80); before that, two more hover actions: "Pin message" / "Unpin message" (`aria-pressed`, members and participants only, top-level messages only) and "Save message" / "Remove from saved" (`aria-pressed`, anyone who can read it, replies too; lucide `Bookmark`). Failures show a toast-style inline `role="alert"` in the header: "Couldn't pin. Try again.", "This conversation has 100 pinned messages. Unpin one first." (409), "Couldn't save. Try again.", "You can save up to 500 messages." (409) | AC-60, AC-61 |
+| Pin and save actions | Hover or focus on a message | From Slice 16 Save is on the action bar and Pin in its More actions menu (AC-80); before that, two more hover actions: "Pin message" / "Unpin message" (`aria-pressed`, members and participants only, top-level messages only) and "Save message" / "Remove from saved" (`aria-pressed`, anyone who can read it, replies too; lucide `Bookmark`). From Slice 20 each change is a toast with **Undo** ("Message pinned", "Message unpinned", "Saved", "Removed from saved"), and failures are error toasts (before: an inline `role="alert"` in the header): "Couldn't change the pin. Try again.", "This conversation has 100 pinned messages. Unpin one first." (409), "Couldn't change saved. Try again.", "You can save up to 500 messages. Remove one first." (409). The header star works the same way ("Starred" / "Unstarred" with Undo; "Couldn't change the star. Try again.") and "Mark unread" says "Marked unread" | AC-60, AC-61, AC-84, AC-88, AC-100 |
 | Pins | The header's "Pins n" button (lucide `Pin`; "Pins" is visible from `tablet`, the count in a `badge-bg` badge; its accessible name comes from its content: "Pins", or "Pins 3 pinned messages") | A modal `dialog` "Pinned messages" (full-screen sheet below `tablet`): newest pin first; each entry shows the author's name, the time, the text as plain text (at most four lines; "Sent a file" for a files-only message) and a "Go to message" link (`?at=`) that closes the dialog; members also get "Unpin" (secondary, small). Empty: "Nothing is pinned yet. Use the pin on a message." Updates live (`pin.changed`); a deleted message leaves the list. Shown to anyone who can read the conversation (previewers see it, without "Unpin"); with no pins only members see the button | AC-60 |
 | System line | The topic was set, changed or cleared (Slice 13, AC-64) | A centred, muted row of text between messages (`small`, `ink-muted`, no avatar, no hover actions, no thread): "Priya set the topic to “Budgets and invoices”" or "Priya cleared the topic", with the time. It has no actions; the name in it opens the profile card. Screen readers get it as a list item with the same sentence. It isn't counted as unread, can't be edited, deleted, reacted to, pinned or saved, and the header's topic changes at the same moment for everyone in the channel | AC-64 |
 | Status and profile card | A name or avatar on a row | The author's name is a button that opens the profile card (SCR-17); the status emoji sits after the name (accessible name "Status: text") | AC-58, AC-59 |
@@ -188,13 +191,20 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Emoji suggestions (Slice 19) | `:` plus at least two letters at the start of a word (`:ta`) | A list above the composer like the MentionMenu: up to 8 rows "🎉 :tada:" (the emoji is hidden from screen readers; its name is read), the text area keeps focus (`aria-activedescendant`), ↑/↓ move, Enter or Tab inserts the character in place of `:ta`, Esc closes. A polite status says "8 emoji suggestions". Nothing shows for "10:30" or a link | AC-92 |
 | Emoji picker (Slice 19) | "Insert emoji" (lucide `Smile`) after the toolbar | A popover `dialog` "Emoji" with a "Search emoji" combobox (focused) and a grid listbox of up to 64 emoji (8 columns): ←/→ one, ↑/↓ a row, Enter inserts at the text area's selection and closes, Esc closes and returns focus to the button. Each option's name is "party popper, :tada:". Empty search shows the first 64 (smileys); no match: "No emoji found". The list is a separate download, loaded the first time it's needed ("Loading emoji"; "Couldn't load emoji. Try again.") | AC-92 |
 | Schedule menu (Slice 19) | The chevron button joined to Send ("Schedule message"; disabled with the reason as its description when there's no text, the text is too long, or files are attached: "Files can't be scheduled. Send them now, or remove them to schedule the text.") | A menu button (Enter, Space or ↓ opens it on the first item; ↑/↓, Home, End; Esc closes) headed "Schedule message · Asia/Kolkata": "In 30 minutes", "Tomorrow at 9:00", "Next Monday at 9:00", each with its time ("Thu 3 Dec, 9:00 AM"), and "Custom time…", which shows Date and Time fields (in the person's zone, defaulting to the next hour), Back and **Schedule**. Picking one stores it, clears the composer (and its draft) and shows "Scheduled for Thu 3 Dec, 9:00 AM. See scheduled messages" (a link to SCR-21) as a status line. Refused: the menu stays open with the reason ("You can't post here.", "You can have up to 100 scheduled messages. Send or delete one first.", "Choose a time in the future, within 120 days.") | AC-93, AC-59 |
-| Remind me (Slice 19) | A message the person can read (any role, a previewer of a public channel too) | "Remind me about this" (lucide `AlarmClock`) in the message's More menu (AC-80), after Follow thread. It opens a modal `dialog` "Remind me about this message" with "Times are in [zone]": "In 20 minutes", "In 1 hour", "In 3 hours", "Tomorrow at 9:00", "Next week" (each with its time) and "Custom time…" (Date and Time fields, Back and **Set reminder**), and Cancel. Esc or Cancel closes it and focus goes back to More. Done: the dialog closes and a polite status says "I'll remind you Thu 3 Dec, 9:00 AM." Refused: "You can't set a reminder on this message.", "You can have up to 100 reminders. Cancel one first." | AC-94, AC-80 |
+| Remind me (Slice 19) | A message the person can read (any role, a previewer of a public channel too) | "Remind me about this" (lucide `AlarmClock`) in the message's More menu (AC-80), after Follow thread. It opens a modal `dialog` "Remind me about this message" with "Times are in [zone]": "In 20 minutes", "In 1 hour", "In 3 hours", "Tomorrow at 9:00", "Next week" (each with its time) and "Custom time…" (Date and Time fields, Back and **Set reminder**), and Cancel. Esc or Cancel closes it and focus goes back to More. Done: the dialog closes and a toast says "Reminder set for Thu 3 Dec, 9:00 AM" with **Undo** (Slice 20, AC-100; before: a hidden status "I'll remind you …"). Scheduling a message also shows "Message scheduled for …" with **Undo**, which deletes it and puts the text back in the composer Refused: "You can't set a reminder on this message.", "You can have up to 100 reminders. Cancel one first." | AC-94, AC-80 |
 | Request failed | "Request to join" refused or offline | Button stays; inline error under the reason: "Too many requests. Try again shortly." (429) or "Couldn't send your request. Try again." | NEW |
 | Grouped messages | Same author, within 5 minutes of the previous message, same day, nothing between (Slice 16) | Only the first shows avatar, name, status and time; each later one keeps the avatar's width as a gutter where its time (`caption`, `ink-muted`) shows on hover or focus; screen readers hear "Name, " before its text. A system line, a date divider, the "New messages" line, a failed message or a deleted placeholder starts a new group. Spacing: Comfortable `space-300` between groups and `space-050` inside one; Compact `space-100` and none (CSS, so the first paint is right) | AC-78, AC-68 |
 | Date divider | Before the first message of each day in the reader's zone (the profile's, else the browser's) | A thin `ink-muted` rule with the day in a pill: "Today", "Yesterday", the weekday for 2 to 6 days ago, otherwise "Monday, 30 November", with the year when it isn't this year. The divider of the day at the top of the list stays pinned to the top while scrolling (`position: sticky`); "Today" becomes "Yesterday" at midnight without a reload. Message times use the same zone | AC-79, AC-59 |
 | Action bar | Hover or keyboard focus on a message (`tablet` and up) | A small bordered bar (`surface`, `shadow-hover`) at the message's top right, group "Message actions": **Add reaction** (as before), **Reply in thread**, **Save message** / **Remove from saved** and **More actions** (lucide `MoreHorizontal`). Only what the person may do is shown: previewers see Save and More (Copy link) only. Each control is a button in the tab order | AC-80 |
 | More actions menu | "More actions" is pressed (Enter, Space, click or ↓) | A WAI-ARIA menu: **Mark unread** (members and participants, top-level messages; Slice 18, AC-88), **Follow thread** / **Unfollow thread** (a message with replies, or one already followed; Slice 18, AC-90), **Pin message** / **Unpin message** (members and participants, top-level only), **Copy link**, and for the author **Edit message** and **Delete message** (`danger`). ↑/↓ wrap, Home and End jump, Enter runs, Esc and Tab close; focus returns to the button except after Edit (the editor) and Delete (its dialog). Items come from one list (`MESSAGE_MENU_ITEMS`), so Slices 18 and 19 add Mark unread, Follow thread and Remind me there | AC-80, AC-60 |
-| Copy link | "Copy link" in the menu | The AC-49 link (`/w/:ws/c/:id?at=<message>`, a reply `?at=<parent>&thread=<parent>&reply=<id>`) is copied; "Link copied" (`role="status"`) shows on the bar for 2 s, or "Couldn't copy the link." The link opens the message highlighted for anyone who can read it, and "Not found" for anyone else | AC-80, AC-49 |
+| Copy link | "Copy link" in the menu | The AC-49 link (`/w/:ws/c/:id?at=<message>`, a reply `?at=<parent>&thread=<parent>&reply=<id>`) is copied; from Slice 20 a "Link copied" toast says so (before: a status on the bar for 2 s), or an error toast "Couldn't copy the link." The link opens the message highlighted for anyone who can read it, and "Not found" for anyone else | AC-80, AC-49, AC-100 |
+| Reply summary (Slice 20) | A top-level message has replies (also under "This message was deleted.") | One button under the message: up to 3 small avatars of the most recent different repliers (newest first, decorative), "**n replies**" in `link` colour and "Last reply 5 minutes ago" in `ink-muted` ("just now", "n minutes ago", "n hours ago" the same day, "yesterday", then "1 Dec", with the year when it isn't this year; the reader's zone). Its name is its text. It updates with each reply (the parent is re-read on `message.updated`) and the time moves on each minute | AC-95, AC-20, AC-36 |
+| Big emoji (Slice 20) | The text is only 1 to 3 standard (RGI) emoji, spaces allowed | The emoji in the `emoji-big` type (32/40); "(edited)" stays small. Nothing else changes for screen readers. Text, a mention, markup or a 4th emoji keeps the normal size | AC-96 |
+| Jump to recent (Slice 20) | The reader is more than one screen above the newest message, or newer pages are still to load | A pill button centred at the bottom of the list (`accent`, lucide `ArrowDown`): "Jump to recent", or "3 new messages" once others posted after it appeared. Enter or click loads up to the newest (if needed) and scrolls there; focus goes to the list. A reader scrolled up keeps their place when a message arrives (their own message still scrolls into view) | AC-97 |
+| New messages bar (Slice 20) | The visit started with unreads and the "New messages" line (AC-27) has scrolled out of view above | A bar over the top of the list (`accent`): "12 new messages since 10:42" ("25+" while newer pages are to load; the time of the first unread in the reader's zone), **Jump** (scrolls to the line) and **Mark as read** (as Esc, AC-63; the bar goes; a failure is an error toast). Mark unread (AC-88) moves the line and brings the bar back. Both controls are buttons in the tab order, and one polite `role="status"` repeats what they say when they appear or change | AC-97, AC-27, AC-88 |
+| Conversation intro (Slice 20) | The first message of the channel is loaded (no older page) | Above the first message: a `#` or lock tile, "This is the very beginning of #name" (`title-lg`; a private channel's heading starts with hidden "Private channel."), the topic, "Created by Priya on 28 November 2026" (the channel row and the creator's name read under RLS; left out if unreadable), and **Add people** (admins; members of a private channel) and **Edit topic** (channel members who aren't guests), which open SCR-06 on Members and on Settings | AC-98, AC-08, AC-11, AC-64 |
+| Hover card (Slice 20) | A name or avatar on a row (and in the members list and a one-to-one's header) is hovered for 0.5 s, or the name gets keyboard focus | See SCR-17 "Hover card" | AC-99 |
+| Code block (Slice 20) | A fenced block | A tinted block with a header: the language ("TypeScript", "Plain text" with no label, or the label as typed for any other) and **Copy** (name "Copy code (TypeScript)"; a "Code copied" toast). For the 15 languages (JavaScript, TypeScript, JSX, TSX, JSON, Python, SQL, Shell, HTML, CSS, Go, Java, Ruby, YAML, Markdown, Diff) the text is coloured with the `code-*` tokens once the highlighter has loaded (the first block in a language loads it); until then and otherwise, plain monospace. Markup inside is always text | AC-102, AC-47, AC-100 |
 | Action bar, narrow | Below `tablet` | The bar is always shown under the message with Add reaction and More actions; Reply in thread and Save move into the menu (Q-S16-3) | AC-80 |
 
 **Request states in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, D-2). All three are the Composer's *disabled-with-reason* variant (handoff §2): one bordered box (`border-ink-muted`, `radius-md`, `space-300` padding) in the composer's place, with the reason (`body-strong`, `ink`), an optional detail line (`small`, `ink-muted`) and at most one button on the right (it wraps below the text at narrow widths). No new components.
@@ -221,7 +231,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Guest (invited) | Same as member inside invited channels; guests can post (AC-14 (4)) |
 | Guest (not invited) | Not found state, public or private (AC-37); never sees a preview |
 
-- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64, AC-78, AC-79, AC-80, AC-81
+- **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64, AC-78, AC-79, AC-80, AC-81, AC-95, AC-96, AC-97, AC-98, AC-99, AC-100, AC-101, AC-102
 - **Components:** channel-header, message-row, message-action-bar, menu, composer, avatar, typing-indicator, divider, date-divider, button, modal, empty-state, toast
 - **Responsive:** narrow → the header keeps one row (name, members, pins, mute, avatar; the topic is hidden); composer fixed at the bottom; the action bar is always shown with Add reaction and More actions (Slice 16).
 
@@ -235,7 +245,9 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 |---|---|---|---|
 | Default | Thread has replies | Parent, then replies oldest to newest | AC-20 |
 | Empty | No replies yet | Parent, then "No replies yet" | NEW |
-| Loading | Replies being fetched | Skeleton replies | NEW |
+| Loading | Replies being fetched | Skeleton replies (avatar square and line bar, three rows; `role="status"` "Loading replies"; they pulse only without reduced motion) | AC-101 |
+| Opening and closing (Slice 20) | The panel opens or closes | It slides in from the right and fades (`duration-base`, 180 ms) and slides out the same way before it goes; with reduced motion it appears and goes at once | AC-101 |
+| Parent and replies (Slice 20) | As SCR-04 | Big emoji, highlighted code blocks with Copy, and the hover card on names and avatars, as in SCR-04; the parent has no reply summary here (the "n replies" line stands in) | AC-96, AC-99, AC-102 |
 | Error | Replies fail to load | "Couldn't load replies" with Retry | NEW |
 | Parent deleted | Parent removed after replies | "The original message was deleted"; replies stay | AC-36 |
 | Non-member | User can't post in the channel | Composer disabled with the same reason as SCR-04 | AC-14 (1), AC-21 |
@@ -245,7 +257,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Grouped replies and dividers | As SCR-04 (Slice 16) | Replies group and get date dividers by the same rules; the parent stands alone above the "n replies" line | AC-78, AC-79 |
 | Action bar | As SCR-04 (Slice 16) | The same bar and menu on the parent and the replies, without Reply in thread; Pin applies to the parent only; Copy link on a reply copies its thread link | AC-80 |
 
-- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-55, AC-56, AC-62, AC-63, AC-78, AC-79, AC-80
+- **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-55, AC-56, AC-62, AC-63, AC-78, AC-79, AC-80, AC-96, AC-99, AC-101, AC-102
 - **Components:** thread-panel, message-row, composer, avatar, empty-state
 - **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button.
 
@@ -272,6 +284,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Link revoked | Confirmed "Revoke" | The row leaves the list; toast "Link revoked" | AC-74 |
 | Leave confirm | Clicked "Leave channel" | Dialog; private channels warn "You'll need to be added again to return" | AC-10 |
 | Error | Action fails | Toast with the reason; list unchanged | NEW |
+| Opened from the intro (Slice 20) | "Add people" or "Edit topic" in the conversation intro (SCR-04) | Opens on Members or on Settings; the same rules decide who sees them | AC-98 |
 
 **Requests section in detail** (Slice 7, decided on the owner's behalf on 2026-11-28; `docs/plans/slice-7.md` D-1, Q-S7-1, Q-S7-16, Q-S7-17). Built from existing components and tokens only.
 
@@ -306,7 +319,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Admin | "Invite link" section in Settings (Slice 15); "Add people" on any channel; join requests in private channels they're a member of, as any member |
 | Guest | Read-only member list and "Leave channel" only; no join requests and no count (PRD §2.2) |
 
-- **ACs covered:** AC-08, AC-10, AC-11, AC-24, AC-33, AC-34, AC-73, AC-74
+- **ACs covered:** AC-08, AC-10, AC-11, AC-24, AC-33, AC-34, AC-73, AC-74, AC-98 (opened from the intro), AC-99 (names)
 - **Components:** modal, tabs, avatar, input, button, toast
 - **Responsive:** narrow → full-screen sheet.
 
@@ -381,6 +394,8 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Participants changed | Someone is added or leaves | The header names and the participants dialog update without a reload (`participants.changed`) | AC-43 |
 | Left | The viewer leaves a group | The page returns to the workspace home; the conversation leaves the sidebar | AC-43 |
 | Not found | A non-participant opens its link (members, admins and guests alike), or it was deleted | "This channel doesn't exist or you can't see it" with "Go to workspace home"; no name, no messages, no "Join" (admins get no override) | AC-45, AC-37 |
+| Intro (Slice 20) | The first message is loaded | The participants' avatars and "This is the very beginning of your conversation with Priya" ("… with Priya and Vikram"; "… with yourself" in a conversation with yourself); no buttons | AC-98 |
+| Header name (Slice 20) | A one-to-one | The other person's name in the `h1` is a button: hover card (AC-99) and profile card (SCR-17) | AC-99 |
 
 **Role variants**
 
@@ -390,7 +405,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Guest | May message only people they share a channel with; the dialog lists only them; the sidebar section is shown |
 | Admin who isn't a participant | Sees nothing of the conversation: not in the sidebar, not in Browse or search, "Not found" by link |
 
-- **ACs covered:** AC-42, AC-43, AC-44, AC-45, AC-81 (and the AC-23, AC-26, AC-46, AC-47, AC-62, AC-63, AC-78, AC-79, AC-80 behaviour it shares with SCR-04)
+- **ACs covered:** AC-42, AC-43, AC-44, AC-45, AC-81, AC-98, AC-99 (and the AC-23, AC-26, AC-46, AC-47, AC-62, AC-63, AC-78, AC-79, AC-80, AC-95 to AC-97, AC-100 to AC-102 behaviour it shares with SCR-04)
 - **Components:** modal, avatar, chip, input, button, channel-list-item, message-row, composer, empty-state
 - **Responsive:** narrow → the dialogs are full-screen sheets; the header collapses to the names and the participants button.
 
@@ -581,10 +596,11 @@ The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, botto
 | No time zone | The person has not saved one | "Time zone not set" in place of the time | AC-59 |
 | Yourself | The viewer's own card | Same fields, no Message; "Edit your profile and status from the menu at the top right" | AC-59 |
 | Message failed | `POST /dms` answers 404 or fails | Inline "You can't message that person." or "Couldn't start a conversation. Try again." | AC-42, AC-44 |
+| Hover card (Slice 20) | A name or avatar (messages, the members list, a one-to-one header) is hovered for 0.5 s with a mouse, or the name gets keyboard focus | A small card (`surface`, `shadow-menu`, 288 px) under the name (over it when there is no room): avatar with presence, name, "Guest" or "(deactivated)", title, status (emoji and text), "Local time 3:42 PM", **Message** (only where AC-44 allows a direct message: not yourself, not a deactivated person, and with a guest on either side only when they share a channel) and **View profile** (opens this card). It is in the tab order right after the name; it stays while the pointer or focus is on the name or the card and closes when both leave, on any scroll, or with Esc (focus back on the name). On touch a tap opens this card instead. It reads the person with this card's loader and shows nothing this card does not | AC-99, AC-44, AC-59 |
 
 The local time re-renders every 30 seconds while the card is open and stays correct across a daylight-saving change because it is formatted from the zone's name each time.
 
-- **ACs covered:** AC-58, AC-59, AC-42, AC-44, AC-09
+- **ACs covered:** AC-58, AC-59, AC-42, AC-44, AC-09, AC-99
 - **Components:** modal, avatar, button
 - **Responsive:** below `tablet` a bottom sheet.
 
@@ -629,6 +645,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 | State | When | What the user sees | AC |
 |---|---|---|---|
 | List | Conversations have unread messages | Sections, most recently active first; the Unreads mark equals the number of sections | AC-86, AC-89 |
+| Loading (Slice 20) | The page is on its way | List-shaped skeleton (header bar, cards) beside the sidebar column; `role="status"` "Loading unreads"; no spinner, no pulse with reduced motion. Activity (SCR-11), Saved (SCR-16) and Search (SCR-08) use the same shape | AC-101 |
 | Empty | Nothing unread | "You're all caught up." and "New messages in your channels and direct messages show up here until you read them." | AC-86 |
 | Error | The read failed | "Couldn't load unreads. Try again." with Retry | NEW |
 | Mark failed | The mark-as-read call failed | The sections come back, with "Couldn't mark as read. Try again." (`role="alert"`) | NEW |
@@ -638,7 +655,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 **Role variants:** the same for every role. A guest sees only the channels and conversations they are in; an admin sees no more than a member (no private channel or direct message they aren't in).
 
-- **ACs covered:** AC-86, AC-89 (the entry), AC-53 (muted), AC-07, AC-21, AC-45 (what never appears)
+- **ACs covered:** AC-86, AC-101 (loading), AC-89 (the entry), AC-53 (muted), AC-07, AC-21, AC-45 (what never appears)
 - **Components:** button, badge, avatar, empty-state, inline-error, channel-list-item (icons)
 - **Responsive:** one column at all widths, max 2xl wide; the heading row wraps, with "Mark as read" at its end; "Mark all as read" wraps under the heading below `tablet`. The Unreads entry is in the narrow channel menu.
 
@@ -659,6 +676,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 | State | When | What the user sees | AC |
 |---|---|---|---|
 | List | The person follows threads with replies | Cards, most recent reply first; the Threads mark counts the cards with unread replies | AC-87, AC-89 |
+| Loading (Slice 20) | The page is on its way | List-shaped skeleton as SCR-19; `role="status"` "Loading threads" | AC-101 |
 | Unread | Replies by others after the person last read the thread | The dot and bold name; "n unread" for screen readers | AC-87 |
 | Empty | No followed thread has replies | "No threads yet." and "Threads you start, reply in or are mentioned in show up here. Follow any thread from its message or thread panel." | AC-87, AC-90 |
 | Error | The read failed | "Couldn't load threads. Try again." with Retry | NEW |
@@ -670,7 +688,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 **Role variants:** the same for every role. A guest's list holds only threads in channels and conversations they are in; anyone who can read a public channel without joining it may follow its threads (the reply box then answers "You're not a member…").
 
-- **ACs covered:** AC-87, AC-90, AC-88 (Mark unread on SCR-04), AC-89 (the entry), AC-51, AC-52 (follows decide reply items and notifications), AC-21, AC-53
+- **ACs covered:** AC-87, AC-90, AC-101 (loading), AC-88 (Mark unread on SCR-04), AC-89 (the entry), AC-51, AC-52 (follows decide reply items and notifications), AC-21, AC-53
 - **Components:** button, composer, avatar, empty-state, inline-error, badge
 - **Responsive:** one column at all widths, max 2xl wide; each card's top row wraps, with Open thread and Unfollow at its end; the composer is full width. The Threads entry is in the narrow channel menu.
 
@@ -683,6 +701,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 | State | When | What the user sees | AC |
 |---|---|---|---|
 | Default | Something is waiting | The two lists above | AC-93, AC-94 |
+| Loading (Slice 20) | The page is on its way | List-shaped skeleton (header bar, cards with an avatar square, a name bar and a line bar) beside the sidebar column; `role="status"` "Loading scheduled messages"; no spinner, no pulse with reduced motion | AC-101 |
 | Empty | Nothing waiting | Messages: "No scheduled messages. Use the arrow beside Send to schedule one." Reminders: "No reminders. Use “Remind me” on a message to set one." | AC-93, AC-94 |
 | Error | The read fails | "Couldn't load your scheduled messages. Try again." with Retry | NEW |
 | Editing | Edit on a row | The text becomes a text area ("Edit scheduled message", mentions shown as @Name) with Save and Cancel; Esc cancels | AC-93 |
@@ -693,7 +712,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 | Reminder gone | The person can no longer read the message, or it was deleted | The reminder isn't listed (RLS), and when it comes due it is dropped without notice | AC-94 |
 | Live | A message was sent, a reminder fired or anything changed in another tab | The page re-reads on `timers.changed` and `membership.changed` | AC-93, AC-94 |
 
-- **ACs covered:** AC-93, AC-94, AC-59, AC-49
+- **ACs covered:** AC-93, AC-94, AC-59, AC-49, AC-100 (the schedule and reminder toasts), AC-101 (loading)
 - **Components:** page, excerpt row, button, menu (shared with SCR-04), empty-state
 - **Responsive:** one column; buttons wrap below the text; the sidebar sits behind "Channels" below `tablet` (the SCR-02 frame).
 
@@ -817,6 +836,14 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-92 | SCR-04, SCR-05, SCR-09 | Emoji suggestions and emoji picker |
 | AC-93 | SCR-04, SCR-21 | Schedule menu; Scheduled list, Not sent |
 | AC-94 | SCR-04, SCR-21, SCR-11 | Remind me; reminders in Scheduled; the Reminder item in Activity |
+| AC-95 | SCR-04, SCR-09 | Reply summary under a parent and under the deleted placeholder (Slice 20) |
+| AC-96 | SCR-04, SCR-05, SCR-09 | Big emoji |
+| AC-97 | SCR-04, SCR-09 | Jump to recent / "N new messages"; the new messages bar with Jump and Mark as read |
+| AC-98 | SCR-04, SCR-09, SCR-06 | Conversation intro; Add people and Edit topic open SCR-06 |
+| AC-99 | SCR-04, SCR-05, SCR-06, SCR-09, SCR-17 | Person hover card on names and avatars; a tap opens SCR-17 |
+| AC-100 | SCR-02, SCR-04, SCR-21 | Toasts (one region in the frame) |
+| AC-101 | SCR-02, SCR-04, SCR-05, SCR-08, SCR-11, SCR-16, SCR-19, SCR-20, SCR-21 | Skeletons while a view loads; motion from the tokens, none with reduced motion |
+| AC-102 | SCR-04, SCR-05, SCR-09 | Code blocks: language, Copy, highlighting from tokens (ADR-0027) |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

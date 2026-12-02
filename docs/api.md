@@ -201,6 +201,7 @@ Approval adds the requester through `add_channel_member`, so `membership.changed
   seq: number; changeSeq: number;
   createdAt: string; editedAt: string | null; deleted: boolean;
   replyCount: number; lastReplyAt: string | null;
+  repliers?: { id: string; displayName: string; avatarColor: number }[]; // Slice 20 (AC-95): up to 3 different recent repliers, newest first; read in the browser under RLS from `message` and `profile`, [] or absent otherwise
   mentions: string[];           // user ids
   attachments: Attachment[];    // in upload order; [] when none (Slice 12)
   clientMsgId?: string;         // only on the author's own messages
