@@ -17,6 +17,7 @@ import { SidebarSections } from "./sidebar-sections";
 const personalSidebar = cache(async (workspaceId: string) =>
   readPersonalSidebar(await createClient(), workspaceId),
 );
+import { ScheduledLink } from "./scheduled-link";
 
 export interface SidebarChannel {
   id: string;
@@ -109,6 +110,7 @@ export async function ChannelList({
           <Bookmark aria-hidden size={14} className="shrink-0" />
           Saved
         </Link>
+        <ScheduledLink workspaceId={workspaceId} />
         {/* Slice 10 (SCR-02, AC-48): everyone searches, guests too (they find only what they can read). */}
         <Link
           href={`/w/${workspaceId}/search`}

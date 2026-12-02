@@ -46,5 +46,8 @@ export const AUDIT_ACTIONS = [
   // Slice 18 (AC-88, AC-90): a refused follow, unfollow or "Mark unread".
   "thread.follow_denied",
   "message.unread_denied",
+  // Slice 19 (AC-93, AC-94): refusals, without message text.
+  "scheduled.denied",
+  "reminder.denied",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

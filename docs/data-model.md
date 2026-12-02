@@ -362,6 +362,40 @@ Indexes: `(user_id) where following`, `(message_id) where following`. Written on
 - Backfill in the migration: every starter of a thread with replies and every replier, read up to the thread's newest reply (Q-S18-4).
 
 A row whose channel the person can no longer read stays but is invisible (§6) and shows again if access returns, as `saved_message`. Changes send `thread.changed` (§7.2).
+### 4.7o `scheduled_message` (Slice 19, AC-93, ADR-0025)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `author_id` | uuid | not null, references `profile` on delete cascade | AC-93 |
+| `workspace_id`, `channel_id` | uuid | not null, references `workspace`, `channel` (cascade) | AC-93 |
+| `parent_id` | uuid | a thread reply's parent (top level, same channel), checked when scheduling and again by `post_message` | AC-20 |
+| `body` | text | 1 to 4,000 characters; the stored form with `<@id>` mention tokens | AC-41 |
+| `request_id` | uuid | not null; `unique (author_id, request_id)`: a repeated schedule request makes nothing new | AC-31 |
+| `client_msg_id` | uuid | not null default `gen_random_uuid()`: the post's id, fixed here so a retried run can't post twice | AC-31 |
+| `send_at` | timestamptz | not null; after now and at most 120 days away (`schedule_message`, `update_scheduled_message`) | AC-93 |
+| `status` | text | `pending` (default), `sent` or `failed` | AC-93 |
+| `failure_code` | text | the `post_message` code that stopped it; set exactly when `failed` (check) | AC-93 |
+| `message_id` | uuid | the posted message, references `message` on delete set null | AC-93 |
+| `attempts` | int | runs that tried it (a `rate_limited` run leaves it pending) | |
+| `created_at`, `updated_at`, `sent_at` | timestamptz | `sent_at` set exactly when `sent` (check) | |
+
+Indexes: `(send_at) where status = 'pending'` for the timer, `(author_id, send_at)` for SCR-21. At most 100 `pending` per person (Q-S19-3). The timer deletes `sent` rows older than 30 days.
+
+### 4.7p `reminder` (Slice 19, AC-94, ADR-0025)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `user_id` | uuid | not null, references `profile` on delete cascade | AC-94 |
+| `message_id` | uuid | not null, references `message` on delete cascade | AC-94 |
+| `channel_id`, `workspace_id` | uuid | not null; copied from the message so RLS is one helper call (as `saved_message`) | AC-94 |
+| `remind_at` | timestamptz | not null; after now and at most 120 days away | AC-94 |
+| `status` | text | `pending` (default) or `fired`; `fired_at` set exactly when `fired` (check) | AC-94 |
+| `read_at` | timestamptz | set when the Activity item is opened | AC-51, AC-94 |
+| `created_at` | timestamptz | | |
+
+`unique (user_id, message_id) where status = 'pending'`: setting a reminder again on the same message moves it (Q-S19-6). Indexes: `(remind_at) where status = 'pending'`, `(user_id, fired_at desc, id desc) where status = 'fired'`. At most 100 `pending` per person. A due reminder whose owner can't read the message any more, or whose message was deleted, is **deleted** by the timer without notice (AC-94). Fired rows older than 30 days are deleted.
 
 ### 4.8 `message_revision`
 
@@ -505,6 +539,14 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `delete_sidebar_section(actor, section)` (Slice 17) | Deletes it; its placements cascade, so its conversations return to Channels or Direct messages | `section_not_found` as above | — | AC-85 |
 | `move_to_sidebar_section(actor, channel, section)` (Slice 17) | Upserts the actor's `sidebar_placement`; `section` null deletes it (idempotent: `changed`) | As `set_sidebar_star` for the conversation; the section is the actor's, in the conversation's workspace (`section_not_found`) | — | AC-85 |
 | `set_sidebar_collapsed(actor, ws, section, collapsed)` (Slice 17) | `starred`, `channels`, `dms`: inserts or deletes the `sidebar_collapsed` row; a section id: sets its `collapsed` (idempotent: `changed`) | Actor is in the workspace (`workspace_not_found`); any other value, or a section that isn't the actor's in this workspace, `section_not_found` | — | AC-83 |
+| `schedule_message(actor, channel, parent, body, send_at, request_id)` (Slice 19) | Inserts a `pending` row (a repeated `request_id` returns it: `created: false`) | The same membership answer as `post_message` (`channel_not_found`, `not_a_member`); parent as `post_message` (`invalid_parent`); body not blank (`validation_failed`), ≤ 4,000 (`message_too_long`); `send_at` after now and ≤ 120 days (`validation_failed`); < 100 pending per person (`limit_reached`) | — (the route audits denials as `scheduled.denied`) | AC-93 |
+| `update_scheduled_message(actor, id, body, send_at)` (Slice 19) | Edits the text and/or the time (null leaves it) | The author's row (`scheduled_not_found`); still `pending` (`scheduled_not_pending`); same text and time checks | — (route: `scheduled.denied`) | AC-93 |
+| `send_scheduled_now(actor, id)` (Slice 19) | Locks the row and posts it through `post_message` as the author; a sent row returns its message (`created: false`) | The author's row (`scheduled_not_found`); a `failed` row can only be deleted (`scheduled_not_pending`); every `post_message` check, now: a refusal marks the row `failed` with the code and returns it | — (route: `scheduled.denied`) | AC-93 |
+| `delete_scheduled_message(actor, id)` (Slice 19) | Deletes a `pending` or `failed` row | The author's row (`scheduled_not_found`); not `sent` (`scheduled_not_pending`) | — | AC-93 |
+| `set_reminder(actor, message, remind_at)` (Slice 19) | Inserts a `pending` reminder, or moves the actor's pending one on that message (`created: false`) | A live user message the actor can read (`message_not_found`); time after now, ≤ 120 days (`validation_failed`); < 100 pending (`limit_reached`) | — (route: `reminder.denied`) | AC-94 |
+| `cancel_reminder(actor, id)` (Slice 19) | Deletes the actor's own reminder (idempotent: `changed`) | — | — | AC-94 |
+| `mark_reminders_read(actor, ids[])` (Slice 19) | Sets `read_at` on the actor's own fired reminders (first 100) | — | — | AC-94 |
+| `run_timers(limit default 200)` (Slice 19, ADR-0025; pg_cron every minute) | Due scheduled messages (`for update skip locked`, one subtransaction each) are posted with `post_message` as the author: `sent`, `failed` with the code, or left `pending` on `rate_limited`. Due reminders fire (`reminder.fired`) if the owner can still read a live message, otherwise are deleted. Deletes sent and fired rows older than 30 days. Returns counts | Exactly the checks of `post_message`, at send time | — | AC-93, AC-94 |
 | `channel_preview(actor, channel)` | Returns what the actor may see of one channel (ADR-0004 A12 table) | Guest or outsider without access → `channel_not_found` | — | AC-07, AC-37 |
 
 Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
@@ -521,6 +563,8 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 | `unread_conversations(ws)` (Slice 18) | Per conversation (channel or DM) the caller is in with others' unread top-level messages (system lines and deleted ones don't count, as `sidebar_state`): id, kind, name (channels only), visibility, `last_read_seq`, unread count, unseen mention count, `muted`, the newest unread message's time; most recently active first. Muted ones only with an unseen mention (AC-53). **`security invoker`** | AC-86, AC-53 |
 | `followed_threads(ws, before_at, before_id, limit)` (Slice 18) | The threads the caller follows (with replies), most recent reply first (keyset on `(last_reply_at, id)`, max 100): thread id, channel id, kind, name, visibility, `last_reply_at`, reply count, unread count (others' live replies after the row's `last_read_seq`; 0 in a muted channel, Q-S18-8), `muted`. **`security invoker`**: `thread_follow`, `message` and `channel` are read under RLS (AC-21) | AC-87 |
 | `thread_unread_count(ws)` (Slice 18) | How many followed threads have unread replies, outside muted channels (counted up to 100) | AC-89 |
+| `reminder_feed(ws, before_at, before_id, limit)` (Slice 19) | The caller's fired reminders in a workspace, the last 30 days, for live messages they can read now, newest first (keyset on `(fired_at, id)`, the same cursor shape as `activity_feed`): reminder and message ids, parent, body, author, time, the channel's name, kind and visibility, `unread`. **`security invoker`**. The app merges it with `activity_feed`, which is unchanged | AC-94, AC-51 |
+| `reminder_unread_count(ws)` (Slice 19) | Unread items of `reminder_feed` (up to 100); the app adds it to `activity_unread_count` | AC-94 |
 | `find_people(ws, q)` | People the caller may message (`private.can_message`) whose name or any word of it starts with `q`, never the caller, max 8 (`security invoker`) | AC-50, AC-44 |
 
 ---
@@ -571,6 +615,8 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
 | `channel_invite_link` (Slice 15) | `private.ws_role(workspace_id) = 'admin'`; `token_hash` excluded by column grants | AC-74 |
+| `scheduled_message` (Slice 19) | `author_id = auth.uid()`: private to the author until it posts (then the message is read under the `message` policy); a `failed` row stays visible to them with its reason | AC-93 |
+| `reminder` (Slice 19) | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private, and gone from view when the owner can't read the message | AC-94 |
 | `audit_event` | never | ADR-0005 |
 
 A non-member can't learn a private channel's name through `SELECT`. The name and lock shown for AC-07 come only from `channel_preview`, through `GET /api/channels/:id`.
@@ -631,6 +677,8 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `saved_message` insert / delete | `saved.changed` | `user:{user_id}` | `messageId` |
 | `set_sidebar_star`, `create_sidebar_section`, `rename_sidebar_section`, `delete_sidebar_section`, `move_to_sidebar_section`, `set_sidebar_collapsed` when something changed (Slice 17; sent by the function, not a trigger, so a section delete sends one event, not one per placement) | `sidebar.changed` | `user:{actor}` | `workspaceId` |
 | `user_status` insert / update / delete | `status.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
+| `reminder` fired by `run_timers` (Slice 19) | `reminder.fired` | `user:{user_id}` | `reminderId, messageId, channelId` (the tab reads the message under RLS before a notification, ADR-0019) |
+| `scheduled_message` or `reminder` insert / update / delete (Slice 19) | `timers.changed` | `user:{owner}` | `kind: scheduled \| reminder, timerId` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
@@ -663,6 +711,8 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-17 | `slice17_sidebar_sections` | `sidebar_section`, `sidebar_star`, `sidebar_placement`, `sidebar_collapsed` (each with RLS and SELECT-only grants), `set_sidebar_star`, `create_sidebar_section`, `rename_sidebar_section`, `delete_sidebar_section`, `move_to_sidebar_section`, `set_sidebar_collapsed`, `private.sidebar_changed` (Slice 17, ADR-0024; file `20261203100000`; expand only) |
 | F-18a | `slice18_thread_follows` | `thread_follow` (RLS, SELECT-only grant, backfill), `thread_follow_on_reply` and `thread_follow_on_mention` triggers, `set_thread_follow`, `mark_thread_read`, `mark_unread`, `mark_conversations_read`, `unread_conversations`, `followed_threads`, `thread_unread_count`, `thread.changed`; `private.read_state_updated_broadcast` replaced (adds `back`) (Slice 18, ADR-0026; file `20261203200000`; expand only) |
 | F-18b | `slice18_activity_follows` | `activity_feed` and `private.activity_created_broadcast` replaced: thread replies follow `thread_follow` (AC-51, AC-90; file `20261203210000`; same signatures) |
+| F-19 | `slice19_timers` (file `20261203300000`) | `scheduled_message`, `reminder` (RLS, SELECT-only grants), `schedule_message`, `update_scheduled_message`, `send_scheduled_now`, `delete_scheduled_message`, `set_reminder`, `cancel_reminder`, `mark_reminders_read`, `run_timers`, `reminder_feed`, `reminder_unread_count`, `private.fire_scheduled`, the `timers.changed` triggers; `pg_cron` enabled and two jobs scheduled. **No existing function replaced** (Slice 19, ADR-0025; expand only) |
+| F-19b | `slice19_timers_event_key` (file `20261203300100`) | `private.timers_broadcast` replaced: the event's row id is `timerId`, because the app reads a broadcast's `id` as Realtime's delivery id |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 

@@ -18,7 +18,7 @@ export function activityHref(workspaceId: string, message: LinkedMessage): strin
     : `${base}?at=${message.id}`;
 }
 
-export type ActivityKind = "mention" | "dm" | "reply";
+export type ActivityKind = "mention" | "dm" | "reply" | "reminder";
 
 /** "Priya mentioned you in #general": who, what and where, for the row and its screen-reader text. */
 export function activityLine({
@@ -44,6 +44,11 @@ export function activityLine({
       return group ? `${who} wrote in ${where}` : `${who} sent you a direct message`;
     case "reply":
       return conversation ? `${who} replied in a conversation` : `${who} replied in ${where}`;
+    case "reminder":
+      // Slice 19 (AC-94): the person asked to be reminded about this message.
+      return conversation
+        ? `Reminder: a message from ${who} in a conversation`
+        : `Reminder: a message from ${who} in ${where}`;
   }
 }
 

@@ -19,6 +19,8 @@ export const ERRORS = {
   workspace_not_found: { status: 404, message: "Workspace not found." },
   // Slice 17 (AC-83 to AC-85): personal sidebar sections.
   section_not_found: { status: 404, message: "Section not found." },
+  // Slice 19 (AC-93)
+  scheduled_not_found: { status: 404, message: "Scheduled message not found." },
   channel_name_taken: { status: 409, message: "That channel name is already taken." },
   already_member: { status: 409, message: "Already a member." },
   last_admin: { status: 409, message: "A workspace needs at least one admin." },
@@ -28,6 +30,8 @@ export const ERRORS = {
   request_cooldown: { status: 409, message: "Your request wasn't approved. Try again later." },
   attachment_not_ready: { status: 409, message: "That file hasn't finished uploading." },
   limit_reached: { status: 409, message: "The limit has been reached." },
+  // Slice 19 (AC-93)
+  scheduled_not_pending: { status: 409, message: "This message has already been sent." },
   invitation_expired: { status: 410, message: "This invitation has expired." },
   invite_link_expired: {
     status: 410,

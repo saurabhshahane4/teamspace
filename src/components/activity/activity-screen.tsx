@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, CornerDownRight, Loader2, User, Users } from "lucide-react";
+import { AlarmClock, AtSign, CornerDownRight, Loader2, User, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/channel/message-list";
@@ -85,14 +85,19 @@ export function ActivityScreen({ workspaceId, initial, initialFailed }: Activity
 
   function open(item: ActivityItem) {
     setItems((current) =>
-      current.map((other) => (other.id === item.id ? { ...other, unread: false } : other)),
+      current.map((other) =>
+        itemKey(other) === itemKey(item) ? { ...other, unread: false } : other,
+      ),
     );
     if (!item.unread) return;
     // Fire and forget: a failure leaves the item unread, and the jump works either way (Q-S11-5).
-    void fetch("/api/activity/read", {
+    // Slice 19 (AC-94): a "Reminder" item is read by its reminder's id.
+    void fetch(item.reminderId ? "/api/reminders/read" : "/api/activity/read", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messageIds: [item.id] }),
+      body: JSON.stringify(
+        item.reminderId ? { reminderIds: [item.reminderId] } : { messageIds: [item.id] },
+      ),
       keepalive: true,
     }).catch(() => {});
   }
@@ -144,7 +149,7 @@ export function ActivityScreen({ workspaceId, initial, initialFailed }: Activity
           <div className="flex flex-col gap-100 py-600 text-center">
             <p className="body-strong">You&apos;re all caught up.</p>
             <p className="body text-ink-muted">
-              Mentions, direct messages and thread replies show up here.
+              Mentions, direct messages, thread replies and reminders show up here.
             </p>
           </div>
         )}
@@ -152,7 +157,7 @@ export function ActivityScreen({ workspaceId, initial, initialFailed }: Activity
         {items.length > 0 && (
           <ol aria-label="Activity" className="flex flex-col divide-y divide-ink-muted/30">
             {items.map((item) => (
-              <li key={item.id}>
+              <li key={itemKey(item)}>
                 <ActivityRow workspaceId={workspaceId} item={item} onOpen={() => open(item)} />
               </li>
             ))}
@@ -175,7 +180,10 @@ export function ActivityScreen({ workspaceId, initial, initialFailed }: Activity
   );
 }
 
-const ICON = { mention: AtSign, dm: User, reply: CornerDownRight } as const;
+const ICON = { mention: AtSign, dm: User, reply: CornerDownRight, reminder: AlarmClock } as const;
+
+/** A message can be both a mention and a reminder (Slice 19): each is its own row. */
+const itemKey = (item: ActivityItem) => item.reminderId ?? item.id;
 
 function ActivityRow({
   workspaceId,

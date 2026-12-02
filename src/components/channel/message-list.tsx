@@ -24,6 +24,7 @@ import { MessageActionBar } from "./message-actions";
 import { MessageReactions } from "./reactions";
 import { canMarkUnreadRow } from "./mark-unread-action";
 import { canFollowRow } from "./thread-follow-action";
+import { RemindMe } from "./remind-action";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -481,6 +482,8 @@ function LiveRow({
   const marks = useMarks();
   const canPin = Boolean(marks?.canPin) && settled && row.parentId === null;
   const canSave = Boolean(marks) && settled;
+  // Slice 19 (AC-94): the More menu's "Remind me about this" opens the reminder dialog.
+  const [reminding, setReminding] = useState(false);
   const pinned = marks?.pinned.has(row.id) ?? false;
   const saved = marks?.saved.has(row.id) ?? false;
   // AC-90, AC-88 (Slice 18): follow state and Mark unread for the More menu.
@@ -616,8 +619,14 @@ function LiveRow({
             toggleFollow: () => void follows?.setFollowing(row.id, !following),
             canMarkUnread: follows ? canMarkUnreadRow(row, follows.canMarkUnread) : false,
             markUnread: () => void follows?.markUnread(row.id),
+            // Slice 19 (AC-94): anyone who can read it, as Save.
+            canRemind: canSave,
+            remindMe: () => setReminding(true),
           }}
         />
+      )}
+      {canSave && (
+        <RemindMe messageId={row.id} open={reminding} onClose={() => setReminding(false)} />
       )}
     </li>
   );

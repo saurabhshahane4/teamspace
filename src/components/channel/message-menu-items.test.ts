@@ -34,6 +34,8 @@ function context(overrides: Partial<MessageActionContext> = {}): MessageActionCo
     toggleFollow: vi.fn(),
     canMarkUnread: false,
     markUnread: vi.fn(),
+    canRemind: false,
+    remindMe: vi.fn(),
     ...overrides,
   };
 }
@@ -126,5 +128,26 @@ describe("Slice 18 · More menu items (AC-88, AC-90)", () => {
     for (const item of menuItemsFor(c)) if (item.id !== "copy-link") item.run(c);
     expect(markUnread).toHaveBeenCalledOnce();
     expect(toggleFollow).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Slice 19 · Remind me in the More menu (AC-94)", () => {
+  it("AC-94 c8 · shows for a message the viewer can read, after Follow thread and before Pin", () => {
+    expect(labels(context({ canFollow: true, canRemind: true, canPin: true }))).toEqual([
+      "Follow thread",
+      "Remind me about this",
+      "Pin message",
+      "Copy link",
+    ]);
+    expect(labels(context({ canRemind: false }))).toEqual(["Copy link"]);
+  });
+
+  it("AC-94 c8 · choosing it opens the reminder dialog", () => {
+    const remindMe = vi.fn();
+    const c = context({ canRemind: true, remindMe });
+    menuItemsFor(c)
+      .find((item) => item.id === "remind-me")!
+      .run(c);
+    expect(remindMe).toHaveBeenCalledOnce();
   });
 });

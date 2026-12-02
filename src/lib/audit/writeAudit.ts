@@ -15,7 +15,8 @@ export interface AuditEntry {
     | "attachment"
     | "workspace"
     | "account"
-    | "sidebar_section";
+    | "sidebar_section"
+    | "scheduled_message";
   targetId?: string | null;
   channelId?: string | null;
   /** The error code, for denials. */

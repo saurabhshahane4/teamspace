@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   Bell,
   Bookmark,
   CircleDot,
@@ -47,6 +48,10 @@ export interface MessageActionContext {
   /** Slice 18 (AC-88): a member, on a live top-level message (`canMarkUnreadRow`). */
   canMarkUnread: boolean;
   markUnread: () => void;
+  /** Slice 19 (AC-94): the viewer can read this sent message, so they can be reminded about it. */
+  canRemind: boolean;
+  /** Opens the "Remind me" dialog (presets and a custom time). */
+  remindMe: () => void;
 }
 
 export interface MessageMenuItem {
@@ -90,6 +95,14 @@ export const MESSAGE_MENU_ITEMS: readonly MessageMenuItem[] = [
     icon: Bell,
     show: (c) => c.canFollow,
     run: (c) => c.toggleFollow(),
+  },
+  // Slice 19 (AC-94): opens the reminder dialog.
+  {
+    id: "remind-me",
+    label: () => "Remind me about this",
+    icon: AlarmClock,
+    show: (c) => c.canRemind,
+    run: (c) => c.remindMe(),
   },
   {
     id: "pin",

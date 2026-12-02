@@ -15,7 +15,9 @@ import {
   parseActivityRead,
   parseMuteChanged,
 } from "@/lib/contracts/activity";
+import { parseReminderFired, parseTimersChanged } from "@/lib/contracts/timers";
 import { useSupabase, useUserEvents } from "@/lib/realtime/provider";
+import { readUnreadCount } from "./read";
 
 // AC-51 · the sidebar's Activity count, live on every workspace page. The first count comes from
 // `activity_unread_count` on the server. Afterwards anything that may change it re-reads it under
@@ -58,9 +60,15 @@ export function ActivityCountProvider({
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
-    const { data, error } = await supabase.rpc("activity_unread_count", { ws: workspaceId });
-    if (error || request !== latest.current) return;
-    setCount(data ?? 0);
+    // Slice 19 (AC-94): the count includes unread "Reminder" items.
+    let next: number;
+    try {
+      next = await readUnreadCount(supabase, workspaceId);
+    } catch {
+      return;
+    }
+    if (request !== latest.current) return;
+    setCount(next);
     setVersion((v) => v + 1);
   }, [supabase, workspaceId]);
 
@@ -93,6 +101,13 @@ export function ActivityCountProvider({
         break;
       case "mute.changed":
         if (parseMuteChanged(payload)) soon();
+        break;
+      // Slice 19 (AC-94): a reminder fired, or one was read in another tab.
+      case "reminder.fired":
+        if (parseReminderFired(payload)) soon();
+        break;
+      case "timers.changed":
+        if (parseTimersChanged(payload)?.kind === "reminder") soon();
         break;
     }
   }, soon);
