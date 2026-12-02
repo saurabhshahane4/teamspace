@@ -2,6 +2,8 @@ import { Bookmark, Compass, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { ChannelVisibility } from "@/lib/contracts/channels";
 import { ActivityLink } from "./activity-link";
+import { ThreadsLink } from "./threads-link";
+import { UnreadsLink } from "./unreads-link";
 import { ChannelLink } from "./channel-link";
 import { NewMessageButton } from "@/components/dm/new-message";
 import type { SidebarDm } from "@/lib/sidebar/read";
@@ -66,6 +68,9 @@ export function ChannelList({
       <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
         {/* Slice 11 (SCR-02, AC-51): everyone has an Activity view, guests too. */}
         <ActivityLink workspaceId={workspaceId} active={activityActive} />
+        {/* Slice 18 (SCR-02, AC-89): Unreads and Threads, for everyone, guests too. */}
+        <UnreadsLink workspaceId={workspaceId} />
+        <ThreadsLink workspaceId={workspaceId} />
         {/* Slice 13 (SCR-02, AC-61): everyone has a private Saved list, guests too. */}
         <Link
           href={`/w/${workspaceId}/saved`}

@@ -16,8 +16,10 @@ import type { TopicStatus } from "@/lib/realtime/provider";
 import { useMentionView } from "./mentions";
 import { useReactions } from "@/lib/reactions/provider";
 import { AttachmentList } from "./attachments";
+import { MarkUnreadAction } from "./mark-unread-action";
 import { MessageBody } from "./message-body";
 import { MessageReactions, ReactionPicker } from "./reactions";
+import { ThreadFollowAction } from "./thread-follow-action";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -546,6 +548,9 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
               <MessageSquare aria-hidden size={16} />
             </button>
           )}
+          {/* Slice 18 (AC-90, AC-88): move into the More menu when Slice 16 lands (AC-80). */}
+          <ThreadFollowAction row={row} />
+          <MarkUnreadAction row={row} />
           {own && (
             <>
               <button

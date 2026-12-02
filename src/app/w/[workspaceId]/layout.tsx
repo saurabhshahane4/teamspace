@@ -6,6 +6,8 @@ import { ProfileCardProvider } from "@/components/profile/profile-card";
 import { DefaultTimeZone } from "@/components/profile/default-time-zone";
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
 import { ActivityCountProvider } from "@/lib/activity/counts";
+import { CatchUpProvider } from "@/lib/catch-up/provider";
+import { readThreadUnreadCount, readUnreadConversationCount } from "@/lib/catch-up/read";
 import { readMutedIds, readUnreadCount } from "@/lib/activity/read";
 import { parseDensity, parseTheme } from "@/lib/settings/theme";
 import { AvatarsProvider } from "@/lib/profile/avatars";
@@ -67,6 +69,8 @@ export default async function WorkspaceLayout({
     { data: pictures },
     { data: deactivated },
     { data: workspace },
+    unreadsCount,
+    threadsCount,
   ] = await Promise.all([
     supabase
       .from("profile")
@@ -83,6 +87,9 @@ export default async function WorkspaceLayout({
     supabase.from("workspace_member_deactivated").select("user_id").eq("workspace_id", workspaceId),
     // AC-70: the workspace's name, in the frame's top bar; a rename re-reads it for everyone.
     supabase.from("workspace").select("name").eq("id", workspaceId).maybeSingle(),
+    // Slice 18 (AC-89): the Unreads and Threads entries' marks, read as the person.
+    readUnreadConversationCount(supabase, workspaceId).catch(() => 0),
+    readThreadUnreadCount(supabase, workspaceId).catch(() => 0),
   ]);
   const pictureVersions = Object.fromEntries(
     (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
@@ -106,60 +113,68 @@ export default async function WorkspaceLayout({
         <UserEventsProvider userId={auth.user.id}>
           <MuteProvider initial={muted}>
             <ActivityCountProvider workspaceId={workspaceId} initial={unread}>
-              <NotificationsProvider
-                userId={auth.user.id}
-                kinds={
-                  profile
-                    ? {
-                        notifyDms: profile.notify_dms,
-                        notifyMentions: profile.notify_mentions,
-                        notifyReplies: profile.notify_replies,
-                      }
-                    : null
-                }
+              <CatchUpProvider
+                workspaceId={workspaceId}
+                initial={{ unreads: unreadsCount, threads: threadsCount }}
               >
-                {/* AC-68: this browser follows the profile's theme and spacing (ADR-0021). */}
-                <ThemeSync
-                  theme={parseTheme(profile?.theme)}
-                  density={parseDensity(profile?.density)}
-                />
-                {/* AC-71: heartbeat and access.changed, so a deactivation reaches an open tab. */}
-                <AccessWatch workspaceId={workspaceId} />
-                {!opened && <OpenWorkspace workspaceId={workspaceId} />}
-                {/* AC-59 (Q-S13-7): a person with no saved time zone gets the browser's, once. */}
-                {!profile?.time_zone && <DefaultTimeZone />}
-                {/* AC-63: the shortcut framework and its dialogs; AC-62: who the sidebar's draft marks are for. */}
-                <ShortcutsProvider userId={auth.user.id} workspaceId={workspaceId}>
-                  {/* AC-58, AC-59: the profile card every name and avatar opens (SCR-17); AC-61: the
+                <NotificationsProvider
+                  userId={auth.user.id}
+                  kinds={
+                    profile
+                      ? {
+                          notifyDms: profile.notify_dms,
+                          notifyMentions: profile.notify_mentions,
+                          notifyReplies: profile.notify_replies,
+                        }
+                      : null
+                  }
+                >
+                  {/* AC-68: this browser follows the profile's theme and spacing (ADR-0021). */}
+                  <ThemeSync
+                    theme={parseTheme(profile?.theme)}
+                    density={parseDensity(profile?.density)}
+                  />
+                  {/* AC-71: heartbeat and access.changed, so a deactivation reaches an open tab. */}
+                  <AccessWatch workspaceId={workspaceId} />
+                  {!opened && <OpenWorkspace workspaceId={workspaceId} />}
+                  {/* AC-59 (Q-S13-7): a person with no saved time zone gets the browser's, once. */}
+                  {!profile?.time_zone && <DefaultTimeZone />}
+                  {/* AC-63: the shortcut framework and its dialogs; AC-62: who the sidebar's draft marks are for. */}
+                  <ShortcutsProvider userId={auth.user.id} workspaceId={workspaceId}>
+                    {/* AC-58, AC-59: the profile card every name and avatar opens (SCR-17); AC-61: the
                       viewer's saved ids for the whole layout. */}
-                  <SavedProvider>
-                    <AvatarsProvider versions={pictureVersions}>
-                      <DeactivatedProvider ids={(deactivated ?? []).map((row) => row.user_id)}>
-                        <ProfileCardProvider workspaceId={workspaceId} viewerId={auth.user.id}>
-                          {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
+                    <SavedProvider>
+                      <AvatarsProvider versions={pictureVersions}>
+                        <DeactivatedProvider ids={(deactivated ?? []).map((row) => row.user_id)}>
+                          <ProfileCardProvider workspaceId={workspaceId} viewerId={auth.user.id}>
+                            {/* The app frame (design system: chrome, size-topbar, radius-xl): a top bar on the chrome
           backdrop and a rounded window holding the page's sidebar and main area. On narrow
           screens the window fills the screen. */}
-                          <div className="flex h-dvh flex-col bg-chrome">
-                            <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
-                              <span className="body-strong text-sidebar-strong">teamspace</span>
-                              {workspace && (
-                                <span data-workspace-name className="body ml-300 text-sidebar-text">
-                                  {workspace.name}
-                                </span>
-                              )}
+                            <div className="flex h-dvh flex-col bg-chrome">
+                              <div className="hidden h-topbar shrink-0 items-center px-400 tablet:flex">
+                                <span className="body-strong text-sidebar-strong">teamspace</span>
+                                {workspace && (
+                                  <span
+                                    data-workspace-name
+                                    className="body ml-300 text-sidebar-text"
+                                  >
+                                    {workspace.name}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
+                                {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
+                                <NotificationPrompt />
+                                {children}
+                              </div>
                             </div>
-                            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface tablet:mx-400 tablet:mb-300 tablet:rounded-xl">
-                              {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
-                              <NotificationPrompt />
-                              {children}
-                            </div>
-                          </div>
-                        </ProfileCardProvider>
-                      </DeactivatedProvider>
-                    </AvatarsProvider>
-                  </SavedProvider>
-                </ShortcutsProvider>
-              </NotificationsProvider>
+                          </ProfileCardProvider>
+                        </DeactivatedProvider>
+                      </AvatarsProvider>
+                    </SavedProvider>
+                  </ShortcutsProvider>
+                </NotificationsProvider>
+              </CatchUpProvider>
             </ActivityCountProvider>
           </MuteProvider>
         </UserEventsProvider>
