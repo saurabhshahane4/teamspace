@@ -3,6 +3,7 @@ import { ThemeSync } from "@/components/settings/theme-sync";
 import { AccessWatch } from "@/components/workspace/access-watch";
 import { DeactivatedNotice } from "@/components/workspace/deactivated-notice";
 import { ProfileCardProvider } from "@/components/profile/profile-card";
+import { NavigationSkeleton } from "@/components/skeleton/navigation-skeleton";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { DefaultTimeZone } from "@/components/profile/default-time-zone";
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
@@ -190,11 +191,13 @@ export default async function WorkspaceLayout({
                                           workspaceId={workspaceId}
                                           workspaceName={workspaceName}
                                         />
-                                        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
+                                        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
                                           {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
                                           <NotificationPrompt />
                                           <NarrowRail workspaceId={workspaceId} />
                                           {children}
+                                          {/* AC-101: a placeholder shaped like the next page while it loads. */}
+                                          <NavigationSkeleton />
                                         </div>
                                       </div>
                                     </div>

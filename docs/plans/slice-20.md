@@ -21,7 +21,7 @@ Exit criteria (`docs/trd.md` §6): every condition below has a passing test at t
 | AC-98: `ConversationIntro` for channels and direct messages; Add people and Edit topic open SCR-06 (new `initialTab`) | Editing the topic inline in the intro |
 | AC-99: the hover card on `ProfileButton` and `ProfileAvatar` (messages, members list, participants, system lines) and a one-to-one's header name | Hover cards in the sidebar, the quick switcher, Activity or search results |
 | AC-100: `ToastProvider` in the workspace layout; toasts for Copy link, code Copy, schedule, reminder, Save/Unsave, Pin/Unpin, Star/Unstar (header), Mark unread; Undo where reversible; error toasts | Toasts for settings (they keep inline errors, AC-72); the sidebar row menu's star (its row moving is the visible result) |
-| AC-101: `loading.tsx` skeletons for the conversation, Activity, Unreads, Threads, Saved, Search and Scheduled; the thread skeleton; motion CSS from tokens inside `prefers-reduced-motion: no-preference` | A Suspense split of the channel page (a bigger change to a page that fix #87 just settled) |
+| AC-101: skeletons (`NavigationSkeleton` over the window) for the conversation, Activity, Unreads, Threads, Saved, Search and Scheduled; the thread skeleton; motion CSS from tokens inside `prefers-reduced-motion: no-preference` | A Suspense split of the channel page (a bigger change to a page that fix #87 just settled) |
 | AC-102: Shiki tokens → React text (ADR-0027), language label and Copy on every block, `code-*` colour tokens with an AA check | Line numbers, wrapping toggles, more languages |
 
 Notes:
@@ -57,7 +57,7 @@ Notes:
 | `src/components/profile/profile-card.tsx` | `loadPerson` shared by the card and the hover card; `startDirectMessage`; `useHoverCard`, `HoverCard`; `viewerRole` on the provider |
 | `src/components/toast/toast-provider.tsx`, `src/app/w/[workspaceId]/layout.tsx` | `ToastProvider` and `useToast` (a no-op outside the provider) |
 | `message-actions.tsx`, `composer.tsx`, `remind-action.tsx`, `star-button.tsx` | Copy link, schedule (Undo deletes it and restores the text), reminder (Undo deletes it), star (Undo) |
-| `src/components/skeleton/skeletons.tsx`, `src/app/w/[workspaceId]/{c/[channelId],activity,unreads,threads,saved,search,scheduled}/loading.tsx` | Skeletons |
+| `src/components/skeleton/skeletons.tsx`, `navigation-skeleton.tsx`, `src/lib/navigation/skeleton-kind.ts`, the window in `src/app/w/[workspaceId]/layout.tsx` | Skeletons: a link to a conversation or list view shows the matching placeholder over the window from the click until the path changes |
 | `src/app/globals.css`, `thread-panel.tsx` | Motion; the panel waits `duration-base` before it closes |
 | `playwright.config.ts` | `contextOptions.reducedMotion: "reduce"` by default (Q-S20-12) |
 
@@ -71,6 +71,7 @@ Unit (Vitest):
 - `src/lib/profile/hover-card.test.ts`: `AC-99 c1` to `c3` (AC-44 with and without guests, never self, deactivated or outside), `c4` and `c5` placement, `c6` the delay
 - `src/lib/toast/queue.test.ts`: `AC-100 c1` at most 3 (oldest out), `c2` replace by id, `c3` dismiss, `c4` 5 s, `c5` pause and resume
 - `src/lib/motion.test.ts`: `AC-101 c1` CSS times capped at 200 ms, `c2` the transition tokens, `c3` every animation and transition in `globals.css` is inside the no-preference query and uses `--duration-*`
+- `src/lib/navigation/skeleton-kind.test.ts`: `AC-101 c5` a conversation or one of the six list views gets its placeholder, `c6` nothing else does
 - `src/lib/code/tokens.test.ts`: `AC-102 c2`/`c3` languages and aliases, `c4` scope rules, `c5` lines and merging, `c6` for each of the 16 grammars `<script>`, `<img onerror>`, `<svg onload>`, `<iframe src=javascript:>` and `</code></pre><script>` render as text in spans with at most a `text-code-*` class, losslessly, `c7` a TypeScript block's kinds
 - `src/lib/code/contrast.test.ts`: `AC-102 c1` every `code-*` token ≥ 4.5:1 on the block background, light and dark
 - `src/components/channel/message-body.test.ts`: `AC-96 c8` the big-emoji markup, `AC-102 c9` label and Copy, `c10` markup in a fence of every label renders as text; `format.test.ts` `AC-102 c8` the label is kept (only `[\w+-]`)
@@ -105,7 +106,7 @@ Existing e2e updated: `familiar-layout.spec.ts` (AC-80 c6: "Link copied" is a to
 | Auto-scroll changes surprise a reader | Only a reader more than 120 px from the end keeps their place; their own messages still follow; "N new messages" says what arrived |
 | Toasts clash with tests that look for `role="status"` text | Toast texts were chosen not to collide ("Message scheduled for", "Reminder set for"); two existing tests were pointed at the toast |
 | Fading dialogs break axe or click stability | Playwright runs with reduced motion by default; the motion test turns it on only where it measures motion. Dialogs fade with opacity only (a transform would trap the hover card's fixed position) |
-| `loading.tsx` replaces the page's own sidebar while loading | The skeleton draws the sidebar's column (from `tablet`) so the frame doesn't jump; no navigation goes through `/w/:id` (fix #87) |
+| Route `loading.tsx` boundaries left hidden copies of the previous page in the DOM (the first CI run: duplicate headings, lists and scheduled items broke 16 tests) | Replaced by a client overlay (`NavigationSkeleton`) that adds nothing to the route tree; it draws the sidebar column too and gives up after 20 s. No navigation goes through `/w/:id` (fix #87) |
 | Hover cards for people a guest can't message | `canMessage` follows AC-44; the shared-channel read runs only when a guest is involved, under RLS; the server still decides (`POST /dms` 404 shows inline) |
 | `\p{RGI_Emoji}` / `Intl.Segmenter` missing in an old browser | The check fails closed: the message shows at normal size |
 
@@ -125,7 +126,7 @@ All decided by Claude on the owner's behalf, 2026-12-03 (the owner asked for thi
 | Q-S20-8 | Hover card behaviour | Mouse only, after 500 ms; closes 150 ms after the pointer leaves the name and the card, on any scroll, or with Esc. Keyboard: on `:focus-visible` at once; the card follows the name in the DOM (fixed on screen), so Tab goes into it. Touch: a tap is a click, which opens SCR-17. Data: SCR-17's loader (`loadPerson`), cached for the page; status and presence from the presence provider. Message per AC-44; the shared-channel check (two `channel_member` reads under RLS) only when a guest is involved. Surfaces: every `ProfileButton` / `ProfileAvatar` (messages, members list, participants, system lines) and a one-to-one's header name; group headers and the channel header's faces sit inside other buttons and stay as they are |
 | Q-S20-9 | Toast rules | Up to 3, oldest out when a 4th comes; the same id replaces in place; one region in the layout (bottom left from `tablet`, near the top below it); paused while the pointer is over the toasts or focus is in them; Dismiss on each. Undo for Save/Unsave, Pin/Unpin, Star/Unstar, a scheduled message (deletes it and restores the text) and a reminder (deletes it). Mark unread has no Undo (going back would mean a mark read, which is already one keypress, Esc). Errors: error toasts replace the header's inline pin/save/star alerts; the schedule menu and reminder dialog keep their inline reasons (they're open and visible); settings keep theirs (AC-72) |
 | Q-S20-10 | The "I'll remind you" status and the "Link copied" bar status | Both replaced by toasts, so a screen reader hears each confirmation once. The composer's visible "Scheduled for … See scheduled messages" line stays (it has a link) |
-| Q-S20-11 | Skeletons: `loading.tsx` or Suspense? | `loading.tsx` per route, drawing the sidebar's column too, since each page renders its own sidebar. The thread panel keeps its client-side skeleton (now `motion-safe`). No Suspense split of the channel page in this slice |
+| Q-S20-11 | Skeletons: `loading.tsx` or Suspense? | Neither, in the end: `loading.tsx` per route was built first and CI showed Next keeping hidden copies of the previous tree, which duplicated content. Instead one client component in the layout (`NavigationSkeleton`) watches link clicks (capture phase) to a conversation or one of the six list views (`skeletonFor`) and covers the window with the matching shape until the path changes (or 20 s). The thread panel keeps its client-side skeleton (now `motion-safe`). No Suspense split of the channel page in this slice |
 | Q-S20-12 | Motion | In `globals.css`, inside `@media (prefers-reduced-motion: no-preference)` only: the thread panel slides and fades in and out (`duration-base`; closing waits for it), dialogs and their backdrops fade in and out (`@starting-style`, `allow-discrete`; opacity only), menus and the hover card pop in (`duration-fast`; they close at once), toasts rise in. Playwright runs with reduced motion by default so axe never scans a half-faded element; the AC-101 test switches it off where it measures |
 | Q-S20-13 | Which highlighter? | ADR-0027: Shiki 4.6.0's token API with the JavaScript regex engine, scopes mapped to ten `code-*` tokens, rendered as React text, everything loaded on demand |
 | Q-S20-14 | A code block's label | The language's name for the 15 (16 grammars: JSX and TSX separately), "Plain text" for none, the label as typed (letters, digits, `_`, `+`, `-`) for any other, which stays plain text |
@@ -137,7 +138,7 @@ See the pull request for the run of the day. Local runs (macOS, git worktree sha
 | Check | Result |
 |---|---|
 | `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check`, `pnpm check:service-role` | pass |
-| `pnpm test` | 88 files, 767 tests, pass (new: `big-emoji` 7, `queue` 5, `reply-summary` 6, `jump` 7, `intro` 5, `hover-card` 6, `motion` 3, `code/tokens` 21, `code/contrast` 2; `message-body` +3; `format` 1 changed) |
+| `pnpm test` | 89 files, 769 tests, pass (new: `skeleton-kind` 2, `big-emoji` 7, `queue` 5, `reply-summary` 6, `jump` 7, `intro` 5, `hover-card` 6, `motion` 3, `code/tokens` 21, `code/contrast` 2; `message-body` +3; `format` 1 changed) |
 | `pnpm build` | pass (the highlighter lands in its own lazy chunks) |
-| `pnpm trace` | pass; AC-95 to AC-102 done with 9, 11, 10, 7, 9, 8, 5 and 16 tests |
+| `pnpm trace` | pass; AC-95 to AC-102 done with 9, 11, 10, 7, 9, 8, 8 and 16 tests |
 | `supabase test db`, `pnpm test:integration`, `pnpm db:check-rls`, `pnpm test:e2e` | CI on the pull request |

@@ -52,7 +52,9 @@ export function ConversationIntro({
             />
           ))}
         </span>
-        <h2 className="title-lg">{title}</h2>
+        <p data-intro-title className="title-lg">
+          {title}
+        </p>
       </div>
     );
   }
@@ -65,10 +67,10 @@ export function ConversationIntro({
       >
         {view.visibility === "private" ? <Lock size={24} /> : <Hash size={24} />}
       </span>
-      <h2 className="title-lg flex items-center gap-100">
+      <p data-intro-title className="title-lg flex items-center gap-100">
         {view.visibility === "private" && <span className="sr-only">Private channel. </span>}
         {title}
-      </h2>
+      </p>
       {view.topic && <p className="body text-ink">{view.topic}</p>}
       {created && (
         <p className="small text-ink-muted" data-created>

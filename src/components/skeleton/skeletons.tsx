@@ -1,5 +1,5 @@
-// AC-101 · loading placeholders shaped like what's coming (no spinner). Server components: each
-// route's `loading.tsx` shows one while the page's reads run. The pulse is motion, so it only
+// AC-101 · loading placeholders shaped like what's coming (no spinner). NavigationSkeleton shows one
+// while the next page loads. The pulse is motion, so it only
 // runs without the reduced-motion setting (`motion-safe:`). One polite status names what loads.
 
 const BAR = "skeleton rounded-md bg-ink-muted/15 motion-safe:animate-pulse";
@@ -89,16 +89,6 @@ export function ListSkeleton({ label, kind }: { label: string; kind: string }) {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-/** A whole workspace page while it loads: the sidebar's column and one of the shapes above. */
-export function PageSkeleton({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-0 flex-1">
-      <SidebarSkeleton />
-      <main className="flex min-w-0 flex-1 flex-col">{children}</main>
     </div>
   );
 }

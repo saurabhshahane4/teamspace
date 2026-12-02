@@ -100,7 +100,13 @@ export function CodeBlock({ text, lang }: { text: string; lang?: string }) {
           Copy
         </button>
       </div>
-      <pre className="code overflow-x-auto p-200">
+      <pre
+        // A wide block scrolls sideways, so keyboard users must be able to reach it to scroll it
+        // (WCAG 2.1.1; axe scrollable-region-focusable).
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="code overflow-x-auto p-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+      >
         <code>{highlighted ? <CodeLines lines={highlighted} /> : text}</code>
       </pre>
     </div>

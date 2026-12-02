@@ -296,6 +296,8 @@ export function ProfileAvatar({
 function useHoverCard() {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  /** Closed with Esc: keyboard focus doesn't reopen it until focus leaves the name. */
+  const dismissed = useRef(false);
   // A change waiting for its delay; a newer one (or none) cancels it.
   const [pending, setPending] = useState<{ next: boolean; ms: number } | null>(null);
   useEffect(() => {
@@ -324,17 +326,22 @@ function useHoverCard() {
       if (event.pointerType === "mouse") set(false, HOVER_CLOSE_MS);
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
-      if (event.currentTarget.matches(":focus-visible")) set(true, 0);
+      // After Esc, focus comes back to the name without reopening the card.
+      if (!dismissed.current && event.currentTarget.matches(":focus-visible")) set(true, 0);
     },
     /** Focus left the trigger and the card together. */
     onBlur: (event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) set(false, 0);
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        dismissed.current = false;
+        set(false, 0);
+      }
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (event.key !== "Escape" || !open) return;
       // Esc closes the card only; it doesn't also mark the conversation read (AC-63).
       event.preventDefault();
       event.stopPropagation();
+      dismissed.current = true;
       set(false, 0);
       anchor?.focus();
     },

@@ -80,7 +80,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <section
-        aria-label="Notifications"
+        aria-label="Notices"
         data-toasts
         onFocus={() => setFocused(true)}
         onBlur={(event) => {

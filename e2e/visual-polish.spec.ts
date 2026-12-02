@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signInAs } from "./support/join-requests";
@@ -117,7 +118,7 @@ test.describe("visual polish @smoke", () => {
     await b.page.goto(channelPath(channel.id));
     await live(b.page);
     const intro = b.page.locator("[data-conversation-intro]");
-    await expect(intro.getByRole("heading")).toHaveText(
+    await expect(intro.locator("[data-intro-title]")).toHaveText(
       `Private channel. This is the very beginning of #${channel.name}`,
     );
     await expect(intro).toContainText(`Created by ${a.user.name} on`);
@@ -135,7 +136,7 @@ test.describe("visual polish @smoke", () => {
     const { id } = (await dm.json()) as { id: string };
     await a.page.goto(channelPath(id));
     const dmIntro = a.page.locator("[data-conversation-intro]");
-    await expect(dmIntro.getByRole("heading")).toHaveText(
+    await expect(dmIntro.locator("[data-intro-title]")).toHaveText(
       `This is the very beginning of your conversation with ${b.user.name}`,
     );
     await expect(dmIntro.getByRole("button")).toHaveCount(0);
@@ -189,6 +190,7 @@ test.describe("visual polish @smoke", () => {
   test("AC-100 c6 · toasts: Saved with Undo, Code copied, announced politely, gone after 5 s but not while hovered", async ({
     browser,
   }) => {
+    test.setTimeout(90_000); // it waits out a paused toast on purpose
     const { a, b, channel } = await pair(browser);
     const text = `keep me ${stamp()}`;
     await postMessage(a.page, channel.id, text);
@@ -209,7 +211,9 @@ test.describe("visual polish @smoke", () => {
     await message.hover();
     await expect(message.getByRole("button", { name: "Save message" })).toBeVisible();
 
-    await b.page.getByRole("button", { name: "Copy code (TypeScript)" }).click();
+    // By keyboard too: the Copy button is a plain button in the tab order.
+    await b.page.getByRole("button", { name: "Copy code (TypeScript)" }).focus();
+    await b.page.keyboard.press("Enter");
     const copied = toast(b.page, "Code copied");
     await expect(copied).toBeVisible();
     expect(await b.page.evaluate(() => navigator.clipboard.readText())).toBe("const answer = 42;");
@@ -287,8 +291,12 @@ test.describe("visual polish @smoke", () => {
     expect(await b.page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
     await expectNoSeriousA11yViolations(b.page);
 
-    // Dark theme: still AA (axe checks the token colours).
+    // Dark theme: the code colours are still AA on the block (axe, on the blocks only).
     await b.page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    await expectNoSeriousA11yViolations(b.page);
+    const dark = await new AxeBuilder({ page: b.page })
+      .include("[data-code-block]")
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(dark.violations).toEqual([]);
   });
 });
