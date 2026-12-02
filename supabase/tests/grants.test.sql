@@ -2,7 +2,7 @@
 -- authenticated may only SELECT; anon gets nothing; write functions run as service_role only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(200);
+select plan(204);
 
 select tables_are(
   'public',
@@ -10,8 +10,8 @@ select tables_are(
         'invitation', 'invitation_channel', 'message_mention', 'join_request', 'reaction',
         'activity_read', 'channel_mute', 'do_not_disturb', 'attachment', 'attachment_cleanup',
         'user_status', 'message_pin', 'saved_message',
-        'workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule'],
-  'Slice 0–14 tables exist in public'
+        'workspace_member_deactivated', 'channel_member_dormant', 'dnd_schedule', 'channel_invite_link'],
+  'Slice 0–15 tables exist in public'
 );
 
 -- authenticated: SELECT only, on every table
@@ -108,6 +108,17 @@ select is(has_column_privilege('authenticated', 'public.invitation', 'token_hash
   'AC-28 · authenticated cannot select invitation.token_hash');
 select is(has_column_privilege('authenticated', 'public.invitation', 'email', 'SELECT'), true,
   'AC-28 · authenticated can select invitation.email (rows still filtered by RLS)');
+
+-- Slice 15 (docs/data-model.md §4.10a, §6; ADR-0022): channel_invite_link through column grants that
+-- leave out token_hash; anon gets nothing.
+select table_privs_are('public', 'channel_invite_link', 'anon', array[]::text[],
+  'AC-74 · anon holds no privileges on channel_invite_link');
+select table_privs_are('public', 'channel_invite_link', 'authenticated', array[]::text[],
+  'AC-74 · authenticated holds no table-wide privilege on channel_invite_link (column grants only)');
+select is(has_column_privilege('authenticated', 'public.channel_invite_link', 'token_hash', 'SELECT'), false,
+  'AC-74 · authenticated cannot select channel_invite_link.token_hash');
+select is(has_column_privilege('authenticated', 'public.channel_invite_link', 'use_count', 'SELECT'), true,
+  'AC-74 · authenticated can select channel_invite_link.use_count (rows still filtered by RLS)');
 
 -- Slice 4 write functions: service_role only (docs/data-model.md §5)
 select function_privs_are('public', f.name, f.args, r.rolname, array[]::text[],

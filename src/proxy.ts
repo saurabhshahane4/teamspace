@@ -38,11 +38,13 @@ export async function proxy(request: NextRequest) {
 
 function isPublic(path: string) {
   // /auth/callback creates the session from the reset email's link (AC-40); /invite/ is SCR-14,
-  // opened from the invitation email before the invitee has an account (AC-28, AC-38).
+  // opened from the invitation email before the invitee has an account (AC-28, AC-38); /join/ is
+  // SCR-18, an invite link opened signed out (Slice 15, AC-76).
   return (
     path === "/sign-in" ||
     path === "/auth/callback" ||
     path.startsWith("/invite/") ||
+    path.startsWith("/join/") ||
     path.startsWith("/api/")
   );
 }

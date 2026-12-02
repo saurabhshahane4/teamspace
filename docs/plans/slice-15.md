@@ -76,7 +76,7 @@ pgTAP (`supabase/tests/invite_links.test.sql`):
 - `AC-77 c2 · with one use left, two concurrent redeems let exactly one in`
 - `AC-77 c3 · a deactivated person is refused; the 500-member cap holds`
 
-Integration (`src/app/api/invite-links/*.integration.test.ts`): each endpoint's success and every error in `docs/api.md` §3.6a. The signed-out lookup returns no names for a bad link. `request` answers the same 202 body for a member's email and a fresh one.
+Integration (`tests/integration/invite-links.test.ts`): each endpoint's success and every error in `docs/api.md` §3.6a. The signed-out lookup returns no names for a bad link. `request` answers the same 202 body for a member's email and a fresh one.
 
 Unit: contract schemas (token shape, email, limits); `safeNextPath` accepts `/join/<token>`.
 
@@ -116,4 +116,17 @@ All decided by Claude on the owner's behalf on 2026-12-02 (`docs/decisions.md` �
 
 ## 7. Results
 
-To be filled in when the slice lands.
+Build PR on `feat/invite-links`, 2026-12-02. Local runs (macOS, local Supabase):
+
+| Check | Result |
+|---|---|
+| `supabase test db` | 58 files, 1,568 tests, pass (new `invite_links.test.sql`: 75; `grants.test.sql` extended for the new table) |
+| `pnpm test` | 65 files, 570 tests, pass (new: contracts, `decideInviteLink`) |
+| `pnpm test:integration` | 24 files, 297 tests, pass (new `invite-links.test.ts`: 19, including the last-use race) |
+| `pnpm test:e2e e2e/invite-links.spec.ts --workers=2` | 4 passed (2 tagged @smoke) |
+| `pnpm lint`, `pnpm typecheck`, `pnpm db:check-rls`, `pnpm trace` | pass; AC-73 to AC-77 in `done-acs.json` |
+
+Notes:
+- **Test-first:** `invite_links.test.sql` was run against the database before the migration and failed (6 of 75 ran, all failed), then passed after it. The API, unit and e2e tests were written alongside their code rather than run red first.
+- **The race (AC-77 c2)** is tested in integration with two real connections, because one pgTAP transaction can't run two sessions at once.
+- **Accepting a link invitation** now lands in the link's channel rather than the usual landing page (`POST /api/invitations/accept` returns that channel); SCR-14's form also maps `invite_link_expired` to its expired state.

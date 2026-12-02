@@ -84,6 +84,7 @@ export function AcceptInvitationForm({
         setStatus("fields");
         break;
       case "invitation_expired":
+      case "invite_link_expired": // Slice 15: the link it came through was used up (AC-77)
         setStatus("expired");
         break;
       case "invitation_not_found":

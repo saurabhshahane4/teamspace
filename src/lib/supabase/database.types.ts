@@ -123,6 +123,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"channel_invite_link": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"created_by": string,"expires_at": string,"id": string,"max_uses": number | null,"revoked_at": string | null,"revoked_by": string | null,"role": Database["public"]['Enums']["workspace_role"],"token_hash": string,"use_count": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"created_by": string,"expires_at": string,"id"?: string,"max_uses"?: number | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"token_hash": string,"use_count"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"created_by"?: string,"expires_at"?: string,"id"?: string,"max_uses"?: number | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"token_hash"?: string,"use_count"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "channel_invite_link_channel_workspace_fkey"
+      columns: ["channel_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "channel_invite_link_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_invite_link_revoked_by_fkey"
+      columns: ["revoked_by"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_invite_link_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"channel_member": {
                   Row: {
                     "added_by": string | null,"channel_id": string,"joined_at": string,"last_read_seq": number,"user_id": string,"workspace_id": string
@@ -267,17 +305,23 @@ isOneToOne: true
                   ]
                 },"invitation": {
                   Row: {
-                    "accepted_at": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string,"role": Database["public"]['Enums']["workspace_role"],"status": Database["public"]['Enums']["invitation_status"],"token_hash": string,"workspace_id": string
+                    "accepted_at": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invite_link_id": string | null,"invited_by": string,"role": Database["public"]['Enums']["workspace_role"],"status": Database["public"]['Enums']["invitation_status"],"token_hash": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invited_by": string,"role": Database["public"]['Enums']["workspace_role"],"status"?: Database["public"]['Enums']["invitation_status"],"token_hash": string,"workspace_id": string
+                    "accepted_at"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invite_link_id"?: string | null,"invited_by": string,"role": Database["public"]['Enums']["workspace_role"],"status"?: Database["public"]['Enums']["invitation_status"],"token_hash": string,"workspace_id": string
                   }
                   Update: {
-                    "accepted_at"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"status"?: Database["public"]['Enums']["invitation_status"],"token_hash"?: string,"workspace_id"?: string
+                    "accepted_at"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invite_link_id"?: string | null,"invited_by"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"status"?: Database["public"]['Enums']["invitation_status"],"token_hash"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "invitation_invite_link_id_fkey"
+      columns: ["invite_link_id"]
+isOneToOne: false
+      referencedRelation: "channel_invite_link"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "invitation_invited_by_fkey"
       columns: ["invited_by"]
 isOneToOne: false
@@ -709,6 +753,9 @@ isOneToOne: false
 "create_invitation":
 { Args: { "p_actor": string,"p_channel_ids": (string)[],"p_email": string,"p_request_id"?: string,"p_role": string,"p_token_hash": string,"p_workspace": string }; Returns: Json
                            },
+"create_invite_link":
+{ Args: { "p_actor": string,"p_channel": string,"p_expires_in_days": number,"p_max_uses": number,"p_request_id"?: string,"p_role": string,"p_token_hash": string }; Returns: Json
+                           },
 "create_workspace":
 { Args: { "p_actor": string,"p_name": string }; Returns: Json
                            },
@@ -741,6 +788,9 @@ isOneToOne: false
                            },
 "finish_attachment_cleanup":
 { Args: { "p_paths": (string)[] }; Returns: Json
+                           },
+"invite_link_lookup":
+{ Args: { "p_actor"?: string,"p_token_hash": string }; Returns: Json
                            },
 "join_channel":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
@@ -779,6 +829,9 @@ isOneToOne: false
 "post_message":
 { Args: { "p_actor": string,"p_attachments"?: (string)[],"p_body": string,"p_channel": string,"p_client_msg_id": string,"p_parent": string }; Returns: Json
                            },
+"redeem_invite_link":
+{ Args: { "p_actor": string,"p_request_id"?: string,"p_token_hash": string }; Returns: Json
+                           },
 "remove_reaction":
 { Args: { "p_actor": string,"p_emoji": string,"p_message": string }; Returns: Json
                            },
@@ -788,8 +841,14 @@ isOneToOne: false
 "request_join":
 { Args: { "p_actor": string,"p_channel": string,"p_request_id"?: string }; Returns: Json
                            },
+"request_link_invitation":
+{ Args: { "p_email": string,"p_invitation_token_hash": string,"p_request_id"?: string,"p_token_hash": string }; Returns: Json
+                           },
 "resend_invitation":
 { Args: { "p_actor": string,"p_invitation": string,"p_request_id"?: string,"p_token_hash": string }; Returns: Json
+                           },
+"revoke_invite_link":
+{ Args: { "p_actor": string,"p_link": string,"p_request_id"?: string }; Returns: Json
                            },
 "save_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
