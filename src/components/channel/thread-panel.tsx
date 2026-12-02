@@ -14,6 +14,7 @@ import { messageById, PAGE_SIZE, threadReplies } from "@/lib/messages/read";
 import { useSupabase } from "@/lib/realtime/provider";
 import { Composer } from "./composer";
 import { DateDivider, DeleteDialog, MessageRow, useMessageLayout } from "./message-list";
+import { ThreadPanelFollow } from "./thread-follow-action";
 
 interface ThreadPanelProps {
   workspaceId: string;
@@ -283,6 +284,8 @@ export function ThreadPanel(props: ThreadPanelProps) {
         <h2 ref={heading} tabIndex={-1} className="title truncate focus:outline-none">
           Thread · {conversationLabel(kind, channelName)}
         </h2>
+        {/* Slice 18 (AC-90, AC-87): follow or unfollow; opening marks the thread read. */}
+        <ThreadPanelFollow threadId={parentId} version={version} />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-400">

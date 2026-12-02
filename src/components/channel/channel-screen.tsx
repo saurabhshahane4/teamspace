@@ -11,6 +11,7 @@ import { draftKey, EMPTY_DRAFT } from "@/lib/drafts/store";
 import { ReactionsProvider, useReactionsStore } from "@/lib/reactions/provider";
 import { useDraft } from "@/lib/drafts/use-draft";
 import { MarksProvider, type MarksValue } from "@/lib/marks/context";
+import { ThreadFollowsProvider } from "@/lib/catch-up/follows";
 import { PIN_LIMIT, SAVED_LIMIT } from "@/lib/contracts/pins";
 import { useMentionCounts } from "@/lib/mentions/counts";
 import { useMutes } from "@/lib/notifications/mutes";
@@ -112,7 +113,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [loadingNewer, setLoadingNewer] = useState(false);
   const newerPending = useRef(initialHasNewer);
   /** The visit's starting last_read_seq: the "New messages" line stays put (AC-27, ADR-0008). */
-  const [visitLastReadSeq] = useState(initialLastReadSeq);
+  const [visitLastReadSeq, setVisitLastReadSeq] = useState(initialLastReadSeq);
   const unreads = useUnreadCounts();
   const [atBottom, setAtBottom] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -517,7 +518,11 @@ export function ChannelScreen(props: ChannelScreenProps) {
         setHighlighted((current) => new Set(current).add(event.messageId));
     },
     // AC-27: read in another tab or device, or here: the count clears everywhere.
-    (event) => unreads?.onEvent(event),
+    (event) => {
+      unreads?.onEvent(event);
+      // AC-88: "Mark unread" here or in another tab moves the "New messages" line.
+      if (event.back && event.channelId === channelId) setVisitLastReadSeq(event.lastReadSeq);
+    },
     // AC-33: this channel's request was decided (or expired, or cancelled): re-read the view.
     // An approval also arrives as membership.changed, which loads the messages (AC-14 (5)).
     async (event) => {
@@ -898,80 +903,60 @@ export function ChannelScreen(props: ChannelScreenProps) {
         <MentionViewProvider viewerId={viewer.id} highlighted={highlighted} onSeen={markSeen}>
           <ReactionsProvider value={reactions.value}>
             <MarksProvider value={marks}>
-              <div className="relative flex min-h-0 flex-1">
-                <div className="flex min-w-0 flex-1 flex-col">
-                  {isMember || isPreview ? (
-                    <MessageList
-                      channelName={view.name}
-                      kind={kind}
-                      rows={rows}
-                      live={live}
-                      viewerId={viewer.id}
-                      hasOlder={hasOlder}
-                      loadingOlder={loadingOlder}
-                      onLoadOlder={loadOlder}
-                      editing={editingId}
-                      onEditingChange={setEditingId}
-                      onEdit={edit}
-                      onDelete={remove}
-                      onRetry={retry}
-                      onOpenThread={openThread}
-                      firstUnreadId={firstUnreadId}
-                      targetId={target?.id ?? null}
-                      markTarget={target?.mark ?? false}
-                      hasNewer={hasNewer}
-                      loadingNewer={loadingNewer}
-                      onLoadNewer={loadNewer}
-                      onAtBottom={setAtBottom}
-                    />
-                  ) : (
-                    <div className="flex-1" aria-hidden />
-                  )}
-                  {isMember && <TypingIndicator userIds={typists} />}
-                  <div className="border-t border-ink-muted p-400">
-                    {access.kind === "member" ? (
-                      <Composer
-                        channelId={channelId}
+              {/* Slice 18 (AC-88, AC-90): Follow thread and Mark unread for rows and the panel. */}
+              <ThreadFollowsProvider
+                channelId={channelId}
+                readable={isMember || isPreview}
+                isMember={isMember}
+                onMarkedUnread={setVisitLastReadSeq}
+              >
+                <div className="relative flex min-h-0 flex-1">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    {isMember || isPreview ? (
+                      <MessageList
                         channelName={view.name}
                         kind={kind}
-                        draft={draft}
-                        onDraftChange={(next) => {
-                          setDraft(next);
-                          setComposerError(null);
-                          onTyping(next.text);
-                        }}
-                        onEditLast={editLast}
-                        onSend={send}
-                        error={composerError}
+                        rows={rows}
+                        live={live}
+                        viewerId={viewer.id}
+                        hasOlder={hasOlder}
+                        loadingOlder={loadingOlder}
+                        onLoadOlder={loadOlder}
+                        editing={editingId}
+                        onEditingChange={setEditingId}
+                        onEdit={edit}
+                        onDelete={remove}
+                        onRetry={retry}
+                        onOpenThread={openThread}
+                        firstUnreadId={firstUnreadId}
+                        targetId={target?.id ?? null}
+                        markTarget={target?.mark ?? false}
+                        hasNewer={hasNewer}
+                        loadingNewer={loadingNewer}
+                        onLoadNewer={loadNewer}
+                        onAtBottom={setAtBottom}
                       />
                     ) : (
-                      <DisabledComposer
-                        access={access}
-                        joining={joining}
-                        error={joinError}
-                        onJoin={join}
-                        onRequest={requestJoin}
-                      />
+                      <div className="flex-1" aria-hidden />
                     )}
-                  </div>
-                </div>
-                {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
-                {threadId && (isMember || isPreview) && (
-                  <ThreadPanel
-                    key={threadId}
-                    workspaceId={workspaceId}
-                    channelId={channelId}
-                    channelName={view.name}
-                    kind={kind}
-                    parentId={threadId}
-                    highlightReplyId={replyId}
-                    viewer={viewer}
-                    version={threadVersion}
-                    reconnecting={reconnecting}
-                    onClose={closeThread}
-                    onTyping={onTyping}
-                    disabledComposer={
-                      access.kind === "member" ? null : (
+                    {isMember && <TypingIndicator userIds={typists} />}
+                    <div className="border-t border-ink-muted p-400">
+                      {access.kind === "member" ? (
+                        <Composer
+                          channelId={channelId}
+                          channelName={view.name}
+                          kind={kind}
+                          draft={draft}
+                          onDraftChange={(next) => {
+                            setDraft(next);
+                            setComposerError(null);
+                            onTyping(next.text);
+                          }}
+                          onEditLast={editLast}
+                          onSend={send}
+                          error={composerError}
+                        />
+                      ) : (
                         <DisabledComposer
                           access={access}
                           joining={joining}
@@ -979,11 +964,39 @@ export function ChannelScreen(props: ChannelScreenProps) {
                           onJoin={join}
                           onRequest={requestJoin}
                         />
-                      )
-                    }
-                  />
-                )}
-              </div>
+                      )}
+                    </div>
+                  </div>
+                  {/* SCR-05 beside the channel; only where the channel's messages are readable (AC-21). */}
+                  {threadId && (isMember || isPreview) && (
+                    <ThreadPanel
+                      key={threadId}
+                      workspaceId={workspaceId}
+                      channelId={channelId}
+                      channelName={view.name}
+                      kind={kind}
+                      parentId={threadId}
+                      highlightReplyId={replyId}
+                      viewer={viewer}
+                      version={threadVersion}
+                      reconnecting={reconnecting}
+                      onClose={closeThread}
+                      onTyping={onTyping}
+                      disabledComposer={
+                        access.kind === "member" ? null : (
+                          <DisabledComposer
+                            access={access}
+                            joining={joining}
+                            error={joinError}
+                            onJoin={join}
+                            onRequest={requestJoin}
+                          />
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              </ThreadFollowsProvider>
             </MarksProvider>
           </ReactionsProvider>
         </MentionViewProvider>

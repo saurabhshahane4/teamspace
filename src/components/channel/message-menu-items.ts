@@ -1,5 +1,7 @@
 import {
+  Bell,
   Bookmark,
+  CircleDot,
   Link as LinkIcon,
   MessageSquare,
   Pencil,
@@ -38,6 +40,13 @@ export interface MessageActionContext {
   copyLink: () => void;
   startEdit: () => void;
   askDelete: () => void;
+  /** Slice 18 (AC-90): the message has a thread, or is followed (`canFollowRow`). */
+  canFollow: boolean;
+  following: boolean;
+  toggleFollow: () => void;
+  /** Slice 18 (AC-88): a member, on a live top-level message (`canMarkUnreadRow`). */
+  canMarkUnread: boolean;
+  markUnread: () => void;
 }
 
 export interface MessageMenuItem {
@@ -67,7 +76,21 @@ export const MESSAGE_MENU_ITEMS: readonly MessageMenuItem[] = [
     show: (c) => c.narrow && c.canSave,
     run: (c) => c.toggleSave(),
   },
-  // Slice 18 inserts "Mark unread" and "Follow thread" here; Slice 19 "Remind me about this".
+  // Slice 18 (AC-88, AC-90). Slice 19 inserts "Remind me about this" after these.
+  {
+    id: "mark-unread",
+    label: () => "Mark unread",
+    icon: CircleDot,
+    show: (c) => c.canMarkUnread,
+    run: (c) => c.markUnread(),
+  },
+  {
+    id: "follow-thread",
+    label: (c) => (c.following ? "Unfollow thread" : "Follow thread"),
+    icon: Bell,
+    show: (c) => c.canFollow,
+    run: (c) => c.toggleFollow(),
+  },
   {
     id: "pin",
     label: (c) => (c.pinned ? "Unpin message" : "Pin message"),

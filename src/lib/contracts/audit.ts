@@ -43,5 +43,8 @@ export const AUDIT_ACTIONS = [
   "account.sessions_revoked",
   // Slice 17 (AC-83 to AC-85): a refused star, move, section change or collapse.
   "sidebar.denied",
+  // Slice 18 (AC-88, AC-90): a refused follow, unfollow or "Mark unread".
+  "thread.follow_denied",
+  "message.unread_denied",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
