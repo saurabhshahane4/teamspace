@@ -358,6 +358,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
         {props.disabledComposer ?? (
           <Composer
             channelId={channelId}
+            parentId={parentId}
             id="thread-composer"
             label="Reply"
             placeholder="Reply…"

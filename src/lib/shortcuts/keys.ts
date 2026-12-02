@@ -51,7 +51,17 @@ export function matchShortcut(event: KeyInfo): GlobalShortcut | null {
 }
 
 export interface ShortcutEntry {
-  id: "switcher" | "settings" | "edit-last" | "mark-read" | "sidebar" | "list";
+  id:
+    | "switcher"
+    | "settings"
+    | "edit-last"
+    | "mark-read"
+    | "sidebar"
+    | "list"
+    // Slice 19 (AC-91): the composer's formatting shortcuts.
+    | "bold"
+    | "italic"
+    | "strike";
   /** What it does, as the `?` list says it. */
   label: string;
   keys: string[];
@@ -67,4 +77,13 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: "mark-read", label: "Mark the conversation as read", keys: ["Esc"] },
   { id: "sidebar", label: "Move between sidebar items", keys: ["Alt", "↑ / ↓"] },
   { id: "list", label: "Show this list", keys: ["?"] },
+  // Slice 19 (AC-91): handled by the composer itself (src/lib/messages/toolbar.ts).
+  { id: "bold", label: "Bold (in the composer)", keys: ["Ctrl", "B"], macKeys: ["⌘", "B"] },
+  { id: "italic", label: "Italic (in the composer)", keys: ["Ctrl", "I"], macKeys: ["⌘", "I"] },
+  {
+    id: "strike",
+    label: "Strikethrough (in the composer)",
+    keys: ["Ctrl", "Shift", "X"],
+    macKeys: ["⌘", "Shift", "X"],
+  },
 ];
