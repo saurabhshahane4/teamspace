@@ -60,7 +60,10 @@ export function NarrowRail({ workspaceId }: { workspaceId: string }) {
   const marks = useRailMarks();
   return (
     <nav aria-label="Workspace" data-narrow-rail className="bg-sidebar px-300 pt-200 tablet:hidden">
-      <ul className="flex gap-200">
+      {/* Wraps rather than overflowing: with marks (counts, dots) the five entries are wider than
+        360 px, and an entry pushed past the nav sat outside its `sidebar` background (axe
+        color-contrast, Slice 20 CI). */}
+      <ul className="flex flex-wrap gap-x-200 gap-y-100">
         {RAIL_ENTRIES.map((entry) => (
           <li key={entry.id}>
             <RailLink
