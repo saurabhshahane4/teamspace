@@ -38,7 +38,8 @@ test.describe("message layout @smoke", () => {
     await expect(row(b.page, second)).toHaveAttribute("data-grouped", "true");
     await expect(row(b.page, second).getByRole("button", { name: a.user.name })).toHaveCount(0);
     // The grouped message's time shows in the gutter on hover.
-    const gutterTime = row(b.page, second).locator("time").first();
+    const gutterTime = row(b.page, second).locator("[data-gutter-time]");
+    await b.page.mouse.move(0, 0);
     await expect(gutterTime).toHaveCSS("opacity", "0");
     await row(b.page, second).hover();
     await expect(gutterTime).toHaveCSS("opacity", "1");

@@ -514,7 +514,10 @@ function LiveRow({
     >
       {grouped ? (
         // AC-78: the gutter keeps the avatar's width; the time shows there on hover or focus.
-        <span className="flex w-avatar shrink-0 justify-end pt-050 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        <span
+          data-gutter-time
+          className="flex w-avatar shrink-0 justify-end pt-050 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
           <time
             dateTime={row.createdAt}
             className="caption whitespace-nowrap text-ink-muted"

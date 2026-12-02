@@ -60,7 +60,7 @@ export function MessageActionBar({
       aria-label="Message actions"
       data-action-bar
       data-open={menuOpen || undefined}
-      className="z-10 flex items-center gap-050 rounded-md border border-ink-muted/30 bg-surface p-050 shadow-hover tablet:absolute tablet:-top-400 tablet:right-200 tablet:opacity-0 tablet:group-hover:opacity-100 tablet:group-focus-within:opacity-100 tablet:data-open:opacity-100 max-tablet:col-start-2 max-tablet:w-max"
+      className="z-10 flex items-center gap-050 rounded-md border border-ink-muted/30 bg-surface p-050 shadow-hover data-open:z-30 tablet:pointer-events-none tablet:absolute tablet:-top-400 tablet:right-200 tablet:opacity-0 tablet:group-hover:pointer-events-auto tablet:group-hover:opacity-100 tablet:group-focus-within:pointer-events-auto tablet:group-focus-within:opacity-100 tablet:data-open:pointer-events-auto tablet:data-open:opacity-100 max-tablet:col-start-2 max-tablet:w-max"
     >
       {canReact && <ReactionPicker messageId={row.id} />}
       {canReply && (

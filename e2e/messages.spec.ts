@@ -52,11 +52,20 @@ test.describe("message history @smoke", () => {
     expect(second).toBeGreaterThan(first);
 
     const latest = row(vikram, `AC-17 second ${stamp}`);
-    await expect(latest.getByText("Priya", { exact: true })).toBeVisible();
-    const avatar = latest.locator("[data-avatar]");
+    // AC-78: a quick second message may be grouped under the first; the group's first row
+    // (the nearest group start at or before it) shows the name and avatar.
+    const id = await latest.getAttribute("data-message-id");
+    const head = vikram
+      .locator(
+        `[data-group-start]:has(~ [data-message-id="${id}"]), [data-message-id="${id}"][data-group-start]`,
+      )
+      .last();
+    await expect(head.getByText("Priya", { exact: true })).toBeVisible();
+    await expect(latest).toContainText("Priya");
+    const avatar = head.locator("[data-avatar]");
     await expect(avatar).toBeVisible();
     await expect(avatar).toHaveText("P");
-    await expect(latest.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+    await expect(latest.locator("time").first()).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
   });
 
   test("AC-19 · opening a channel shows the latest 50; scrolling up loads the previous page in order", async ({
