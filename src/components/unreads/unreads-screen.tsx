@@ -217,10 +217,9 @@ function ConversationSection({
           type="button"
           onClick={onMarkRead}
           data-mark-read
-          aria-label={`Mark ${item.label} as read`}
           className="ml-auto small text-link underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
         >
-          Mark as read
+          Mark as read<span className="sr-only"> ({item.label})</span>
         </button>
       </div>
       {item.more > 0 && (

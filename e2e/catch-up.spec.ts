@@ -80,7 +80,7 @@ test.describe("Unreads (SCR-19) @smoke", () => {
 
     await reader.page.goto(unreadsPath);
     await expect(reader.page.locator(`[data-unread-conversation="${channel.id}"]`)).toBeVisible();
-    await reader.page.getByRole("button", { name: `Mark ${channel.name} as read` }).click();
+    await reader.page.getByRole("button", { name: `Mark as read (${channel.name})` }).click();
     await expect(reader.page.locator(`[data-unread-conversation="${channel.id}"]`)).toHaveCount(0);
     await expect(reader.page.locator(`[data-unread-conversation="${other.id}"]`)).toBeVisible();
   });
