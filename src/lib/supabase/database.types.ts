@@ -605,6 +605,116 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"sidebar_collapsed": {
+                  Row: {
+                    "created_at": string,"section": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"section": string,"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"section"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sidebar_collapsed_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sidebar_collapsed_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sidebar_placement": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"section_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"section_id": string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"section_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sidebar_placement_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sidebar_placement_section_fkey"
+      columns: ["section_id", "user_id"]
+isOneToOne: false
+      referencedRelation: "sidebar_section"
+      referencedColumns: ["id", "user_id"]
+    },{
+      foreignKeyName: "sidebar_placement_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sidebar_section": {
+                  Row: {
+                    "collapsed": boolean,"created_at": string,"id": string,"name": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "collapsed"?: boolean,"created_at"?: string,"id"?: string,"name": string,"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "collapsed"?: boolean,"created_at"?: string,"id"?: string,"name"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sidebar_section_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sidebar_section_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspace"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sidebar_star": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sidebar_star_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sidebar_star_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"user_status": {
                   Row: {
                     "clear_at": string | null,"emoji": string,"text": string,"updated_at": string,"user_id": string
@@ -756,6 +866,9 @@ isOneToOne: false
 "create_invite_link":
 { Args: { "p_actor": string,"p_channel": string,"p_expires_in_days": number,"p_max_uses": number,"p_request_id"?: string,"p_role": string,"p_token_hash": string }; Returns: Json
                            },
+"create_sidebar_section":
+{ Args: { "p_actor": string,"p_name": string,"p_workspace": string }; Returns: Json
+                           },
 "create_workspace":
 { Args: { "p_actor": string,"p_name": string }; Returns: Json
                            },
@@ -764,6 +877,9 @@ isOneToOne: false
                            },
 "delete_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"delete_sidebar_section":
+{ Args: { "p_actor": string,"p_section": string }; Returns: Json
                            },
 "discard_attachment":
 { Args: { "p_actor": string,"p_attachment": string }; Returns: Json
@@ -820,6 +936,9 @@ isOneToOne: false
               "avatar_color": number,"display_name": string,"id": string
             }[]
                            },
+"move_to_sidebar_section":
+{ Args: { "p_actor": string,"p_channel": string,"p_section": string }; Returns: Json
+                           },
 "open_workspace":
 { Args: { "p_actor": string,"p_workspace": string }; Returns: Json
                            },
@@ -834,6 +953,9 @@ isOneToOne: false
                            },
 "remove_reaction":
 { Args: { "p_actor": string,"p_emoji": string,"p_message": string }; Returns: Json
+                           },
+"rename_sidebar_section":
+{ Args: { "p_actor": string,"p_name": string,"p_section": string }; Returns: Json
                            },
 "rename_workspace":
 { Args: { "p_actor": string,"p_name": string,"p_request_id"?: string,"p_workspace": string }; Returns: Json
@@ -875,6 +997,12 @@ isOneToOne: false
                            },
 "set_member_status":
 { Args: { "p_active": boolean,"p_actor": string,"p_request_id"?: string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"set_sidebar_collapsed":
+{ Args: { "p_actor": string,"p_collapsed": boolean,"p_section": string,"p_workspace": string }; Returns: Json
+                           },
+"set_sidebar_star":
+{ Args: { "p_actor": string,"p_channel": string,"p_starred": boolean }; Returns: Json
                            },
 "set_status":
 { Args: { "p_actor": string,"p_clear_at": string,"p_emoji": string,"p_text": string }; Returns: Json
