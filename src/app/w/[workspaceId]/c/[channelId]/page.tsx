@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ChannelScreen } from "@/components/channel/channel-screen";
+import { HomeUnreadReporter } from "@/components/workspace/rail-marks";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
 import { readChannelView } from "@/lib/channels/view";
 import type { ChannelView } from "@/lib/contracts/channels";
@@ -112,6 +113,8 @@ export default async function ChannelPage({
           initial={unreadCounts}
           directIds={dms.map((dm) => dm.id)}
         >
+          {/* AC-82: the rail's Home mark follows these live counts. */}
+          <HomeUnreadReporter />
           <div className="flex min-h-0 flex-1">
             <ChannelSidebar {...nav} />
             <main className="flex min-w-0 flex-1 flex-col">

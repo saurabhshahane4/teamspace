@@ -382,7 +382,9 @@ test.describe("settings: notifications @smoke", () => {
     const toggle = page
       .locator("main")
       .getByRole("switch", { name: "Turn on do not disturb on a schedule" });
-    await toggle.check();
+    // click(), not check(): the mocked save fails at once and the switch can flip back before
+    // check() verifies it (as the theme test below).
+    await toggle.click();
     await expect(page.getByRole("alert").filter({ hasText: "Couldn't save" })).toBeVisible();
     await expect(toggle).not.toBeChecked();
   });
@@ -466,7 +468,10 @@ test.describe("settings: appearance @smoke", () => {
     await page.route("**/api/me/preferences", (route) =>
       route.fulfill({ status: 500, json: { error: { code: "internal_error" } } }),
     );
-    await page.getByRole("radio", { name: "Dark" }).check();
+    // click(), not check(): the mocked save fails at once, so the radio can already be back on
+    // "Match system" when check() verifies it changed ("Clicking the checkbox did not change its
+    // state"). The revert is what this test asserts below.
+    await page.getByRole("radio", { name: "Dark" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Couldn't save" })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Match system" })).toBeChecked();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");

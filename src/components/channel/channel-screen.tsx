@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, Hash, Lock, Pin, User, Users } from "lucide-react";
+import { Bell, BellOff, Pin } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -41,6 +41,7 @@ import {
 import { firstUnreadIndex, formatUnread } from "@/lib/unreads";
 import { useUnreadCounts } from "@/lib/unreads/counts";
 import { Composer, DisabledComposer } from "./composer";
+import { ConversationIdentity } from "./conversation-header";
 import { MembersDialog } from "./members-dialog";
 import { MentionViewProvider } from "./mentions";
 import { PinsDialog } from "./pins-dialog";
@@ -777,82 +778,17 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <p className="body-strong bg-ink px-400 py-200 text-center text-surface">Reconnecting…</p>
         )}
       </div>
+      {/* AC-81: one row: who or what this is on the left; pins, mute and the avatar on the right. */}
       <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
-        {view && isDm ? (
-          <div className="flex min-w-0 items-center gap-300">
-            <div className="flex min-w-0 items-center gap-100">
-              <span
-                role="img"
-                aria-label={kind === "dm" ? "Direct message" : "Group conversation"}
-                className="text-ink-muted"
-              >
-                {kind === "dm" ? <User aria-hidden size={16} /> : <Users aria-hidden size={16} />}
-              </span>
-              <h1 className="title truncate">{view.name}</h1>
-            </div>
-            {view.participants && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setParticipantsOpen(true)}
-                className="small shrink-0 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-              >
-                {view.participants.length} people
-              </button>
-            )}
-          </div>
-        ) : view ? (
-          <div className="flex min-w-0 items-center gap-300">
-            <div className="flex min-w-0 items-center gap-100">
-              <span
-                role="img"
-                aria-label={view.visibility === "private" ? "Private channel" : "Public channel"}
-                className="text-ink-muted"
-              >
-                {view.visibility === "private" ? (
-                  <Lock aria-hidden size={16} />
-                ) : (
-                  <Hash aria-hidden size={16} />
-                )}
-              </span>
-              <h1 className="title truncate">#{view.name}</h1>
-            </div>
-            {/* AC-11: topic and member count; a private channel's non-member gets neither. */}
-            {view.topic && (
-              <p className="small hidden min-w-0 truncate text-ink-muted tablet:block">
-                {view.topic}
-              </p>
-            )}
-            {/* The member count opens SCR-06 (members and settings); pending join requests
-                show as a count badge on it (AC-33, screens.md SCR-06). */}
-            {view.memberCount !== undefined && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setMembersOpen(true)}
-                className="small flex shrink-0 items-center gap-100 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-              >
-                {view.pendingRequests ? (
-                  // Accessible name "n members, m join requests"; the badge shows m.
-                  <>
-                    <span aria-hidden>{membersLabel(view.memberCount)}</span>
-                    <span
-                      aria-hidden
-                      data-pending-requests={view.pendingRequests}
-                      className="rounded-pill bg-badge-bg px-150 small text-badge-text"
-                    >
-                      {formatUnread(view.pendingRequests)}
-                    </span>
-                    <span className="sr-only">
-                      {`${membersLabel(view.memberCount)}, ${view.pendingRequests} join ${view.pendingRequests === 1 ? "request" : "requests"}`}
-                    </span>
-                  </>
-                ) : (
-                  membersLabel(view.memberCount)
-                )}
-              </button>
-            )}
-          </div>
+        {view ? (
+          <ConversationIdentity
+            view={view}
+            viewerId={viewer.id}
+            onOpenDetails={
+              !isDm && view.memberCount !== undefined ? () => setMembersOpen(true) : undefined
+            }
+            onOpenParticipants={() => setParticipantsOpen(true)}
+          />
         ) : (
           <span />
         )}
@@ -862,6 +798,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
               {marksError}
             </span>
           )}
+          {/* AC-84 (Slice 17), extension point E-3: star the open conversation. */}
+          {isMember && <StarButton channelId={channelId} />}
           {readable && (shownPins.length > 0 || isMember) && (
             <button
               type="button"
@@ -888,8 +826,6 @@ export function ChannelScreen(props: ChannelScreenProps) {
               )}
             </button>
           )}
-          {/* AC-84 (Slice 17): star the open conversation. */}
-          {isMember && <StarButton channelId={channelId} />}
           {isMember && mutes && (
             <>
               {muteFailed && (
@@ -1054,9 +990,4 @@ export function ChannelScreen(props: ChannelScreenProps) {
       )}
     </div>
   );
-}
-
-/** "1 member", "4 members" (AC-11). */
-function membersLabel(count: number) {
-  return `${count} ${count === 1 ? "member" : "members"}`;
 }
