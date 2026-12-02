@@ -67,13 +67,20 @@ test.describe("message layout @smoke", () => {
     await expect(more).toBeFocused();
     await b.page.keyboard.press("Enter");
     const menu = bar.getByRole("menu", { name: "More actions" });
-    // A member who didn't write it: Pin and Copy link, no Edit or Delete.
-    await expect(menu.getByRole("menuitem")).toHaveText(["Pin message", "Copy link"]);
+    // A member who didn't write it: Mark unread (Slice 18, AC-88), Pin and Copy link, no Edit or
+    // Delete (no Follow thread: the message has no replies).
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "Mark unread",
+      "Pin message",
+      "Copy link",
+    ]);
+    await expect(menu.getByRole("menuitem", { name: "Mark unread" })).toBeFocused();
+    await b.page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Pin message" })).toBeFocused();
     await b.page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
     await b.page.keyboard.press("ArrowDown"); // wraps
-    await expect(menu.getByRole("menuitem", { name: "Pin message" })).toBeFocused();
+    await expect(menu.getByRole("menuitem", { name: "Mark unread" })).toBeFocused();
     await expectNoSeriousA11yViolations(b.page);
     await b.page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
@@ -97,6 +104,7 @@ test.describe("message layout @smoke", () => {
     await live(a.page);
     const menu = await openMoreActions(row(a.page, text));
     await expect(menu.getByRole("menuitem")).toHaveText([
+      "Mark unread", // Slice 18 (AC-88): members, own messages too
       "Pin message",
       "Copy link",
       "Edit message",
