@@ -30,8 +30,11 @@ const STATUSES: { value: PresenceStatus; label: string }[] = [
  * holds until online is chosen; online hands back to the idle timer (ADR-0014). Name and avatar
  * editing moved to Settings (SCR-15, Slice 14), which this dialog links to.
  * Narrow: a full-screen sheet.
+ *
+ * AC-82 (Slice 16): from `tablet` up the avatar lives in the frame's top bar (`placement="top-bar"`);
+ * the copy in each page header (the default) shows only below `tablet`, where there is no top bar.
  */
-export function ProfileMenu() {
+export function ProfileMenu({ placement = "header" }: { placement?: "header" | "top-bar" }) {
   const presence = usePresence();
   const shortcuts = useShortcuts();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -64,14 +67,16 @@ export function ProfileMenu() {
       : (picked ?? inferChoice(ownDnd.until));
   const look = presence.statusOf(viewer.id);
 
+  const onChrome = placement === "top-bar";
+
   return (
-    <>
+    <div className={onChrome ? "contents" : "contents tablet:hidden"}>
       <button
         type="button"
         aria-haspopup="dialog"
         aria-label={`Profile and status, ${look === "none" ? "status unknown" : look}`}
         onClick={() => dialog.current?.showModal()}
-        className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        className={`rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 ${onChrome ? "focus-visible:outline-sidebar-focus" : "focus-visible:outline-focus"}`}
       >
         <span aria-hidden className="flex">
           <Avatar name={viewer.displayName} color={viewer.avatarColor} userId={viewer.id} />
@@ -189,7 +194,7 @@ export function ProfileMenu() {
           </div>
         </div>
       </dialog>
-    </>
+    </div>
   );
 }
 
