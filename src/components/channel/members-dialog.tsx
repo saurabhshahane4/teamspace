@@ -41,6 +41,8 @@ interface MembersDialogProps {
   onViewChange: (view: ChannelView) => void;
   /** Bumped by join_request.created on the channel's topic (AC-33). */
   requestsVersion?: number;
+  /** The tab it opens on (AC-98: the intro's "Edit topic" opens Settings). Members by default. */
+  initialTab?: Tab;
 }
 
 /**
@@ -53,6 +55,7 @@ interface MembersDialogProps {
  */
 export function MembersDialog(props: MembersDialogProps) {
   const { workspaceId, view, viewer, open, onClose, onViewChange, requestsVersion = 0 } = props;
+  const { initialTab = "members" } = props;
   const supabase = useSupabase();
   const router = useRouter();
   const returnTo = useReturnTo(workspaceId);
@@ -117,13 +120,14 @@ export function MembersDialog(props: MembersDialogProps) {
     const el = dialog.current;
     if (!el) return;
     if (open && !el.open) {
+      setTab(initialTab);
       el.showModal();
       // Opening reads the current members under RLS, and the counts (Q-S7-17).
       void loadMembers();
       if (canDecide) void refreshView();
     }
     if (!open && el.open) el.close();
-  }, [open, loadMembers, refreshView, canDecide]);
+  }, [open, loadMembers, refreshView, canDecide, initialTab]);
 
   async function add(person: Person) {
     setToast(null);

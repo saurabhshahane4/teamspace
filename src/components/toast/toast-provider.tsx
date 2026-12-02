@@ -16,9 +16,9 @@ import {
   dismissToast,
   pauseClock,
   resumeClock,
-  startClock,
   timeLeft,
   TOAST_MS,
+  type Clock,
   type Toast,
 } from "@/lib/toast/queue";
 
@@ -122,14 +122,15 @@ function ToastItem({
   paused: boolean;
   onDismiss: () => void;
 }) {
-  const clock = useRef(startClock(TOAST_MS, Date.now()));
+  // Starts paused with the full 5 s; the effect below starts it running.
+  const clock = useRef<Clock>({ remaining: TOAST_MS, startedAt: null });
   const done = useRef(onDismiss);
   useEffect(() => {
     done.current = onDismiss;
   });
   // A replaced toast (same id, new words) starts its 5 s again.
   useEffect(() => {
-    clock.current = startClock(TOAST_MS, Date.now());
+    clock.current = { remaining: TOAST_MS, startedAt: null };
   }, [toast]);
   useEffect(() => {
     if (paused) {

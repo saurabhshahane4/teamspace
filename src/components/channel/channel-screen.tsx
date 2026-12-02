@@ -43,6 +43,7 @@ import { firstUnreadIndex, formatUnread } from "@/lib/unreads";
 import { useUnreadCounts } from "@/lib/unreads/counts";
 import { Composer, DisabledComposer } from "./composer";
 import { ConversationIdentity } from "./conversation-header";
+import { ConversationIntro } from "./conversation-intro";
 import { MembersDialog } from "./members-dialog";
 import { MentionViewProvider } from "./mentions";
 import { PinsDialog } from "./pins-dialog";
@@ -129,6 +130,12 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
+  /** AC-98: the intro's "Edit topic" opens SCR-06 on Settings; everything else on Members. */
+  const [membersTab, setMembersTab] = useState<"members" | "settings">("members");
+  function openMembers(tab: "members" | "settings") {
+    setMembersTab(tab);
+    setMembersOpen(true);
+  }
   // AC-53: the header's Mute button (members and participants only).
   const mutes = useMutes();
   const [muteFailed, setMuteFailed] = useState(false);
@@ -162,6 +169,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   const kind = view?.kind ?? "channel";
   const isDm = kind !== "channel";
   const isMember = access?.kind === "member";
+  /** SCR-06 opens for channels whose members the viewer can see (the header's rule, AC-81). */
+  const canOpenDetails = !isDm && view?.memberCount !== undefined;
   // AC-46: reactions of the messages on screen; members react, previewers only look.
   const reactions = useReactionsStore(viewer.id, isMember);
   /** SCR-04 "Public, not joined": a member or admin previews a public channel read-only. */
@@ -789,9 +798,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <ConversationIdentity
             view={view}
             viewerId={viewer.id}
-            onOpenDetails={
-              !isDm && view.memberCount !== undefined ? () => setMembersOpen(true) : undefined
-            }
+            onOpenDetails={canOpenDetails ? () => openMembers("members") : undefined}
             onOpenParticipants={() => setParticipantsOpen(true)}
           />
         ) : (
@@ -894,6 +901,7 @@ export function ChannelScreen(props: ChannelScreenProps) {
           onClose={() => setMembersOpen(false)}
           onViewChange={setView}
           requestsVersion={requestsVersion}
+          initialTab={membersTab}
         />
       )}
 
@@ -935,6 +943,16 @@ export function ChannelScreen(props: ChannelScreenProps) {
                         loadingNewer={loadingNewer}
                         onLoadNewer={loadNewer}
                         onAtBottom={setAtBottom}
+                        onLoadToNewest={loadToNewest}
+                        onMarkAllRead={isMember ? markAllRead : undefined}
+                        intro={
+                          <ConversationIntro
+                            view={view}
+                            viewer={viewer}
+                            onAddPeople={canOpenDetails ? () => openMembers("members") : undefined}
+                            onEditTopic={canOpenDetails ? () => openMembers("settings") : undefined}
+                          />
+                        }
                       />
                     ) : (
                       <div className="flex-1" aria-hidden />
