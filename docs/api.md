@@ -382,7 +382,7 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `dnd.changed` | `workspace:{id}` | `{ userId }` | Re-read `do_not_disturb` and `dnd_schedule` under RLS: show or clear the mark on that person's avatar; for the person themselves, stop or resume browser notifications | AC-54 |
 | (browser notification) | — | Not an event: `mention.created`, `activity.created` (a thread reply, Slice 14) and `dm.message.created` on `user:{id}` make a tab read the message under RLS and, if the rules in ADR-0019 say so, show it | Show one notification in one tab | AC-52 |
 | `reminder.fired` | `user:{id}` | `{ reminderId, messageId, channelId }` | Re-read the Activity count and list; read the message under RLS and show a browser notification if the ADR-0019 rules allow (a reminder ignores the kind switches and mutes, but not do-not-disturb or the browser switch) | AC-94, AC-52 |
-| `timers.changed` | `user:{id}` | `{ kind: "scheduled" \| "reminder", id }` | Re-read SCR-21 (and the Activity count for a reminder) under RLS | AC-93, AC-94 |
+| `timers.changed` | `user:{id}` | `{ kind: "scheduled" \| "reminder", timerId }` | Re-read SCR-21 (and the Activity count for a reminder) under RLS | AC-93, AC-94 |
 | presence | `workspace:{id}` | `{ userId, status: "online" \| "away" }` | Update dots | AC-24 |
 
 **Client rules:** apply events idempotently by id and `changeSeq`; on a gap or a resubscribe, run catch-up (§4) before applying newer events; never trust an event's content, always refetch under RLS.

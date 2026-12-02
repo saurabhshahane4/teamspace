@@ -140,8 +140,9 @@ select is((select status || ':' || (message_id = (select id from public.message 
   'AC-93 c3 · the row is marked sent with the message''s id');
 select is((select count(*)::int from realtime.messages where event = 'message.created' and topic = 'channel:' || (select general from t)), 1,
   'AC-16 c1 · the post sends the usual message.created event');
-select ok((select bool_and(not (payload ? 'body')) from realtime.messages where event = 'timers.changed'),
-  'AC-93 c3 · timers.changed carries ids only');
+select ok((select bool_and(not (payload ? 'body') and payload ? 'timerId')
+             from realtime.messages where event = 'timers.changed'),
+  'AC-93 c3 · timers.changed carries ids only, the row''s as timerId');
 set local role service_role;
 select public.run_timers();
 reset role;

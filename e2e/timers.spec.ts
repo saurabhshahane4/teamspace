@@ -160,10 +160,12 @@ test.describe("composer and timers @smoke", () => {
     await page.goto(scheduledPath);
     const pending = page.locator("[data-reminder-item]", { hasText: text });
     await expect(pending).toBeVisible();
+    // The person's own topic is joined, so the timer's events reach this page.
+    await expect(page.locator('[data-user-events="joined"]')).toBeAttached({ timeout: 15_000 });
 
     sql(`update public.reminder set remind_at = now() - interval '1 second' where user_id = '${user.id}';
          select public.run_timers();`);
-    // timers.changed on the person's own topic re-reads the list.
+    // Live: timers.changed re-reads the list, and the fired reminder leaves it without a reload.
     await expect(pending).toHaveCount(0, { timeout: 15_000 });
     await page.goto(`/w/${WORKSPACE}/activity`);
     const item = page.locator("[data-activity-item]", { hasText: text });

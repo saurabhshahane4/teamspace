@@ -118,7 +118,8 @@ export type ReminderFired = z.infer<typeof ReminderFired>;
 export const TimersChanged = z.strictObject({
   type: z.literal("timers.changed"),
   kind: z.enum(["scheduled", "reminder"]),
-  id: z.uuid(),
+  /** The row's id. Not `id`: Realtime adds a delivery field of that name. */
+  timerId: z.uuid(),
   v: z.literal(1),
 });
 export type TimersChanged = z.infer<typeof TimersChanged>;
@@ -135,4 +136,4 @@ function keys<T>(payload: unknown, names: readonly string[], schema: z.ZodType<T
 export const parseReminderFired = (payload: unknown) =>
   keys(payload, ["type", "reminderId", "messageId", "channelId", "v"], ReminderFired);
 export const parseTimersChanged = (payload: unknown) =>
-  keys(payload, ["type", "kind", "id", "v"], TimersChanged);
+  keys(payload, ["type", "kind", "timerId", "v"], TimersChanged);
