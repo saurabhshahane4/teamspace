@@ -53,7 +53,13 @@ jobs:
         with:
           version: 3.4.0 # pinned: "latest" asks the GitHub API and hit its rate limit on #47
       - run: pnpm install --frozen-lockfile
-      - run: supabase start
+      - name: Keep Supabase's ports out of the ephemeral range
+        # Linux hands out outgoing-connection ports from 32768-60999, which covers Supabase's
+        # 54320-54329; supabase start then failed with "port is already allocated" (54322 on #71,
+        # 54324 on main). Ending the range at 54000 keeps those ports free.
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54000"
+      - name: supabase start (one retry)
+        run: supabase start || { supabase stop --no-backup; supabase start; }
       - run: supabase db reset          # migrations + seed from scratch
       - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm db:check-rls          # SEC-01, SEC-02
@@ -87,10 +93,17 @@ jobs:
           sudo docker image prune --all --force
           df -h /
       - run: pnpm exec playwright install --with-deps chromium
-      - name: supabase start (without the services e2e doesn't use)
+      - name: Keep Supabase's ports out of the ephemeral range
+        # Linux hands out outgoing-connection ports from 32768-60999, which covers Supabase's
+        # 54320-54329; supabase start then failed with "port is already allocated" (54322 on #71,
+        # 54324 on main). Ending the range at 54000 keeps those ports free.
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54000"
+      - name: supabase start (without the services e2e doesn't use; one retry)
         # Log collection (logflare, vector) grows for the whole run; no edge functions, image
         # transformations or pooler connections are used, and Studio is for people.
-        run: supabase start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy
+        run: |
+          EXCLUDE=studio,edge-runtime,logflare,vector,supavisor,imgproxy
+          supabase start -x "$EXCLUDE" || { supabase stop --no-backup; supabase start -x "$EXCLUDE"; }
       - run: supabase db reset
       - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm build
