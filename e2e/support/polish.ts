@@ -7,6 +7,7 @@ import {
   seedPage,
   WORKSPACE,
 } from "./join-requests";
+import { waitForLive } from "./auth";
 import type { TestUser } from "./users";
 
 // Slice 8 · reactions, formatting, drafts and shortcuts (docs/plans/slice-8.md §2 notes). Tests own
@@ -67,7 +68,7 @@ export const sidebarLink = (page: Page, name: string) =>
   sidebar(page).getByRole("link", { name: new RegExp(name) });
 export const composer = (page: Page, name: string) => page.getByLabel(`Message #${name}`);
 
-/** Waits until the open channel's private Realtime topic is joined. */
+/** Waits until the open channel's private Realtime topic is joined (set-up, as `waitForLive`). */
 export async function live(page: Page) {
-  await expect(page.locator('[data-realtime="joined"]')).toBeVisible({ timeout: 15_000 });
+  await waitForLive(page);
 }
