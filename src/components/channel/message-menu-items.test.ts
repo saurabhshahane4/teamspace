@@ -29,6 +29,11 @@ function context(overrides: Partial<MessageActionContext> = {}): MessageActionCo
     copyLink: vi.fn(),
     startEdit: vi.fn(),
     askDelete: vi.fn(),
+    canFollow: false,
+    following: false,
+    toggleFollow: vi.fn(),
+    canMarkUnread: false,
+    markUnread: vi.fn(),
     ...overrides,
   };
 }
@@ -97,5 +102,29 @@ describe("AC-80 · More actions", () => {
     expect(activityHref("w1", { channelId: "c1", id: "r1", parentId: "m1" })).toBe(
       "/w/w1/c/c1?at=m1&thread=m1&reply=r1",
     );
+  });
+});
+
+describe("Slice 18 · More menu items (AC-88, AC-90)", () => {
+  it("AC-88 c3 · AC-90 c3 · Mark unread and Follow thread show when allowed, before Pin", () => {
+    expect(labels(context({ canPin: true, canMarkUnread: true, canFollow: true }))).toEqual([
+      "Mark unread",
+      "Follow thread",
+      "Pin message",
+      "Copy link",
+    ]);
+    expect(labels(context({ canFollow: true, following: true }))).toEqual([
+      "Unfollow thread",
+      "Copy link",
+    ]);
+  });
+
+  it("AC-88 c1 · AC-90 c3 · each runs its own action", () => {
+    const markUnread = vi.fn();
+    const toggleFollow = vi.fn();
+    const c = context({ canMarkUnread: true, canFollow: true, markUnread, toggleFollow });
+    for (const item of menuItemsFor(c)) if (item.id !== "copy-link") item.run(c);
+    expect(markUnread).toHaveBeenCalledOnce();
+    expect(toggleFollow).toHaveBeenCalledOnce();
   });
 });

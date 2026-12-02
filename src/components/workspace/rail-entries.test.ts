@@ -5,17 +5,36 @@ import { RAIL_ENTRIES, workspaceInitial, type RailMarks } from "./rail-entries";
 // docs/plans/slice-16.md §3.4 · AC-82 the rail is built from a list of entries.
 
 const ws = "w1";
-const none: RailMarks = { homeUnread: false, activityCount: 0 };
+const none: RailMarks = { homeUnread: false, activityCount: 0, unreadsCount: 0, threadsCount: 0 };
 const entry = (id: string) => RAIL_ENTRIES.find((e) => e.id === id)!;
 
 describe("AC-82 · app rail entries", () => {
-  it("AC-82 c1 · Home, Activity and Saved, in that order", () => {
-    expect(RAIL_ENTRIES.map((e) => e.label)).toEqual(["Home", "Activity", "Saved"]);
+  it("AC-82 c1 · AC-89 c1 · Home, Activity, Unreads, Threads and Saved, in that order", () => {
+    expect(RAIL_ENTRIES.map((e) => e.label)).toEqual([
+      "Home",
+      "Activity",
+      "Unreads",
+      "Threads",
+      "Saved",
+    ]);
     expect(RAIL_ENTRIES.map((e) => e.href(ws, "/w/w1/c/c1"))).toEqual([
       "/w/w1/c/c1",
       "/w/w1/activity",
+      "/w/w1/unreads",
+      "/w/w1/threads",
       "/w/w1/saved",
     ]);
+    expect(entry("unreads").isActive("/w/w1/unreads", ws)).toBe(true);
+    expect(entry("threads").isActive("/w/w1/threads", ws)).toBe(true);
+    expect(entry("threads").isActive("/w/w1/unreads", ws)).toBe(false);
+  });
+
+  it("AC-89 c1 · Unreads and Threads show their counts, nothing at zero", () => {
+    const marks = { ...none, unreadsCount: 2, threadsCount: 5 };
+    expect(entry("unreads").mark(marks)).toEqual({ kind: "count", count: 2 });
+    expect(entry("threads").mark(marks)).toEqual({ kind: "count", count: 5 });
+    expect(entry("unreads").mark(none)).toBeNull();
+    expect(entry("threads").mark(none)).toBeNull();
   });
 
   it("AC-82 c6 · Home links straight to the conversation it gets, never /w/:id (a redirect)", () => {
@@ -34,8 +53,8 @@ describe("AC-82 · app rail entries", () => {
   });
 
   it("AC-82 c2 · unread marks: a dot on Home, the count on Activity, none on Saved", () => {
-    expect(RAIL_ENTRIES.map((e) => e.mark(none))).toEqual([null, null, null]);
-    const marks = { homeUnread: true, activityCount: 3 };
+    expect(RAIL_ENTRIES.map((e) => e.mark(none))).toEqual([null, null, null, null, null]);
+    const marks = { ...none, homeUnread: true, activityCount: 3 };
     expect(entry("home").mark(marks)).toEqual({ kind: "dot" });
     expect(entry("activity").mark(marks)).toEqual({ kind: "count", count: 3 });
     expect(entry("saved").mark(marks)).toBeNull();

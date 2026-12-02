@@ -80,6 +80,8 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 
 Codes live in `src/lib/contracts/errors.ts` as one exported `const` object. Adding a code means updating this table.
 
+Slice 18 (Unreads and Threads) adds no code: its refusals reuse `message_not_found`, `validation_failed`, `not_a_member` and `workspace_not_found` (docs/plans/slice-18.md Q-S18-10).
+
 ---
 
 ## 3. Endpoints
@@ -245,6 +247,18 @@ Every role, for themselves only (PRD §2.2). Denials are audited as `sidebar.den
 | `DELETE /api/sidebar-sections/:id` | the section's owner | — → 204; its conversations go back to Channels or Direct messages | 403 `member_deactivated`, 404 `section_not_found` | AC-85 |
 | `PUT /api/workspaces/:wsId/sidebar-collapsed` | any member of the workspace | `{ section: "starred" \| "channels" \| "dms" \| <section id>, collapsed: boolean }` (strict) → 204. Idempotent | 400, 403 `member_deactivated`, 404 `workspace_not_found`, 404 `section_not_found` | AC-83 |
 
+### 3.5d Unreads, threads and mark unread (Slice 18, ADR-0026)
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `PUT /api/messages/:id/follow` | whoever can read the thread (a member reading a public channel without joining it too) | — → 204. Idempotent; following starts the thread read | 400 `validation_failed` (a reply), 404 `message_not_found` (unknown, a system line, a deleted message without replies, or a conversation the caller can't read; audited as `thread.follow_denied` for a workspace member) | AC-90 |
+| `DELETE /api/messages/:id/follow` | same | — → 204. Idempotent; the unfollow is kept, so later replies by others don't follow the starter again | same | AC-90 |
+| `POST /api/messages/:id/unread` | channel member or DM participant | — → **200** `{ channelId, lastReadSeq }`: the read position is now the message's seq minus one; `read_state.updated` (with `back: true`) tells every tab | 400 `validation_failed` (a reply), 403 `not_a_member` (reading a public channel without joining it), 404 `message_not_found`; denials audited as `message.unread_denied` | AC-88 |
+| `POST /api/threads/:id/read` | signed in | — → 204. Marks a followed thread read up to its newest reply; a thread the caller doesn't follow or can't read is ignored, so the answer never says whether it exists. Idempotent | 400 (not a uuid) | AC-87 |
+| `POST /api/workspaces/:wsId/unreads/read` | workspace member | `{ conversations: { channelId, seq }[] }` (1 to 500; `seq` is the newest the person was shown) → 204. "Mark as read" sends one, "Mark all as read" every one shown. Each read position moves forward (never past the conversation's last message) and the caller's unseen mentions in those messages are marked seen; conversations the caller isn't in are ignored | 400, 404 `workspace_not_found` | AC-86, AC-23 |
+
+Replying in the Threads view uses `POST /api/channels/:id/messages` with `parentId` (§3.5); the reply follows the thread and marks it read for its author.
+
 ### 3.6 Invitations
 
 | Method · Path | Who | Body → Response | Errors | AC |
@@ -302,6 +316,10 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Search | `rpc('search_messages', { ws, p_words, p_phrases, p_prefix, p_in, p_authors, p_before_at, p_before_id, p_limit })`: messages and thread replies the caller can read now, newest first, 20 per page (asks for 21). The application parses the box text (`src/lib/search/query.ts`), resolves `from:@name` to ids through `profile` as the caller, and reads author names as the caller. There is no endpoint, no audit row and no new error code: what the caller can't read is simply absent (ADR-0018) | SCR-08 | AC-48, AC-07, AC-21, AC-45 |
 | Quick switcher | `channel` where `workspace_id`, `kind = 'channel'` (own and public channels under RLS), `rpc('dm_state')`, `rpc('find_people', { ws, q })` (max 8); choosing a person calls `POST /api/workspaces/:wsId/dms` (§3.3a) | SCR-04 | AC-50, AC-44 |
 | Activity | `rpc('activity_feed', { ws, p_before_at, p_before_id, p_limit, p_unread_only })` (20 per page, asks for 21) and `rpc('activity_unread_count', { ws })`. As search, the application reads author names and conversation titles as the caller; there is no endpoint, no audit row and no new error code | SCR-11, SCR-02 | AC-51 |
+| Unreads (Slice 18) | `rpc('unread_conversations', { ws })`, then per conversation the newest 50 top-level messages with `seq > last_read_seq` (not deleted, kind `user`) by id as the caller, their authors under `profile` RLS, DM titles through `dm_state`. No endpoint, no audit row | SCR-19 | AC-86 |
+| Threads (Slice 18) | `rpc('followed_threads', { ws, p_before_at, p_before_id, p_limit })` (20 per page, asks for 21), then the parents and each thread's latest 3 replies by id as the caller | SCR-20 | AC-87 |
+| Unreads and Threads marks (Slice 18) | `rpc('unread_conversations', { ws })` (its length) and `rpc('thread_unread_count', { ws })`; on a conversation page the Unreads mark comes from the sidebar's live counts instead | SCR-02 | AC-89 |
+| Follow state (Slice 18) | `thread_follow` where `channel_id`, `following` (the caller's own rows, RLS) | SCR-04, SCR-05 | AC-90 |
 | Mutes and DND | `channel_mute` (own rows), `do_not_disturb` (own and visible people's rows in force) | SCR-02, SCR-04, SCR-10 | AC-53, AC-54 |
 | Statuses | `user_status` (rows in force of people whose profile the caller can read); the layout reads them once and again on `status.changed` | SCR-04, SCR-06, SCR-10, SCR-17 | AC-58, AC-09 |
 | Profile card | `profile` by id (`display_name`, `avatar_color`, `title`, `time_zone`) and `workspace_member.role`, as the caller; no row = "not available" | SCR-17 | AC-59, AC-09 |
@@ -366,10 +384,11 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `typing` | `typing:{channelId}` (client-sent by members; ADR-0015) | `{ userId }` | Show indicator for 5 s | AC-25 |
 | `join_request.created` | `channel:{id}` | `{ requestId }` | Bump Requests count in header and SCR-06 | AC-33 |
 | `membership.changed` | `user:{id}` | `{ channelId, change }` | Added: join topic, load channel, enable composer. Removed: leave topic, hide messages, disable composer | AC-14 (5), AC-12, J-07 X6 |
-| `read_state.updated` | `user:{id}` | `{ channelId, lastReadSeq }` | Clear the count in every tab | AC-27 |
+| `read_state.updated` | `user:{id}` | `{ channelId, lastReadSeq, back? }` (`back: true` only when the position moved back, Slice 18) | Clear the count in every tab; with `back`, re-read the counts and, in the open conversation, move the "New messages" line | AC-27, AC-88 |
 | `mention.created` | `user:{id}` | `{ messageId, channelId }` | Bump mention badge | AC-23 |
 | `join_request.decided` | `user:{id}` | `{ requestId, channelId, status }` | Update the request state | AC-33 |
-| `activity.created` | `user:{id}` | `{ messageId, channelId }` | A reply in a thread the person is in: re-read the Activity count (and list) under RLS | AC-51 |
+| `activity.created` | `user:{id}` | `{ messageId, channelId }` | A reply in a thread the person follows (Slice 18; before it, one they started or replied in): re-read the Activity count (and list), and the Threads count and view, under RLS | AC-51, AC-87, AC-90 |
+| `thread.changed` | `user:{id}` | `{ threadId }` | One of the person's follows or thread read marks changed (Slice 18): re-read the Threads view and count and the Follow buttons under RLS | AC-87, AC-89, AC-90 |
 | `activity.read` | `user:{id}` | `{ messageId }` | Items were opened in another tab or device: re-read the count and list | AC-51 |
 | `mute.changed` | `user:{id}` | `{ channelId, muted }` | Re-read mutes: bold, unread badge and notifications follow | AC-53 |
 | `workspace.renamed` | `workspace:{id}` | `{ workspaceId }` | Re-read the workspace name under RLS (`router.refresh()`): header, sidebar, tab title | AC-70 |

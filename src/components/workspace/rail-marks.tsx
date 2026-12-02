@@ -5,6 +5,7 @@ import { useActivityCounts } from "@/lib/activity/counts";
 import { useMentionCounts } from "@/lib/mentions/counts";
 import { useMutes } from "@/lib/notifications/mutes";
 import { useUnreadCounts } from "@/lib/unreads/counts";
+import { useThreadsMark, useUnreadsMark } from "@/components/sidebar/unreads-link";
 import { homeUnread } from "./home-unread";
 import type { RailMarks } from "./rail-entries";
 
@@ -35,7 +36,15 @@ export function RailMarksProvider({
 export function useRailMarks(): RailMarks {
   const state = useContext(RailMarksContext);
   const activity = useActivityCounts();
-  return { homeUnread: state?.homeUnread ?? false, activityCount: activity?.count ?? 0 };
+  // Slice 18 (AC-89): the same marks as the sidebar's Unreads and Threads entries.
+  const unreadsCount = useUnreadsMark();
+  const threadsCount = useThreadsMark();
+  return {
+    homeUnread: state?.homeUnread ?? false,
+    activityCount: activity?.count ?? 0,
+    unreadsCount,
+    threadsCount,
+  };
 }
 
 /** Rendered inside a page's Unread and Mention count providers: passes Home's mark up to the rail. */

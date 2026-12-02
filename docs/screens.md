@@ -73,7 +73,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 - **Key elements:**
   - **Header:** workspace name · user avatar with presence (opens SCR-10). From Slice 16 the avatar is in the top bar from `tablet` up; page headers keep it only below `tablet`
   - **Top bar** (Slice 16, AC-82; `tablet` and up, on the `chrome` backdrop): the workspace name on the left (`data-workspace-name`) · a search field in the middle (a link styled as a field, lucide `Search`, "Search [workspace]", a `kbd` hint "Ctrl K" or "⌘K" on Apple devices) that opens SCR-08 · the avatar with presence on the right, opening SCR-10
-  - **App rail** (Slice 16, AC-82; `tablet` and up, left of the window): a `navigation` landmark "Workspace" with the workspace's initial in a tile (`role="img"`, "Workspace: [name]") and one link per rail entry, icon above label: **Home** (lucide `Home`; current on the workspace page and any conversation), **Activity** (lucide `Bell`), **Saved** (lucide `Bookmark`). Entries come from one list (`RAIL_ENTRIES`), so Slice 18 adds Unreads and Threads there (AC-89)
+  - **App rail** (Slice 16, AC-82; `tablet` and up, left of the window): a `navigation` landmark "Workspace" with the workspace's initial in a tile (`role="img"`, "Workspace: [name]") and one link per rail entry, icon above label: **Home** (lucide `Home`; current on the workspace page and any conversation), **Activity** (lucide `Bell`), **Unreads** (lucide `Inbox`) and **Threads** (lucide `MessagesSquare`) with the same counts as their sidebar entries (Slice 18, AC-89), **Saved** (lucide `Bookmark`). Entries come from one list (`RAIL_ENTRIES`)
   - **Sidebar:** "Channels" heading with "+" (SCR-07) · channel list items (name, lock if private, bold + unread count, mention badge) · "Browse channels" (SCR-13) · "Invite people" (SCR-12, admin only) · **"Search"** (Slice 10, SCR-08): a link with a search icon above the "Channels" heading, "Search" · **"Direct messages"** (Slice 9, SCR-09): a heading with a "New message" icon button, then one row per conversation, newest activity first: person or people icon, the other participants' names, bold with the same unread count and mention badge as a channel row (AC-23, AC-26), the draft pencil (AC-62); "No direct messages yet" when empty. Shown to guests too
   - **Sections** (Slice 17, AC-83 to AC-85, ADR-0024): below Activity, Saved and Search, in this order: **Starred** (only while something is starred), the person's own sections (oldest first), **Channels**, then **Direct messages** (its own navigation landmark, as before). Each heading is a button with a chevron (`aria-expanded`) that collapses or expands its section. A conversation is in exactly one section: Starred when starred, else the personal section it was moved to, else Channels or Direct messages. A section mixing channels and conversations lists the channels first (by name), then the conversations (newest activity first). Personal section headings have an "Options for section <name>" button (Rename section, Delete section). "New section" (folder-plus icon) sits after the Channels list, above "Browse channels"
   - **Row menu:** every channel and conversation row has a "More options for <name>" button (shown on hover or focus, always reachable by keyboard) opening a menu: **Star** or **Unstar**, then a "Move to…" group with each personal section the row isn't in, "Channels" or "Direct messages" when it is in a personal section, and "New section…" (creates the section and moves the row into it). ↑ ↓ Home End move, Escape closes and returns focus to the button
@@ -89,6 +89,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Offline | Connection lost | "Reconnecting…" banner across the top within 3 s; presence greyed; missed messages appear after reconnecting | NFR-Reconnect |
 | Draft | Unsent text in a channel's composer or one of its threads | A small pencil after the channel name (hidden text "(draft)"), also while typing; gone when the text is sent or cleared (Slice 8, Q-S8-14) | AC-62 |
 | Activity | Always | An "Activity" link (bell icon) above "Search", with a badge of the unread activity items ("99+" above 99) and the hidden text " unread"; live (Slice 11, Q-S11-6) | AC-51 |
+| Unreads and Threads | Always | "Unreads" (inbox icon) and "Threads" (two bubbles) right under Activity, each with a badge when it has something: the conversations in SCR-19, the followed threads with unread replies in SCR-20 ("99+" above 99, hidden text " unread"); the name is `body-strong` while the badge shows; live (Slice 18) | AC-89 |
 | Muted channel or conversation | The person muted it (AC-53) | The name in normal weight, no unread count, a bell-off icon and the hidden text "(muted)"; a mention badge still shows (Slice 11, Q-S11-11) | AC-53 |
 | Keyboard | Alt+↓ / Alt+↑ | Focus moves to the next or previous sidebar item (channels, Browse, Invite), wrapping at the ends; Enter opens it (Q-S8-10) | AC-63 |
 | Rail: current | Always (Slice 16) | The entry for the current page has `aria-current="page"` and the `sidebar-active-bg` tile | AC-82 |
@@ -184,7 +185,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Grouped messages | Same author, within 5 minutes of the previous message, same day, nothing between (Slice 16) | Only the first shows avatar, name, status and time; each later one keeps the avatar's width as a gutter where its time (`caption`, `ink-muted`) shows on hover or focus; screen readers hear "Name, " before its text. A system line, a date divider, the "New messages" line, a failed message or a deleted placeholder starts a new group. Spacing: Comfortable `space-300` between groups and `space-050` inside one; Compact `space-100` and none (CSS, so the first paint is right) | AC-78, AC-68 |
 | Date divider | Before the first message of each day in the reader's zone (the profile's, else the browser's) | A thin `ink-muted` rule with the day in a pill: "Today", "Yesterday", the weekday for 2 to 6 days ago, otherwise "Monday, 30 November", with the year when it isn't this year. The divider of the day at the top of the list stays pinned to the top while scrolling (`position: sticky`); "Today" becomes "Yesterday" at midnight without a reload. Message times use the same zone | AC-79, AC-59 |
 | Action bar | Hover or keyboard focus on a message (`tablet` and up) | A small bordered bar (`surface`, `shadow-hover`) at the message's top right, group "Message actions": **Add reaction** (as before), **Reply in thread**, **Save message** / **Remove from saved** and **More actions** (lucide `MoreHorizontal`). Only what the person may do is shown: previewers see Save and More (Copy link) only. Each control is a button in the tab order | AC-80 |
-| More actions menu | "More actions" is pressed (Enter, Space, click or ↓) | A WAI-ARIA menu: **Pin message** / **Unpin message** (members and participants, top-level only), **Copy link**, and for the author **Edit message** and **Delete message** (`danger`). ↑/↓ wrap, Home and End jump, Enter runs, Esc and Tab close; focus returns to the button except after Edit (the editor) and Delete (its dialog). Items come from one list (`MESSAGE_MENU_ITEMS`), so Slices 18 and 19 add Mark unread, Follow thread and Remind me there | AC-80, AC-60 |
+| More actions menu | "More actions" is pressed (Enter, Space, click or ↓) | A WAI-ARIA menu: **Mark unread** (members and participants, top-level messages; Slice 18, AC-88), **Follow thread** / **Unfollow thread** (a message with replies, or one already followed; Slice 18, AC-90), **Pin message** / **Unpin message** (members and participants, top-level only), **Copy link**, and for the author **Edit message** and **Delete message** (`danger`). ↑/↓ wrap, Home and End jump, Enter runs, Esc and Tab close; focus returns to the button except after Edit (the editor) and Delete (its dialog). Items come from one list (`MESSAGE_MENU_ITEMS`), so Slices 18 and 19 add Mark unread, Follow thread and Remind me there | AC-80, AC-60 |
 | Copy link | "Copy link" in the menu | The AC-49 link (`/w/:ws/c/:id?at=<message>`, a reply `?at=<parent>&thread=<parent>&reply=<id>`) is copied; "Link copied" (`role="status"`) shows on the bar for 2 s, or "Couldn't copy the link." The link opens the message highlighted for anyone who can read it, and "Not found" for anyone else | AC-80, AC-49 |
 | Action bar, narrow | Below `tablet` | The bar is always shown under the message with Add reaction and More actions; Reply in thread and Save move into the menu (Q-S16-3) | AC-80 |
 
@@ -608,13 +609,62 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 ### SCR-19 · Unreads (Slice 18)
 
-- **Purpose:** catch up on every unread conversation in one place (AC-86).
-- **To be completed** in the Slice 18 plan pull request (`docs/plans/slice-18.md`), in this file's usual format: entry points, key elements, a states table with ACs, components, responsive behaviour.
+- **Purpose:** catch up on every unread conversation in one place, and clear them one by one or all at once (US-34, AC-86). Specified from existing components and tokens only (decided by Claude on the owner's behalf, 2026-12-02; `docs/plans/slice-18.md`).
+- **Entry points:** the sidebar's "Unreads" entry with its unread mark (SCR-02, AC-89) · the rail's Unreads button (AC-82) · the URL `/w/:ws/unreads`
+- **Key elements:**
+  - **Header** (`title`, `h1`): "Unreads" with an inbox icon; on the right **Mark all as read** (secondary button, check-check icon), shown while anything is listed.
+  - **One section per conversation** (`ol` "Unread conversations", one `li` each, `data-unread-conversation`), most recently active first. Its heading row: the conversation icon (hash, lock, person or people) · the name as a link to the conversation (`body-strong`; a direct message shows its people's names) · the unread count badge (handoff Badge, "99+" above 99, hidden text "unread") · an at-sign with the unseen mention count when there is one · "Muted" with a bell-off icon for a muted conversation listed because of a mention · **Mark as read** (link-style button; its accessible name is "Mark as read ([name])", the name in hidden text, so it starts with the visible words).
+  - **Messages:** the newest 50 unread top-level messages, oldest first, read-only: avatar, name, time and the text with the AC-47 formatting (React text only, never HTML); "Sent a file" for a message of files only. Above them, when there are more, a link "n earlier unread messages in [name]" opens the conversation, which opens at the first unread (AC-27).
+  - A polite status line (`role="status"`, visually hidden) says "[name] marked as read" or "All conversations marked as read".
+- **Mark as read** removes the section at once and moves the read position to the newest message shown (never beyond it), and marks the person's mentions in those messages seen. The sidebar's bold and counts clear in this tab and every other (`read_state.updated`, AC-26).
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| List | Conversations have unread messages | Sections, most recently active first; the Unreads mark equals the number of sections | AC-86, AC-89 |
+| Empty | Nothing unread | "You're all caught up." and "New messages in your channels and direct messages show up here until you read them." | AC-86 |
+| Error | The read failed | "Couldn't load unreads. Try again." with Retry | NEW |
+| Mark failed | The mark-as-read call failed | The sections come back, with "Couldn't mark as read. Try again." (`role="alert"`) | NEW |
+| Live | A new message, a read or "Mark unread" in another tab, a mute | The list re-reads under RLS; ids only arrive in events | AC-86, AC-88 |
+| Muted | A muted channel or conversation | Left out, unless it has an unseen mention of the person; then listed with "Muted" | AC-53, AC-86 |
+| Gone | The person is removed from a private channel or leaves it | Its section disappears on the next read; it never appears for a conversation they can't read | AC-07, AC-21, AC-45 |
+
+**Role variants:** the same for every role. A guest sees only the channels and conversations they are in; an admin sees no more than a member (no private channel or direct message they aren't in).
+
+- **ACs covered:** AC-86, AC-89 (the entry), AC-53 (muted), AC-07, AC-21, AC-45 (what never appears)
+- **Components:** button, badge, avatar, empty-state, inline-error, channel-list-item (icons)
+- **Responsive:** one column at all widths, max 2xl wide; the heading row wraps, with "Mark as read" at its end; "Mark all as read" wraps under the heading below `tablet`. The Unreads entry is in the narrow channel menu.
 
 ### SCR-20 · Threads (Slice 18)
 
-- **Purpose:** follow and answer the threads the person follows (AC-87, AC-90).
-- **To be completed** in the Slice 18 plan pull request.
+- **Purpose:** keep up with and answer the threads the person follows (US-35, AC-87, AC-90). Specified from existing components and tokens only (decided by Claude on the owner's behalf, 2026-12-02).
+- **Entry points:** the sidebar's "Threads" entry with its unread mark (SCR-02, AC-89) · the rail's Threads button (AC-82) · the URL `/w/:ws/threads`
+- **Key elements:**
+  - **Header** (`title`, `h1`): "Threads" with a two-bubbles icon.
+  - **One card per followed thread** (`ol` "Followed threads", `article` per thread, `data-followed-thread`), most recent reply first. Its top row: an **unread** dot (accent, `aria-hidden`) and the conversation name in `body-strong` with hidden text "· n unread" when there are unread replies, or `body` with no dot · the conversation icon · "Muted" for a muted channel's thread · **Open thread** (link; opens the conversation with SCR-05 on this thread, which marks it read) · **Unfollow** (bell-off icon, `aria-label` "Unfollow thread in [name]").
+  - **Parent:** the thread's first message, read-only (as SCR-19 rows); "This message was deleted." for a deleted parent that keeps its replies (AC-36).
+  - "n more replies" (link to the thread) when there are more than the 3 shown, then the **latest 3 replies**, oldest first, indented with a left rule.
+  - **Reply box:** the existing composer (Composer, unchanged), labelled "Reply in thread in [name]", placeholder "Reply…", with its own draft per thread (AC-62). Sending posts a reply to the thread; the card re-reads, shows the reply and loses its unread mark (replying marks the thread read).
+  - **Show more** (secondary button) when there is another page; spinner and disabled while loading.
+- **SCR-05 · Thread panel:** a **Follow** / **Unfollow** button (bell or bell-off icon, `aria-pressed`) next to the title; opening the panel, and each new reply read in it, marks a followed thread read (AC-87). **SCR-04 · Message row:** the message's More actions menu (AC-80) has **Mark unread** (members, top-level messages) and **Follow thread** / **Unfollow thread** (on a message with replies, or one already followed), before Pin.
+- **Mark unread** (SCR-04): the read position moves to just before the message; the "New messages" line moves above it in this tab and every other tab showing the conversation, and the sidebar shows the conversation bold with the count from there (AC-88, AC-26, AC-27).
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| List | The person follows threads with replies | Cards, most recent reply first; the Threads mark counts the cards with unread replies | AC-87, AC-89 |
+| Unread | Replies by others after the person last read the thread | The dot and bold name; "n unread" for screen readers | AC-87 |
+| Empty | No followed thread has replies | "No threads yet." and "Threads you start, reply in or are mentioned in show up here. Follow any thread from its message or thread panel." | AC-87, AC-90 |
+| Error | The read failed | "Couldn't load threads. Try again." with Retry | NEW |
+| Reply refused | The reply was refused (no longer a member, too long, …) | The text stays in the box with the reason under it (the composer's error line) | AC-14 (1), AC-41 |
+| Unfollowed | Unfollow here, in SCR-05 or on the message | The card leaves the list; later replies by others add no Activity item and no notification; mentions still arrive | AC-90, AC-51, AC-52 |
+| Muted | The thread's channel is muted | Listed with "Muted", not marked unread, not counted | AC-53 |
+| Gone | The person can no longer read the channel | The thread is not listed (its follow returns if access does) | AC-21 |
+| Live | A reply, a follow change or a read in another tab | The list and the mark re-read under RLS | AC-87, AC-90 |
+
+**Role variants:** the same for every role. A guest's list holds only threads in channels and conversations they are in; anyone who can read a public channel without joining it may follow its threads (the reply box then answers "You're not a member…").
+
+- **ACs covered:** AC-87, AC-90, AC-88 (Mark unread on SCR-04), AC-89 (the entry), AC-51, AC-52 (follows decide reply items and notifications), AC-21, AC-53
+- **Components:** button, composer, avatar, empty-state, inline-error, badge
+- **Responsive:** one column at all widths, max 2xl wide; each card's top row wraps, with Open thread and Unfollow at its end; the composer is full width. The Threads entry is in the narrow channel menu.
 
 ### SCR-21 · Scheduled (Slice 19)
 
@@ -732,6 +782,11 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-75 | SCR-18 | Join, Already in |
 | AC-76 | SCR-18, SCR-14 | Signed-out email form and "Check your email"; the invitation is accepted on SCR-14 |
 | AC-77 | SCR-18, SCR-14 | Expired, Invalid, Access turned off, Workspace full |
+| AC-86 | SCR-19, SCR-02 | Unreads list, Mark as read, Mark all as read; the sidebar clears in every tab |
+| AC-87 | SCR-20, SCR-05 | Threads list, unread mark, inline reply; opening a thread marks it read |
+| AC-88 | SCR-04 | Mark unread action; the "New messages" line and bold sidebar in every tab |
+| AC-89 | SCR-02 | Unreads and Threads entries with their marks, in the sidebar and the rail |
+| AC-90 | SCR-04, SCR-05, SCR-20 | Follow thread / Unfollow thread; automatic follows are verified on the server |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

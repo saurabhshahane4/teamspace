@@ -1,8 +1,8 @@
-import { Bell, Bookmark, Home, type LucideIcon } from "lucide-react";
+import { Bell, Bookmark, Home, Inbox, MessagesSquare, type LucideIcon } from "lucide-react";
 
 // AC-82 · the app rail's buttons as a list (docs/plans/slice-16.md §3.3, extension point E-2). The
 // rail (and its narrow strip) draws one link per entry, in order; nothing else knows the entries.
-// Slice 18 adds "Unreads" and "Threads" (AC-89) with one entry each here, plus one field on
+// Slice 18 added "Unreads" and "Threads" (AC-89) with one entry each here, plus one field on
 // RailMarks for each unread mark.
 
 /** What the rail's unread marks are made from (live in RailMarksProvider). */
@@ -11,6 +11,10 @@ export interface RailMarks {
   homeUnread: boolean;
   /** Unread Activity items (AC-51). */
   activityCount: number;
+  /** Slice 18 (AC-89): conversations listed in Unreads (AC-86). */
+  unreadsCount: number;
+  /** Slice 18 (AC-89): followed threads with unread replies (AC-87). */
+  threadsCount: number;
 }
 
 export type RailMark = { kind: "dot" } | { kind: "count"; count: number } | null;
@@ -48,7 +52,23 @@ export const RAIL_ENTRIES: readonly RailEntry[] = [
     mark: (marks) =>
       marks.activityCount > 0 ? { kind: "count", count: marks.activityCount } : null,
   },
-  // Slice 18 inserts "Unreads" and "Threads" here (AC-89).
+  // Slice 18 (AC-89): Unreads (SCR-19) and Threads (SCR-20), with the sidebar entries' marks.
+  {
+    id: "unreads",
+    label: "Unreads",
+    icon: Inbox,
+    href: (ws) => `/w/${ws}/unreads`,
+    isActive: (path, ws) => path.startsWith(`/w/${ws}/unreads`),
+    mark: (marks) => (marks.unreadsCount > 0 ? { kind: "count", count: marks.unreadsCount } : null),
+  },
+  {
+    id: "threads",
+    label: "Threads",
+    icon: MessagesSquare,
+    href: (ws) => `/w/${ws}/threads`,
+    isActive: (path, ws) => path.startsWith(`/w/${ws}/threads`),
+    mark: (marks) => (marks.threadsCount > 0 ? { kind: "count", count: marks.threadsCount } : null),
+  },
   {
     id: "saved",
     label: "Saved",

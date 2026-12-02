@@ -715,6 +715,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"thread_follow": {
+                  Row: {
+                    "channel_id": string,"following": boolean,"last_read_seq": number,"message_id": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"following"?: boolean,"last_read_seq"?: number,"message_id": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "channel_id"?: string,"following"?: boolean,"last_read_seq"?: number,"message_id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "thread_follow_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channel"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_follow_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_follow_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profile"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"user_status": {
                   Row: {
                     "clear_at": string | null,"emoji": string,"text": string,"updated_at": string,"user_id": string
@@ -905,6 +937,11 @@ isOneToOne: false
 "finish_attachment_cleanup":
 { Args: { "p_paths": (string)[] }; Returns: Json
                            },
+"followed_threads":
+{ Args: { "p_before_at"?: string,"p_before_id"?: string,"p_limit"?: number,"ws": string }; Returns: {
+              "channel_id": string,"channel_kind": Database["public"]['Enums']["channel_kind"],"channel_name": string,"channel_visibility": Database["public"]['Enums']["channel_visibility"],"last_reply_at": string,"muted": boolean,"reply_count": number,"thread_id": string,"unread_count": number
+            }[]
+                           },
 "invite_link_lookup":
 { Args: { "p_actor"?: string,"p_token_hash": string }; Returns: Json
                            },
@@ -925,11 +962,20 @@ isOneToOne: false
 "mark_activity_read":
 { Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
                            },
+"mark_conversations_read":
+{ Args: { "p_actor": string,"p_channels": (string)[],"p_seqs": (number)[],"p_workspace": string }; Returns: Json
+                           },
 "mark_mentions_seen":
 { Args: { "p_actor": string,"p_message_ids": (string)[] }; Returns: Json
                            },
 "mark_read":
 { Args: { "p_actor": string,"p_channel": string,"p_seq": number }; Returns: Json
+                           },
+"mark_thread_read":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"mark_unread":
+{ Args: { "p_actor": string,"p_message": string }; Returns: Json
                            },
 "mention_candidates":
 { Args: { "channel": string,"prefix": string }; Returns: {
@@ -1007,6 +1053,9 @@ isOneToOne: false
 "set_status":
 { Args: { "p_actor": string,"p_clear_at": string,"p_emoji": string,"p_text": string }; Returns: Json
                            },
+"set_thread_follow":
+{ Args: { "p_actor": string,"p_following": boolean,"p_message": string }; Returns: Json
+                           },
 "sidebar_state":
 { Args: { "ws": string }; Returns: {
               "id": string,"mention_count": number,"name": string,"unread_count": number,"visibility": Database["public"]['Enums']["channel_visibility"]
@@ -1018,11 +1067,19 @@ isOneToOne: false
 "sweep_attachments":
 { Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: Json
                            },
+"thread_unread_count":
+{ Args: { "ws": string }; Returns: number
+                           },
 "touch_member":
 { Args: { "p_actor": string,"p_workspace": string }; Returns: Json
                            },
 "unpin_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json
+                           },
+"unread_conversations":
+{ Args: { "ws": string }; Returns: {
+              "channel_id": string,"kind": Database["public"]['Enums']["channel_kind"],"last_read_seq": number,"latest_at": string,"mention_count": number,"muted": boolean,"name": string,"unread_count": number,"visibility": Database["public"]['Enums']["channel_visibility"]
+            }[]
                            },
 "unsave_message":
 { Args: { "p_actor": string,"p_message": string }; Returns: Json

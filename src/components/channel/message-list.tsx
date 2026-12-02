@@ -8,6 +8,7 @@ import { useAvatarUrl } from "@/lib/profile/avatars";
 import { DeactivatedMark } from "@/lib/profile/deactivated";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
+import { useThreadFollows } from "@/lib/catch-up/follows";
 import { useMarks } from "@/lib/marks/context";
 import type { Row } from "@/lib/messages/apply";
 import { layoutMessages, type LayoutItem } from "@/lib/messages/layout";
@@ -21,6 +22,8 @@ import { AttachmentList } from "./attachments";
 import { MessageBody } from "./message-body";
 import { MessageActionBar } from "./message-actions";
 import { MessageReactions } from "./reactions";
+import { canMarkUnreadRow } from "./mark-unread-action";
+import { canFollowRow } from "./thread-follow-action";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -480,6 +483,9 @@ function LiveRow({
   const canSave = Boolean(marks) && settled;
   const pinned = marks?.pinned.has(row.id) ?? false;
   const saved = marks?.saved.has(row.id) ?? false;
+  // AC-90, AC-88 (Slice 18): follow state and Mark unread for the More menu.
+  const follows = useThreadFollows();
+  const following = follows?.followed.has(row.id) ?? false;
   // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
   // row reports itself seen once it is on screen (AC-23).
   const view = useMentionView();
@@ -604,6 +610,12 @@ function LiveRow({
             copyLink: () => {},
             startEdit: actions.onStartEdit,
             askDelete: actions.onAskDelete,
+            // Slice 18 (AC-90, AC-88): Follow thread and Mark unread, from ThreadFollowsProvider.
+            canFollow: follows ? canFollowRow(row, follows.followed) : false,
+            following,
+            toggleFollow: () => void follows?.setFollowing(row.id, !following),
+            canMarkUnread: follows ? canMarkUnreadRow(row, follows.canMarkUnread) : false,
+            markUnread: () => void follows?.markUnread(row.id),
           }}
         />
       )}
