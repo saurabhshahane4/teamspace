@@ -56,6 +56,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 404 | `attachment_not_found` | Doesn't exist, isn't the caller's upload, is in another channel, or the caller can't read its message (AC-57) | The file is removed from the composer; a preview shows "Can't load this file" |
 | 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
+| 404 | `invite_link_not_found` | Unknown, revoked or malformed invite link (Slice 15, AC-77) | SCR-18 invalid; SCR-06 refreshes the link list |
 | 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
 | 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
 | 409 | `already_member` | Already in the workspace or channel | Inline |
@@ -65,6 +66,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 409 | `attachment_not_ready` | The upload hasn't finished, is missing or isn't the size it declared (AC-55) | Retry the upload |
 | 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) more than 8 people in a group conversation (AC-43), or 30 unattached uploads (Q-S12-6) | Inline, or the picker does nothing |
 | 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
+| 410 | `invite_link_expired` | Invite link past its expiry or out of uses; also when accepting an invitation sent through a link that has since been revoked or used up (Slice 15, AC-77) | SCR-18 expired; SCR-14 expired |
 | 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
 | 413 | `message_too_long` | Over 4,000 characters (AC-41) | Counter state |
 | 413 | `file_too_large` | A file over 25 MB (AC-55) | "name is larger than 25 MB." under the composer |
@@ -236,6 +238,22 @@ A system line is a top-level `Message` by the person who changed the topic. `POS
 | `GET /api/invitations/lookup?token=` | anyone with the link | → 200 `{ workspaceName, role, email, accountExists }` | 404 `invitation_not_found`, 410 `invitation_expired` | AC-28, AC-30, AC-38 |
 | `POST /api/invitations/accept` | anyone with the link | `{ token, displayName?, password? }` → 200 `{ redirectTo }`. New account: name and password required. Existing account: must be signed in as that email | 400, 401, 404, 410 | AC-28, AC-30, AC-38 |
 
+### 3.6a Invite links (Slice 15, ADR-0022)
+
+The token is 256 random bits, base64url, in the path `/join/<token>`. Only its SHA-256 hash is stored. Route handlers for signed-out callers use the service-role client (`src/lib/supabase/service.ts`), as the invitation routes do.
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/channels/:id/invite-links` | admin | `{ role: "guest" \| "member" (default "guest"), expiresInDays: 1 \| 7 \| 30 (default 7), maxUses?: 1–500 }` → 201 `{ link: InviteLink, url }`. `url` is the only time the full link is returned | 400 `validation_failed`, 403 `forbidden_role` (audited as `invite_link.denied`), 404 `channel_not_found` (a direct message, a deleted channel, or one in a workspace the caller isn't in), 429 `rate_limited` | AC-73 |
+| `POST /api/invite-links/:id/revoke` | admin | — → 204. Idempotent; also revokes the link's pending invitations | 403 `forbidden_role` (audited as `invite_link.denied`), 404 `invite_link_not_found` | AC-74 |
+| `GET /api/invite-links/lookup?token=` | anyone with the link | → 200 `{ workspaceName, channelName, visibility, role, signedIn, inWorkspace, inChannel }` (`inWorkspace` and `inChannel` are false when signed out) | 404 `invite_link_not_found`, 410 `invite_link_expired` | AC-75, AC-77 |
+| `POST /api/invite-links/redeem` | signed in | `{ token }` → 200 `{ redirectTo }` (the channel). Already in the channel: same response, no use counted | 401, 403 `member_deactivated`, 404 `invite_link_not_found`, 409 `limit_reached` (500 members), 410 `invite_link_expired` | AC-75, AC-76, AC-77 |
+| `POST /api/invite-links/request` | anyone with the link | `{ token, email }` → 202 `{ ok: true }` whatever the email (already a member, deactivated, or new). Sends the invitation email (SCR-14 link) only when the function says to | 400 `validation_failed` (email format), 404 `invite_link_not_found`, 410 `invite_link_expired`, 429 `rate_limited` | AC-76 |
+
+`InviteLink` is `{ id, channelId, role, createdBy, createdAt, expiresAt, maxUses, useCount }`. The same shape, without `url`, is read directly for the admin list (§4).
+
+Accepting an invitation that came through a link uses `POST /api/invitations/accept` (§3.6) unchanged. It can now also answer 410 `invite_link_expired` when the link was revoked or used up after the email was sent.
+
 ### 3.7 Profile and health
 
 | Method · Path | Who | Body → Response | AC |
@@ -286,6 +304,7 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Browse | `channel` where `workspace_id`, `visibility = 'public'` | SCR-13 | AC-06, AC-07 |
 | Join requests | `join_request` where `channel_id`, `status = 'pending'`, `expires_at > now`, oldest first | SCR-06 | AC-33, AC-34 |
 | Invitations | `invitation` where `workspace_id` (admins) | SCR-12 | AC-28, AC-30 |
+| Invite links (Slice 15) | `channel_invite_link` where `channel_id`, `revoked_at is null`, `expires_at > now`, newest first, joined to `profile` for the creator's name; used-up links are dropped on the client (`useCount >= maxUses`) (admins) | SCR-06 | AC-74 |
 
 Server components use the same queries with the server client for the first render (ADR-0011).
 
@@ -301,7 +320,9 @@ Server components use the same queries with the server client for the first rend
 | Join requests | 10 per user per hour (every request created, whatever its status; Q-S7-10) | `request_join` | 429 `rate_limited` with `retryAfter` |
 | Reactions | none beyond 20 distinct emoji per message (`add_reaction`, 409 `limit_reached`; Q-S8-8) | `add_reaction` | 409 |
 | Direct messages | none beyond 8 people per conversation (`add_dm_participants`, 409 `limit_reached`) and the message limit above (Q-S9-18) | `start_dm`, `add_dm_participants` | 409 |
-| Invitations | 100 per workspace per hour | `create_invitation` | 429 |
+| Invitations | 100 per workspace per hour (link invitations count too) | `create_invitation`, `request_link_invitation` | 429 |
+| Invite links created | 50 per workspace per hour | `create_invite_link` | 429 `rate_limited` |
+| Invitation emails through a link | 20 per link per hour; at most one per email per link per 10 minutes (a repeat answers 202 and sends nothing) | `request_link_invitation` | 429 `rate_limited` |
 | Files | none beyond 10 per message, 25 MB per file (`file_too_large`, `too_many_files`) and 30 unattached uploads per person (`create_attachment`, 409 `limit_reached`; Q-S12-6); each upload is also a request to the Storage service | `create_attachment`, `post_message` | 413, 422, 409 |
 | Password change attempts | 5 wrong current passwords per person per 15 minutes (counted from the audit log, Q-S14-14) | `/api/me/password` | 429 `rate_limited` with `retryAfter` |
 | Avatar uploads | one request at a time per person is enough; 5 MB per file | `/api/me/avatar` | 413 |

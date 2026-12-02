@@ -37,6 +37,8 @@ erDiagram
   channel ||--o{ join_request : receives
   workspace ||--o{ invitation : sends
   invitation ||--o{ invitation_channel : "names (guests)"
+  channel ||--o{ channel_invite_link : "invite links (admins)"
+  channel_invite_link ||--o{ invitation : "newcomers (AC-76)"
   workspace ||--o{ audit_event : records
 ```
 
@@ -347,6 +349,26 @@ Not readable by users in the MVP (ADR-0007).
 
 - `unique (workspace_id, email) where status = 'pending'`.
 - `invitation_channel (invitation_id, channel_id)`, PK on both. A guest invitation needs at least one row (AC-29), checked in `create_invitation`.
+- Slice 15: `invite_link_id uuid null references channel_invite_link` (expand only). Set when the invitation was requested through an invite link (AC-76); its one `invitation_channel` row is the link's channel, for either role.
+
+### 4.10a `channel_invite_link` (Slice 15, AC-73 to AC-77, ADR-0022)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `workspace_id` | uuid | not null, references `workspace` | AC-73 |
+| `channel_id` | uuid | not null, references `channel`; a live channel with `kind = 'channel'`, checked in `create_invite_link` | AC-73 |
+| `role` | workspace_role | not null default `guest`; `member` or `guest` (check). Applies only to people new to the workspace | AC-73, AC-75 |
+| `token_hash` | bytea | not null, unique, SHA-256 of the link token; **not selectable by users** | AC-73 |
+| `created_by` | uuid | not null | AC-74 |
+| `created_at` | timestamptz | not null default `now()` | AC-74 |
+| `expires_at` | timestamptz | not null; `created_at` + 1, 7 or 30 days | AC-73, AC-77 |
+| `max_uses` | int | null (no limit) or 1 to 500 (check) | AC-73, AC-77 |
+| `use_count` | int | not null default 0; at most `max_uses` (check) | AC-74 |
+| `revoked_at`, `revoked_by` | timestamptz, uuid | null until revoked | AC-74 |
+
+- A link is **active** when `revoked_at is null and expires_at > now() and (max_uses is null or use_count < max_uses)`. There's no job; the state is worked out when it's read (as join requests, Q-S7-9).
+- Index on `(channel_id) where revoked_at is null` for the admin list.
 
 ### 4.11 `audit_event`
 
@@ -405,7 +427,12 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `list_members(actor, ws, q)` | Everyone in the workspace, with email (from `auth.users`), role, status, last active; matches name or email; service role only | Actor is admin | — | AC-71 |
 | `create_invitation(actor, ws, email, role, channel_ids[], token_hash)` | Creates invitation | Actor is admin; not already a member; guest has ≥ 1 channel, each a live **`kind = 'channel'`** channel (a DM can't be named, ADR-0017) | `invitation.created` | RULE-2, AC-28, AC-29 |
 | `resend_invitation(actor, invitation, token_hash)` | Revokes old, creates new with a fresh 7-day expiry | Actor is admin | `invitation.resent` | AC-30 |
-| `accept_invitation(user, token_hash)` | Adds workspace member and, for guests, channel members | Pending, not expired, email matches the user's | `invitation.accepted` | AC-28, AC-30, AC-38 |
+| `accept_invitation(user, token_hash)` | Adds workspace member and a channel member for every `invitation_channel` row (Slice 15: for any role, not only guests). For an invitation with `invite_link_id`, locks the link and counts one use | Pending, not expired, email matches the user's; Slice 15: a link invitation's link isn't revoked or used up (`invite_link_expired`) | `invitation.accepted`; `invite_link.redeemed` (`via: invitation`) | AC-28, AC-30, AC-38, AC-76 |
+| `create_invite_link(actor, channel, role, expires_in_days, max_uses, token_hash, request_id)` (Slice 15) | Creates a link | Actor is an admin of the channel's workspace (`forbidden_role`); live channel with `kind = 'channel'` (`channel_not_found`); `role` in `member`, `guest`; `expires_in_days` in 1, 7, 30 and `max_uses` null or 1 to 500 (`validation_failed`); 50 per workspace per hour (`rate_limited`) | `invite_link.created` | AC-73 |
+| `revoke_invite_link(actor, link, request_id)` (Slice 15) | Sets `revoked_at`, `revoked_by`; revokes the link's pending invitations in the same transaction. Revoking a revoked link is a no-op success | Actor is an admin of the link's workspace (`forbidden_role`); unknown link `invite_link_not_found` | `invite_link.revoked` | AC-74 |
+| `invite_link_lookup(token_hash, actor)` (Slice 15; `actor` may be null) | Returns `workspaceName`, `channelName`, `visibility`, `role`, and for a signed-in actor `inWorkspace`, `inChannel` | Unknown or revoked `invite_link_not_found`; expired or used up `invite_link_expired`; nothing about the channel is returned for either | — | AC-75, AC-77 |
+| `redeem_invite_link(actor, token_hash, request_id)` (Slice 15) | Locks the link (`for update`). Already in the channel: returns it, no use counted. In the workspace: adds the channel member. Not in the workspace: adds a `workspace_member` with the link's role, then the channel member. Counts one use | Link active (404 / 410 codes as above); actor not deactivated in that workspace (`member_deactivated`); 500-member cap when joining the workspace (`limit_reached`) | `invite_link.redeemed` (`via: direct`); `channel.member_added` is not written (the link row is the record) | AC-75, AC-76, AC-77 |
+| `request_link_invitation(token_hash, email, invitation_token_hash, request_id)` (Slice 15; no actor, called for a signed-out person) | Creates an `invitation` (`invite_link_id`, the link's role, `invited_by` = the link's creator, one `invitation_channel` row for the link's channel) and returns `{ ok, send }`. `send` is false, and nothing is created, when the email already belongs to a member of the workspace, a deactivated one, or has a pending invitation from an admin; or when this link sent to this email less than 10 minutes ago. A pending invitation from a link is replaced (revoked, then a new one) | Link active (404 / 410); 20 requests per link per hour and the invitation limit (`rate_limited`) | `invitation.created` (`metadata.inviteLinkId`) when `send` | AC-76, AC-77 |
 | `channel_preview(actor, channel)` | Returns what the actor may see of one channel (ADR-0004 A12 table) | Guest or outsider without access → `channel_not_found` | — | AC-07, AC-37 |
 
 Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
@@ -465,6 +492,7 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `reaction` | `private.can_read_channel(channel_id)`: whoever can read the message sees who reacted (guests see names under the `profile` rule, Q-S8-16) | AC-46 |
 | `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
+| `channel_invite_link` (Slice 15) | `private.ws_role(workspace_id) = 'admin'`; `token_hash` excluded by column grants | AC-74 |
 | `audit_event` | never | ADR-0005 |
 
 A non-member can't learn a private channel's name through `SELECT`. The name and lock shown for AC-07 come only from `channel_preview`, through `GET /api/channels/:id`.
@@ -475,6 +503,7 @@ revoke all on all tables in schema public from anon;
 revoke insert, update, delete, truncate on all tables in schema public from authenticated;
 grant select on all tables in schema public to authenticated;           -- filtered by RLS
 revoke select (token_hash) on invitation from authenticated;
+revoke select (token_hash) on channel_invite_link from authenticated;   -- Slice 15
 revoke execute on all functions in schema public from anon, authenticated;
 grant execute on function sidebar_state, mention_candidates to authenticated;
 ```
@@ -550,6 +579,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
 | R2-14 | `slice13_profiles_pins_saved` | `profile.title` / `time_zone`, `user_status`, `message_pin`, `saved_message` (RLS, SELECT-only grants), `message.kind` / `system_text`, `update_profile`, `set_status`, `clear_status`, `pin_message`, `unpin_message`, `save_message`, `unsave_message`; `update_channel_topic`, `post_message`, `edit_message`, `delete_message`, `private.reaction_target`, `sidebar_state` and the `message.created` trigger replaced; cleanup and broadcast triggers (Release 2, Slice 13; expand only: new columns have defaults) |
 | R2-15 | `slice14_settings` | `profile` avatar, theme, density and notification columns, `workspace_member.last_active_at`, `workspace_member_deactivated`, `channel_member_dormant`, `dnd_schedule`, bucket `avatars`, `set_member_role`, `set_member_status`, `touch_member`, `list_members`, `rename_workspace`, `set_avatar`, `clear_avatar`, `update_preferences`, `set_dnd_schedule`, `private.can_see_person`, `private.sees_deactivated`, policy changes, `accept_invitation` guard (Release 2, Slice 14; file `20261129150000`) |
+| R2-16 | `slice15_invite_links` | `channel_invite_link` (RLS, SELECT-only grant without `token_hash`), `invitation.invite_link_id`, `create_invite_link`, `revoke_invite_link`, `invite_link_lookup`, `redeem_invite_link`, `request_link_invitation`; `accept_invitation` replaced (channels for any role, link use counted) (Slice 15, ADR-0022; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).
 
