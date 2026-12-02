@@ -26,6 +26,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { TimeMenu } from "@/components/timers/time-menu";
+import { useToast } from "@/components/toast/toast-provider";
 import { declinedDetail, type ChannelAccess } from "@/lib/channels/access";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
@@ -160,6 +161,7 @@ export function Composer(props: ComposerProps) {
   const supabase = useSupabase();
   const files = useAttachments(channelId);
   const zone = useViewerTimeZone();
+  const toast = useToast();
   const workspaceId = useParams<{ workspaceId?: string }>()?.workspaceId ?? null;
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -303,6 +305,7 @@ export function Composer(props: ComposerProps) {
   async function schedule(at: Date): Promise<string | null> {
     const text = value.trim();
     if (!text) return "Write a message first.";
+    let created: string | null = null;
     try {
       const response = await fetch("/api/scheduled", {
         method: "POST",
@@ -319,14 +322,41 @@ export function Composer(props: ComposerProps) {
         const body = (await response.json().catch(() => null)) as ErrorBody | null;
         return scheduleError(body?.error.code);
       }
+      created = ((await response.json().catch(() => null)) as { id?: string } | null)?.id ?? null;
     } catch {
       return "Couldn't schedule. Try again.";
     }
+    const draft = { text: value, picks };
     onDraftChange({ text: "", picks: [] });
     setQuery(null);
     setEmojiQ(null);
     setScheduled(at);
     area.current?.focus();
+    // AC-100: "Message scheduled for …", with Undo: delete it and put the text back.
+    toast.show({
+      id: "scheduled",
+      message: `Message scheduled for ${describeTime(at, zone)}`,
+      action: created
+        ? {
+            label: "Undo",
+            run: () =>
+              void fetch(`/api/scheduled/${created}`, { method: "DELETE" })
+                .then((response) => {
+                  if (!response.ok) throw new Error(String(response.status));
+                  setScheduled(null);
+                  onDraftChange(draft);
+                  area.current?.focus();
+                })
+                .catch(() =>
+                  toast.show({
+                    id: "scheduled",
+                    message: "Couldn't undo. See scheduled messages.",
+                    tone: "error",
+                  }),
+                ),
+          }
+        : undefined,
+    });
     return null;
   }
 

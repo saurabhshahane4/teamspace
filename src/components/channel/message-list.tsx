@@ -635,6 +635,7 @@ function LiveRow({
   ...actions
 }: MessageRowProps) {
   const time = useTimeFormat();
+  const toast = useToast();
   const settled = row.status === undefined;
   const canReply = Boolean(actions.onOpenThread) && settled;
   // AC-46: anyone who can post here may react; previewers only see the chips.
@@ -779,7 +780,19 @@ function LiveRow({
             following,
             toggleFollow: () => void follows?.setFollowing(row.id, !following),
             canMarkUnread: follows ? canMarkUnreadRow(row, follows.canMarkUnread) : false,
-            markUnread: () => void follows?.markUnread(row.id),
+            // AC-100: the line moves out of sight, so a toast says it worked (or didn't).
+            markUnread: () =>
+              void follows?.markUnread(row.id).then((ok) =>
+                toast.show(
+                  ok
+                    ? { id: "marked-unread", message: "Marked unread" }
+                    : {
+                        id: "marked-unread",
+                        message: "Couldn't mark it unread. Try again.",
+                        tone: "error",
+                      },
+                ),
+              ),
             // Slice 19 (AC-94): anyone who can read it, as Save.
             canRemind: canSave,
             remindMe: () => setReminding(true),

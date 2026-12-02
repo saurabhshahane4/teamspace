@@ -53,6 +53,7 @@ import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
 import { StarButton } from "@/components/sidebar/star-button";
+import { useToast } from "@/components/toast/toast-provider";
 
 interface ChannelScreenProps {
   workspaceId: string;
@@ -145,7 +146,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
   // dialog, and a failed pin or save. AC-61: saved ids come from the layout's SavedProvider.
   const [pins, setPins] = useState<string[]>([]);
   const [pinsOpen, setPinsOpen] = useState(false);
-  const [marksError, setMarksError] = useState<string | null>(null);
+  // AC-100: pin, save, mark unread and the unread bar report through toasts.
+  const toast = useToast();
   const saved = useSaved();
   /** Bumped by join_request.created, so an open SCR-06 re-reads its Requests (AC-33). */
   const [requestsVersion, setRequestsVersion] = useState(0);
@@ -469,15 +471,32 @@ export function ChannelScreen(props: ChannelScreenProps) {
     };
   }, [readable, supabase, channelId]);
 
-  /** AC-60, AC-61: pins or unpins, saves or unsaves one message; a failure shows in the header. */
+  /**
+   * AC-60, AC-61: pins or unpins, saves or unsaves one message. AC-100: a toast says what happened,
+   * with Undo (the same change the other way, without a toast of its own); a failure is an error
+   * toast.
+   */
   const changeMark = useCallback(
-    async (kind: "pin" | "saved", messageId: string, on: boolean) => {
-      setMarksError(null);
+    async (kind: "pin" | "saved", messageId: string, on: boolean, undo = false) => {
+      const done = (message: string) => {
+        if (undo) return;
+        toast.show({
+          id: `${kind}:${messageId}`,
+          message,
+          action: {
+            label: "Undo",
+            run: () => void changeMarkRef.current(kind, messageId, !on, true),
+          },
+        });
+      };
+      const failed = (message: string) =>
+        toast.show({ id: `${kind}:${messageId}`, message, tone: "error" });
       if (kind === "saved") {
         const outcome = await saved?.set(messageId, on);
         if (outcome === "limit")
-          setMarksError(`You can save up to ${SAVED_LIMIT} messages. Remove one first.`);
-        else if (outcome === "failed") setMarksError("Couldn't change saved. Try again.");
+          failed(`You can save up to ${SAVED_LIMIT} messages. Remove one first.`);
+        else if (outcome === "failed") failed("Couldn't change saved. Try again.");
+        else if (outcome !== undefined) done(on ? "Saved" : "Removed from saved");
         return;
       }
       // Optimistic, as the saved one: the count and the mark follow at once, then the truth.
@@ -491,19 +510,23 @@ export function ChannelScreen(props: ChannelScreenProps) {
           method: on ? "PUT" : "DELETE",
         });
         if (!response.ok) {
-          setMarksError(
+          failed(
             response.status === 409
               ? `This conversation has ${PIN_LIMIT} pinned messages. Unpin one first.`
               : "Couldn't change the pin. Try again.",
           );
-        }
+        } else done(on ? "Message pinned" : "Message unpinned");
       } catch {
-        setMarksError("Couldn't change the pin. Try again.");
+        failed("Couldn't change the pin. Try again.");
       }
       void refreshPins();
     },
-    [saved, refreshPins],
+    [saved, refreshPins, toast],
   );
+  const changeMarkRef = useRef(changeMark);
+  useEffect(() => {
+    changeMarkRef.current = changeMark;
+  });
   const marks: MarksValue = {
     pinned: new Set(shownPins),
     canPin: isMember,
@@ -805,11 +828,6 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <span />
         )}
         <div className="flex shrink-0 items-center gap-200">
-          {marksError && (
-            <span role="alert" className="small text-danger">
-              {marksError}
-            </span>
-          )}
           {/* AC-84 (Slice 17), extension point E-3: star the open conversation. */}
           {isMember && <StarButton channelId={channelId} />}
           {readable && (shownPins.length > 0 || isMember) && (
