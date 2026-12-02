@@ -40,6 +40,28 @@ export function conversationHref(visits: Visits, workspaceId: string, home: stri
   return visits.lastConversation[workspaceId] ?? home;
 }
 
+/**
+ * AC-10 · after leaving conversation `leftId`: where to go (#general, else the first channel by
+ * name, of those still joined; /w/:id's empty state after the last one), and the visits without it.
+ */
+export function afterLeaving(
+  visits: Visits,
+  workspaceId: string,
+  channels: { id: string; name: string }[],
+  leftId: string,
+): { href: string; visits: Visits } {
+  const left = `/w/${workspaceId}/c/${leftId}`;
+  const lastConversation = { ...visits.lastConversation };
+  if (lastConversation[workspaceId] === left) delete lastConversation[workspaceId];
+  return {
+    href: homeChannelHref(
+      workspaceId,
+      channels.filter((c) => c.id !== leftId),
+    ),
+    visits: { ...visits, lastConversation },
+  };
+}
+
 /** Closing a page-style dialog: back where the person came from, else the conversation. */
 export function closeTarget(
   visits: Visits,

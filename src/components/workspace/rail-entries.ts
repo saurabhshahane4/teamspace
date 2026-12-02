@@ -19,7 +19,11 @@ export interface RailEntry {
   id: string;
   label: string;
   icon: LucideIcon;
-  href: (workspaceId: string) => string;
+  /**
+   * Where the entry links. `home` is the last conversation opened, else #general (useReturnTo,
+   * AC-28): Home never links to /w/:id, whose redirect blanks the page until the channel arrives.
+   */
+  href: (workspaceId: string, home: string) => string;
   /** Whether the current page belongs to this entry (`aria-current="page"`). */
   isActive: (pathname: string, workspaceId: string) => boolean;
   mark: (marks: RailMarks) => RailMark;
@@ -30,7 +34,7 @@ export const RAIL_ENTRIES: readonly RailEntry[] = [
     id: "home",
     label: "Home",
     icon: Home,
-    href: (ws) => `/w/${ws}`,
+    href: (_ws, home) => home,
     // Home is the conversations: the workspace page and every channel or direct message.
     isActive: (path, ws) => path === `/w/${ws}` || path.startsWith(`/w/${ws}/c/`),
     mark: (marks) => (marks.homeUnread ? { kind: "dot" } : null),

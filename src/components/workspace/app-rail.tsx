@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { formatCount } from "@/lib/activity/href";
+import { useReturnTo } from "@/lib/navigation/provider";
 import { RAIL_ENTRIES, workspaceInitial, type RailEntry, type RailMark } from "./rail-entries";
 import { useRailMarks } from "./rail-marks";
 
@@ -90,9 +91,11 @@ function RailLink({
   layout: "column" | "row";
 }) {
   const Icon = entry.icon;
+  // AC-82 c6: Home is a real link to the conversation itself, so it opens in a new tab too.
+  const { href: home } = useReturnTo(workspaceId);
   return (
     <Link
-      href={entry.href(workspaceId)}
+      href={entry.href(workspaceId, home)}
       aria-current={active ? "page" : undefined}
       data-rail-entry={entry.id}
       className={`relative flex items-center rounded-lg text-sidebar-text hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text ${

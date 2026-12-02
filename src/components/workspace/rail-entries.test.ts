@@ -11,7 +11,17 @@ const entry = (id: string) => RAIL_ENTRIES.find((e) => e.id === id)!;
 describe("AC-82 · app rail entries", () => {
   it("AC-82 c1 · Home, Activity and Saved, in that order", () => {
     expect(RAIL_ENTRIES.map((e) => e.label)).toEqual(["Home", "Activity", "Saved"]);
-    expect(RAIL_ENTRIES.map((e) => e.href(ws))).toEqual(["/w/w1", "/w/w1/activity", "/w/w1/saved"]);
+    expect(RAIL_ENTRIES.map((e) => e.href(ws, "/w/w1/c/c1"))).toEqual([
+      "/w/w1/c/c1",
+      "/w/w1/activity",
+      "/w/w1/saved",
+    ]);
+  });
+
+  it("AC-82 c6 · Home links straight to the conversation it gets, never /w/:id (a redirect)", () => {
+    expect(entry("home").href(ws, "/w/w1/c/general")).toBe("/w/w1/c/general");
+    // Not in any channel: /w/:id is the empty state then, not a redirect.
+    expect(entry("home").href(ws, "/w/w1")).toBe("/w/w1");
   });
 
   it("AC-82 c1 · Home is current on the workspace page and on any conversation", () => {

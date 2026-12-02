@@ -17,7 +17,6 @@ import { AvatarsProvider } from "@/lib/profile/avatars";
 import { DeactivatedProvider } from "@/lib/profile/deactivated";
 import { MuteProvider } from "@/lib/notifications/mutes";
 import { ReturnToProvider } from "@/lib/navigation/provider";
-import { homeChannelHref } from "@/lib/navigation/return-to";
 import { NotificationsProvider } from "@/lib/notifications/provider";
 import { PresenceProvider } from "@/lib/presence/provider";
 import { RealtimeProvider, UserEventsProvider } from "@/lib/realtime/provider";
@@ -103,8 +102,6 @@ export default async function WorkspaceLayout({
     new Set(muted),
   );
   const workspaceName = workspace?.name ?? "";
-  // AC-28: where Close and "Back to workspace" go when there's no page to go back to.
-  const home = homeChannelHref(workspaceId, channelStates ?? []);
   const pictureVersions = Object.fromEntries(
     (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
   );
@@ -163,7 +160,8 @@ export default async function WorkspaceLayout({
                               the window fills the screen and the rail's links sit at its top. */}
                           <RailMarksProvider initialHomeUnread={initialHomeUnread}>
                             <ReaderZoneProvider zone={profile?.time_zone ?? null}>
-                              <ReturnToProvider home={home}>
+                              {/* AC-28, AC-10, AC-82: where Close, Back, Home and leaving go, never via /w/:id. */}
+                              <ReturnToProvider channels={channelStates ?? []}>
                                 <div className="flex h-dvh flex-col bg-chrome">
                                   <TopBar workspaceId={workspaceId} workspaceName={workspaceName} />
                                   <div className="flex min-h-0 flex-1">

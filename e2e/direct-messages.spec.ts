@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn } from "./support/auth";
+import { frameGaps, watchFrame } from "./support/navigation";
 import {
   api,
   addMember,
@@ -162,7 +163,7 @@ test.describe("direct messages @smoke", () => {
     await expect(a.page.getByRole("listbox")).not.toContainText("Arjun");
   });
 
-  test("AC-43 · a group is started from the dialog, people are added up to 8 and a participant can leave", async ({
+  test("AC-43 c1 · a group is started from the dialog, people are added up to 8 and a participant can leave without a blank frame", async ({
     browser,
   }) => {
     const a = await userPage(browser, "dmg");
@@ -205,8 +206,14 @@ test.describe("direct messages @smoke", () => {
     await expect(dPage.getByRole("heading", { level: 1 })).toContainText(a.user.name);
     await dPage.getByRole("button", { name: "4 people" }).click();
     await dialog(dPage, "Participants").getByRole("button", { name: "Leave conversation" }).click();
+    await watchFrame(dPage);
     await dialog(dPage, "Participants").getByRole("button", { name: "Leave", exact: true }).click();
+    // D is in no channel: one navigation to /w/:id, which renders the empty state itself (AC-10).
     await expect(dPage).toHaveURL(new RegExp(`/w/${WORKSPACE}$`), { timeout: 10_000 });
+    await expect(
+      dPage.getByRole("main").getByRole("heading", { name: "You're not in any channels yet" }),
+    ).toBeVisible();
+    expect(await frameGaps(dPage)).toBe(0);
     await expect(a.page.getByRole("button", { name: "3 people" })).toBeVisible({ timeout: 5_000 });
     // It stays for the others.
     await expect(list(a.page)).toBeVisible();

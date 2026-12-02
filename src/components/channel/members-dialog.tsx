@@ -2,6 +2,7 @@
 
 import { Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/navigation/provider";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
 import { StatusMark } from "@/components/profile/status-mark";
@@ -54,6 +55,7 @@ export function MembersDialog(props: MembersDialogProps) {
   const { workspaceId, view, viewer, open, onClose, onViewChange, requestsVersion = 0 } = props;
   const supabase = useSupabase();
   const router = useRouter();
+  const returnTo = useReturnTo(workspaceId);
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>("members");
@@ -149,8 +151,9 @@ export function MembersDialog(props: MembersDialogProps) {
       if (response.ok) {
         setConfirmLeave(false);
         onClose();
-        // The workspace home opens the next channel, or the empty state after the last one.
-        router.push(`/w/${workspaceId}`);
+        // AC-10: straight to the next channel (or the empty state after the last one), never
+        // through /w/:id's redirect, which blanks the screen until the channel arrives.
+        returnTo.leave(view.id);
         router.refresh();
         return;
       }

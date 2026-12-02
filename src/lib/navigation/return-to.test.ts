@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { closeTarget, conversationHref, homeChannelHref, NO_VISITS, visit } from "./return-to";
+import {
+  afterLeaving,
+  closeTarget,
+  conversationHref,
+  homeChannelHref,
+  NO_VISITS,
+  visit,
+} from "./return-to";
 
 // AC-28 (SCR-12) · closing a page-style dialog goes back to the conversation in one navigation,
 // never through /w/:id, whose redirect() blanks the page until the channel arrives.
@@ -47,5 +54,32 @@ describe("AC-28 · where closing a page-style dialog goes", () => {
     ).toBe("/w/w1/c/a");
     // Not in any channel: /w/:id is the empty state then, not a redirect.
     expect(homeChannelHref(ws, [])).toBe("/w/w1");
+  });
+});
+
+describe("AC-10 · where leaving a conversation goes", () => {
+  const channels = [
+    { id: "g", name: "general" },
+    { id: "a", name: "alpha" },
+  ];
+
+  it("AC-10 c1 · straight to #general, else the first channel by name, minus the one just left", () => {
+    expect(afterLeaving(NO_VISITS, ws, channels, "a").href).toBe("/w/w1/c/g");
+    expect(afterLeaving(NO_VISITS, ws, channels, "g").href).toBe("/w/w1/c/a");
+    // A direct message isn't in the channel list: #general.
+    expect(afterLeaving(NO_VISITS, ws, channels, "dm1").href).toBe("/w/w1/c/g");
+  });
+
+  it("AC-10 c2 · after the last channel, the workspace page's empty state", () => {
+    expect(afterLeaving(NO_VISITS, ws, [{ id: "g", name: "general" }], "g").href).toBe("/w/w1");
+  });
+
+  it("AC-10 c1 · the conversation left is no longer the last conversation", () => {
+    const state = visit(visit(NO_VISITS, "/w/w1/c/a"), "/w/w1/activity");
+    const after = afterLeaving(state, ws, channels, "a");
+    expect(conversationHref(after.visits, ws, "/w/w1/c/g")).toBe("/w/w1/c/g");
+    // Leaving another one keeps it.
+    const other = afterLeaving(state, ws, channels, "g");
+    expect(conversationHref(other.visits, ws, "/w/w1/c/g")).toBe("/w/w1/c/a");
   });
 });
