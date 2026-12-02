@@ -277,7 +277,11 @@ export function decideMessage(
 type Db = SupabaseClient<Database>;
 
 /** The channel facts for an actor, read with the service client (it sees every channel). */
-async function loadChannelFacts(db: Db, actorId: string, channelId: string): Promise<ChannelFacts> {
+export async function loadChannelFacts(
+  db: Db,
+  actorId: string,
+  channelId: string,
+): Promise<ChannelFacts> {
   const { data: channel, error } = await db
     .from("channel")
     .select("workspace_id, visibility, kind")
