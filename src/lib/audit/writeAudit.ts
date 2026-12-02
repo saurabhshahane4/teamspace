@@ -8,7 +8,14 @@ export interface AuditEntry {
   action: AuditAction;
   outcome: "allowed" | "denied";
   targetType:
-    "channel" | "message" | "invitation" | "member" | "attachment" | "workspace" | "account";
+    | "channel"
+    | "message"
+    | "invitation"
+    | "member"
+    | "attachment"
+    | "workspace"
+    | "account"
+    | "scheduled_message";
   targetId?: string | null;
   channelId?: string | null;
   /** The error code, for denials. */

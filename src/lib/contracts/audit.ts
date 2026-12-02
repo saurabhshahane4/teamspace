@@ -41,5 +41,8 @@ export const AUDIT_ACTIONS = [
   "account.password_changed",
   "account.password_failed",
   "account.sessions_revoked",
+  // Slice 19 (AC-93, AC-94): refusals, without message text.
+  "scheduled.denied",
+  "reminder.denied",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

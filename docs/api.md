@@ -57,6 +57,7 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 404 | `join_request_not_found` | Doesn't exist or already decided | Refresh list |
 | 404 | `invitation_not_found` | Invalid, used or revoked link | SCR-14 invalid |
 | 404 | `invite_link_not_found` | Unknown, revoked or malformed invite link (Slice 15, AC-77) | SCR-18 invalid; SCR-06 refreshes the link list |
+| 404 | `scheduled_not_found` | A scheduled message that doesn't exist or isn't the caller's (Slice 19, AC-93) | SCR-21 re-reads the list |
 | 404 | `workspace_not_found` | Doesn't exist or caller isn't a member (Q-S4-4) | Go to the sign-in landing |
 | 409 | `channel_name_taken` | Name used in this workspace (AC-35) | Inline on name |
 | 409 | `already_member` | Already in the workspace or channel | Inline |
@@ -64,7 +65,8 @@ return result.ok ? json(result.data, 201) : apiError(result.code);
 | 409 | `request_pending` | A pending join request exists (AC-32) | "Request pending" |
 | 409 | `request_cooldown` | Declined less than 7 days ago; `retryAfter` (AC-33) | "Your request wasn't approved" |
 | 409 | `attachment_not_ready` | The upload hasn't finished, is missing or isn't the size it declared (AC-55) | Retry the upload |
-| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) more than 8 people in a group conversation (AC-43), or 30 unattached uploads (Q-S12-6) | Inline, or the picker does nothing |
+| 409 | `limit_reached` | 500 members, 200 channels (BRD §8), 20 distinct emoji on one message (Q-S8-3) more than 8 people in a group conversation (AC-43), or 30 unattached uploads (Q-S12-6); from Slice 19 also 100 waiting scheduled messages or 100 waiting reminders per person (Q-S19-3) | Inline, or the picker does nothing |
+| 409 | `scheduled_not_pending` | The scheduled message was already sent (edit, reschedule, delete), or couldn't be sent and can only be deleted (send now) (Slice 19, AC-93) | SCR-21 re-reads the list |
 | 410 | `invitation_expired` | Past 7 days (AC-30) | SCR-14 expired |
 | 410 | `invite_link_expired` | Invite link past its expiry or out of uses; also when accepting an invitation sent through a link that has since been revoked or used up (Slice 15, AC-77) | SCR-18 expired; SCR-14 expired |
 | 410 | `join_request_expired` | Past 14 days (AC-34) | Refresh list |
@@ -229,6 +231,24 @@ A system line is a top-level `Message` by the person who changed the topic. `POS
 | `PUT /api/channels/:id/mute` | channel member (any role), or participant of a conversation | — → 204. Idempotent | 403 `not_a_member` (a public channel the caller can read but isn't in; audited as `channel.mute_denied`), 404 `channel_not_found` (a private channel or conversation the caller isn't in, an admin included, a guest outside it; audited as `channel.mute_denied` when the channel exists) | AC-53 |
 | `DELETE /api/channels/:id/mute` | same | — → 204. Idempotent | same | AC-53 |
 
+### 3.5c Scheduled messages and reminders (Slice 19, ADR-0025)
+
+Times are ISO 8601 with an offset. The browser works out the presets in the person's time zone (AC-59): "In 30 minutes", "Tomorrow at 9:00", "Next Monday at 9:00" (scheduling) and "In 20 minutes", "In 1 hour", "In 3 hours", "Tomorrow at 9:00", "Next week" (= next Monday 9:00) (reminders), or a date and time typed in that zone. Every time must be in the future and at most 120 days away (400 `validation_failed` with `fields.sendAt` / `fields.remindAt`).
+
+| Method · Path | Who | Body → Response | Errors | AC |
+|---|---|---|---|---|
+| `POST /api/scheduled` | whoever can post in the channel or conversation (`authorize("channel.post")`) | `{ channelId, parentId?, body, sendAt, requestId }` → **201** `ScheduledMessage`, or **200** with the same one when `requestId` repeats. Text only (Q-S19-4) | 400, 401, **403 `not_a_member`** / 404 `channel_not_found` (audited as `scheduled.denied`), 409 `limit_reached` (100 waiting), 413 `message_too_long`, 422 `invalid_parent` | AC-93 |
+| `PATCH /api/scheduled/:id` | the author | `{ body?, sendAt? }` (at least one) → 200 `ScheduledMessage` | 400, 404 `scheduled_not_found` (not the caller's; audited as `scheduled.denied`), 409 `scheduled_not_pending` (already sent, or failed), 413 | AC-93 |
+| `POST /api/scheduled/:id/send` | the author | — → **201** `Message` ("Send now"), **200** with the message when it was already sent. Posted through `post_message` as the author, with every check of §3.5 now | 403 `not_a_member` / 404 `channel_not_found` (they can't post there any more: the row is marked "Not sent"; audited as `scheduled.denied`), 404 `scheduled_not_found`, 409 `scheduled_not_pending` (a failed one can only be deleted), 429 | AC-93 |
+| `DELETE /api/scheduled/:id` | the author | — → 204 (a waiting or failed one) | 404 `scheduled_not_found`, 409 `scheduled_not_pending` (sent) | AC-93 |
+| `POST /api/reminders` | whoever can read the message | `{ messageId, remindAt }` → **201** `Reminder`, or **200** when a waiting reminder on that message was moved | 400, 401, 404 `message_not_found` (also deleted messages and system lines; audited as `reminder.denied` for a workspace member), 409 `limit_reached` (100 waiting) | AC-94 |
+| `DELETE /api/reminders/:id` | the person who set it | — → 204. Idempotent; the same answer for an unknown id or someone else's (nothing to audit) | 400 (not a uuid) | AC-94 |
+| `POST /api/reminders/read` | signed in | `{ reminderIds: string[] }` (1 to 100) → 204. The Activity "Reminder" items that were opened; other ids are ignored | 400 | AC-94 |
+
+`ScheduledMessage` is `{ id, channelId, parentId, body, sendAt, status: "pending" | "sent" | "failed", failureCode, messageId, createdAt }` (`body` holds `<@id>` mention tokens, as a message). `Reminder` is `{ id, messageId, channelId, remindAt, status: "pending" | "fired" }`.
+
+Nothing waits on these calls to post: `public.run_timers()` (pg_cron, every minute) posts due messages as their authors and fires due reminders (ADR-0025).
+
 ### 3.6 Invitations
 
 | Method · Path | Who | Body → Response | Errors | AC |
@@ -285,6 +305,8 @@ These read straight from Supabase with the user's session. RLS guarantees they r
 | Search | `rpc('search_messages', { ws, p_words, p_phrases, p_prefix, p_in, p_authors, p_before_at, p_before_id, p_limit })`: messages and thread replies the caller can read now, newest first, 20 per page (asks for 21). The application parses the box text (`src/lib/search/query.ts`), resolves `from:@name` to ids through `profile` as the caller, and reads author names as the caller. There is no endpoint, no audit row and no new error code: what the caller can't read is simply absent (ADR-0018) | SCR-08 | AC-48, AC-07, AC-21, AC-45 |
 | Quick switcher | `channel` where `workspace_id`, `kind = 'channel'` (own and public channels under RLS), `rpc('dm_state')`, `rpc('find_people', { ws, q })` (max 8); choosing a person calls `POST /api/workspaces/:wsId/dms` (§3.3a) | SCR-04 | AC-50, AC-44 |
 | Activity | `rpc('activity_feed', { ws, p_before_at, p_before_id, p_limit, p_unread_only })` (20 per page, asks for 21) and `rpc('activity_unread_count', { ws })`. As search, the application reads author names and conversation titles as the caller; there is no endpoint, no audit row and no new error code | SCR-11, SCR-02 | AC-51 |
+| Scheduled (Slice 19) | `scheduled_message` (own rows, `status in (pending, failed)`, soonest first) and `reminder` (own pending rows; RLS hides those on messages the reader can't read), then the reminders' messages, authors and conversation names as the caller | SCR-21 | AC-93, AC-94 |
+| Reminder items (Slice 19) | `rpc('reminder_feed', { ws, p_before_at, p_before_id, p_limit })` and `rpc('reminder_unread_count', { ws })`, merged with Activity's reads by time (same cursor) | SCR-11, SCR-02 | AC-94 |
 | Mutes and DND | `channel_mute` (own rows), `do_not_disturb` (own and visible people's rows in force) | SCR-02, SCR-04, SCR-10 | AC-53, AC-54 |
 | Statuses | `user_status` (rows in force of people whose profile the caller can read); the layout reads them once and again on `status.changed` | SCR-04, SCR-06, SCR-10, SCR-17 | AC-58, AC-09 |
 | Profile card | `profile` by id (`display_name`, `avatar_color`, `title`, `time_zone`) and `workspace_member.role`, as the caller; no row = "not available" | SCR-17 | AC-59, AC-09 |
@@ -326,6 +348,7 @@ Server components use the same queries with the server client for the first rend
 | Files | none beyond 10 per message, 25 MB per file (`file_too_large`, `too_many_files`) and 30 unattached uploads per person (`create_attachment`, 409 `limit_reached`; Q-S12-6); each upload is also a request to the Storage service | `create_attachment`, `post_message` | 413, 422, 409 |
 | Password change attempts | 5 wrong current passwords per person per 15 minutes (counted from the audit log, Q-S14-14) | `/api/me/password` | 429 `rate_limited` with `retryAfter` |
 | Avatar uploads | one request at a time per person is enough; 5 MB per file | `/api/me/avatar` | 413 |
+| Scheduled messages and reminders | 100 waiting of each per person, up to 120 days ahead; a scheduled message counts toward the message limit when it posts (a `rate_limited` one waits for the next run) | `schedule_message`, `set_reminder`, `post_message` | 409 `limit_reached` |
 | Typing broadcasts | 1 per 3 s per user per channel | Client | — |
 
 ---
@@ -358,6 +381,8 @@ Topics, permissions and triggers are defined in `docs/data-model.md` §7. Payloa
 | `access.changed` | `user:{id}` | `{ workspaceId, change: "deactivated" \| "reactivated" }` | Re-read the workspace layout: the "access turned off" notice replaces the page, or the workspace comes back | AC-71 |
 | `dnd.changed` | `workspace:{id}` | `{ userId }` | Re-read `do_not_disturb` and `dnd_schedule` under RLS: show or clear the mark on that person's avatar; for the person themselves, stop or resume browser notifications | AC-54 |
 | (browser notification) | — | Not an event: `mention.created`, `activity.created` (a thread reply, Slice 14) and `dm.message.created` on `user:{id}` make a tab read the message under RLS and, if the rules in ADR-0019 say so, show it | Show one notification in one tab | AC-52 |
+| `reminder.fired` | `user:{id}` | `{ reminderId, messageId, channelId }` | Re-read the Activity count and list; read the message under RLS and show a browser notification if the ADR-0019 rules allow (a reminder ignores the kind switches and mutes, but not do-not-disturb or the browser switch) | AC-94, AC-52 |
+| `timers.changed` | `user:{id}` | `{ kind: "scheduled" \| "reminder", id }` | Re-read SCR-21 (and the Activity count for a reminder) under RLS | AC-93, AC-94 |
 | presence | `workspace:{id}` | `{ userId, status: "online" \| "away" }` | Update dots | AC-24 |
 
 **Client rules:** apply events idempotently by id and `changeSeq`; on a gap or a resubscribe, run catch-up (§4) before applying newer events; never trust an event's content, always refetch under RLS.
