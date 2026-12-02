@@ -141,4 +141,12 @@ See the pull request for the run of the day. Local runs (macOS, git worktree sha
 | `pnpm test` | 89 files, 769 tests, pass (new: `skeleton-kind` 2, `big-emoji` 7, `queue` 5, `reply-summary` 6, `jump` 7, `intro` 5, `hover-card` 6, `motion` 3, `code/tokens` 21, `code/contrast` 2; `message-body` +3; `format` 1 changed) |
 | `pnpm build` | pass (the highlighter lands in its own lazy chunks) |
 | `pnpm trace` | pass; AC-95 to AC-102 done with 9, 11, 10, 7, 9, 8, 8 and 16 tests |
-| `supabase test db`, `pnpm test:integration`, `pnpm db:check-rls`, `pnpm test:e2e` | CI on the pull request |
+| `supabase test db`, `pnpm test:integration`, `pnpm db:check-rls`, `pnpm test:e2e` | CI on the pull request (below) |
+
+CI on PR #89:
+
+| Run | Commit | Result |
+|---|---|---|
+| 46963532374 | a18eb51 | Lint/unit and database jobs pass; e2e 253 passed, 16 failed, 3 flaky. Causes: `loading.tsx` left hidden copies of pages (duplicate matches), the intro title was an `h2` with "#name" in it, the toast region shared the name "Notifications", Esc reopened the hover card, scrollable code blocks weren't focusable. All fixed in 692c9f6 (see Q-S20-11) |
+| 46969087277 | 692c9f6 | Cancelled by the next push |
+| 46969153400 | 8fa6210 | **Pass.** Lint, types, tokens, unit (89 files); database: pgTAP 63 files, 1,892 tests, integration 27 files, `db:check-rls`; e2e smoke 268 passed, 4 flaky (passed on retry: AC-14 c5, AC-63 thread ↑-edit, NFR-06 SCR-05 axe at 360 and 1280 px) |
