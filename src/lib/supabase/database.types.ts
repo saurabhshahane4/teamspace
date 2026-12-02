@@ -651,10 +651,10 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "sidebar_placement_section_fkey"
-      columns: ["section_id", "user_id"]
+      columns: ["section_id","user_id"]
 isOneToOne: false
       referencedRelation: "sidebar_section"
-      referencedColumns: ["id", "user_id"]
+      referencedColumns: ["id","user_id"]
     },{
       foreignKeyName: "sidebar_placement_user_id_fkey"
       columns: ["user_id"]
