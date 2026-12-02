@@ -83,3 +83,28 @@ describe("decideNotification with kinds", () => {
       });
   });
 });
+
+describe("AC-94 · reminders", () => {
+  const reminder: NotifyInput = { ...base, kind: "reminder" };
+  it("AC-94 c7 · a reminder notifies even about one's own message, in a muted channel, whatever the kind switches", () => {
+    expect(decideNotification({ ...reminder, authorId: "me" })).toEqual({ show: true });
+    expect(decideNotification({ ...reminder, muted: true })).toEqual({ show: true });
+    expect(
+      kindEnabled({ notifyDms: false, notifyMentions: false, notifyReplies: false }, "reminder"),
+    ).toBe(true);
+  });
+  it("AC-94 c7 · but not during do-not-disturb, nor with notifications off, nor while a tab is focused", () => {
+    expect(decideNotification({ ...reminder, dndActive: true })).toEqual({
+      show: false,
+      reason: "dnd",
+    });
+    expect(decideNotification({ ...reminder, optedIn: false })).toEqual({
+      show: false,
+      reason: "off",
+    });
+    expect(decideNotification({ ...reminder, anyTabFocused: true })).toEqual({
+      show: false,
+      reason: "focused",
+    });
+  });
+});

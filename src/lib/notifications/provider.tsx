@@ -17,6 +17,7 @@ import { plainText } from "@/lib/activity/plain";
 import { parseActivityCreated } from "@/lib/contracts/activity";
 import { parseDmMessageCreated } from "@/lib/contracts/direct-messages";
 import { parseMentionCreated } from "@/lib/contracts/realtime";
+import { parseReminderFired } from "@/lib/contracts/timers";
 import { mentionIds } from "@/lib/messages/parts";
 import { usePresence } from "@/lib/presence/provider";
 import { useSupabase, useUserEvents } from "@/lib/realtime/provider";
@@ -140,6 +141,8 @@ export function NotificationsProvider({
       messageId: string;
       channelId: string;
       authorId?: string;
+      /** Slice 19 (AC-94): the reminder that fired; opening it marks that item read. */
+      reminderId?: string;
     }) => {
       const decide = (authorId: string) => {
         const now = facts.current;
@@ -183,8 +186,9 @@ export function NotificationsProvider({
       if (!(await claimNotification(message.id, tabId.current))) return;
 
       const who = author.data?.display_name ?? "Someone";
-      const title =
-        channel.data.kind === "channel"
+      const title = event.reminderId
+        ? `Reminder: ${who}${channel.data.kind === "channel" ? ` in #${channel.data.name}` : ""}`
+        : channel.data.kind === "channel"
           ? `${who} in #${channel.data.name}`
           : channel.data.kind === "group_dm"
             ? `${who} in a group conversation`
@@ -192,16 +196,18 @@ export function NotificationsProvider({
       const names = new Map((people.data ?? []).map((p) => [p.id, p.display_name]));
       const notification = new Notification(title, {
         body: plainText(message.body, names, BODY_MAX) || "Sent an attachment",
-        tag: message.id,
+        tag: event.reminderId ?? message.id,
       });
       notification.onclick = () => {
         window.focus();
         notification.close();
         // Opening it from a notification counts as opening the activity item.
-        void fetch("/api/activity/read", {
+        void fetch(event.reminderId ? "/api/reminders/read" : "/api/activity/read", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ messageIds: [message.id] }),
+          body: JSON.stringify(
+            event.reminderId ? { reminderIds: [event.reminderId] } : { messageIds: [message.id] },
+          ),
           keepalive: true,
         }).catch(() => {});
         router.push(
@@ -227,6 +233,16 @@ export function NotificationsProvider({
       const parsed = parseActivityCreated(payload);
       if (parsed)
         void show({ kind: "reply", messageId: parsed.messageId, channelId: parsed.channelId });
+    } else if (event === "reminder.fired") {
+      // Slice 19 (AC-94): ids only; the message is read under RLS before anything shows.
+      const parsed = parseReminderFired(payload);
+      if (parsed)
+        void show({
+          kind: "reminder",
+          messageId: parsed.messageId,
+          channelId: parsed.channelId,
+          reminderId: parsed.reminderId,
+        });
     } else if (event === "dm.message.created") {
       const parsed = parseDmMessageCreated(payload);
       if (parsed)

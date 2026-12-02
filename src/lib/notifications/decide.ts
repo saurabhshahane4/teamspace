@@ -26,7 +26,8 @@ export interface NotifyInput {
   muted: boolean;
 }
 
-export type NotifyKind = "mention" | "dm" | "reply";
+/** Slice 19 adds `reminder` (`reminder.fired`, AC-94). */
+export type NotifyKind = "mention" | "dm" | "reply" | "reminder";
 
 export type NotifyDecision =
   | { show: true }
@@ -44,6 +45,8 @@ export function kindEnabled(kinds: NotifyKinds | null, kind: NotifyKind): boolea
   if (!kinds) return true;
   if (kind === "dm") return kinds.notifyDms;
   if (kind === "mention") return kinds.notifyMentions;
+  // AC-94: a reminder was asked for; only the browser switch and do-not-disturb stop it.
+  if (kind === "reminder") return true;
   return kinds.notifyReplies;
 }
 
@@ -55,11 +58,15 @@ export function kindEnabled(kinds: NotifyKinds | null, kind: NotifyKind): boolea
 export function decideNotification(input: NotifyInput): NotifyDecision {
   if (!input.optedIn) return { show: false, reason: "off" };
   if (input.permission !== "granted") return { show: false, reason: "permission" };
-  if (input.authorId === input.viewerId) return { show: false, reason: "own" };
+  // A reminder about one's own message still reminds (AC-94).
+  if (input.authorId === input.viewerId && input.kind !== "reminder")
+    return { show: false, reason: "own" };
   if (input.typeEnabled === false) return { show: false, reason: "type" };
   if (input.anyTabFocused) return { show: false, reason: "focused" };
   if (input.dndActive) return { show: false, reason: "dnd" };
-  if (input.muted && input.kind !== "mention") return { show: false, reason: "muted" };
+  // A mention in a muted channel still notifies (AC-53), and so does a reminder (Q-S19-9).
+  if (input.muted && input.kind !== "mention" && input.kind !== "reminder")
+    return { show: false, reason: "muted" };
   return { show: true };
 }
 

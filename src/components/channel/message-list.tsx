@@ -18,6 +18,7 @@ import { useReactions } from "@/lib/reactions/provider";
 import { AttachmentList } from "./attachments";
 import { MessageBody } from "./message-body";
 import { MessageReactions, ReactionPicker } from "./reactions";
+import { RemindAction } from "./remind-action";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -536,6 +537,8 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
               <Bookmark aria-hidden size={16} className={saved ? "fill-current" : undefined} />
             </button>
           )}
+          {/* Slice 19 (AC-94): moves into Slice 16's More menu at merge. */}
+          {canSave && <RemindAction messageId={row.id} />}
           {canReply && (
             <button
               type="button"
