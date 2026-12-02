@@ -301,6 +301,41 @@ Index: `(user_id, created_at desc)`. At most 500 per person (`save_message`). Re
 
 Evaluated by clients in the person's `profile.time_zone` (Q-S14-15; `src/lib/settings/schedule.ts`). RLS as `do_not_disturb`: the person and anyone who can see the profile (`private.can_see_person`); SELECT-only grant; written by `set_dnd_schedule`; its changes send `dnd.changed` (§7.2).
 
+### 4.7j `scheduled_message` (Slice 19, AC-93, ADR-0025)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `author_id` | uuid | not null, references `profile` on delete cascade | AC-93 |
+| `workspace_id`, `channel_id` | uuid | not null, references `workspace`, `channel` (cascade) | AC-93 |
+| `parent_id` | uuid | a thread reply's parent (top level, same channel), checked when scheduling and again by `post_message` | AC-20 |
+| `body` | text | 1 to 4,000 characters; the stored form with `<@id>` mention tokens | AC-41 |
+| `request_id` | uuid | not null; `unique (author_id, request_id)`: a repeated schedule request makes nothing new | AC-31 |
+| `client_msg_id` | uuid | not null default `gen_random_uuid()`: the post's id, fixed here so a retried run can't post twice | AC-31 |
+| `send_at` | timestamptz | not null; after now and at most 120 days away (`schedule_message`, `update_scheduled_message`) | AC-93 |
+| `status` | text | `pending` (default), `sent` or `failed` | AC-93 |
+| `failure_code` | text | the `post_message` code that stopped it; set exactly when `failed` (check) | AC-93 |
+| `message_id` | uuid | the posted message, references `message` on delete set null | AC-93 |
+| `attempts` | int | runs that tried it (a `rate_limited` run leaves it pending) | |
+| `created_at`, `updated_at`, `sent_at` | timestamptz | `sent_at` set exactly when `sent` (check) | |
+
+Indexes: `(send_at) where status = 'pending'` for the timer, `(author_id, send_at)` for SCR-21. At most 100 `pending` per person (Q-S19-3). The timer deletes `sent` rows older than 30 days.
+
+### 4.7k `reminder` (Slice 19, AC-94, ADR-0025)
+
+| Column | Type | Rules | AC |
+|---|---|---|---|
+| `id` | uuid PK | | |
+| `user_id` | uuid | not null, references `profile` on delete cascade | AC-94 |
+| `message_id` | uuid | not null, references `message` on delete cascade | AC-94 |
+| `channel_id`, `workspace_id` | uuid | not null; copied from the message so RLS is one helper call (as `saved_message`) | AC-94 |
+| `remind_at` | timestamptz | not null; after now and at most 120 days away | AC-94 |
+| `status` | text | `pending` (default) or `fired`; `fired_at` set exactly when `fired` (check) | AC-94 |
+| `read_at` | timestamptz | set when the Activity item is opened | AC-51, AC-94 |
+| `created_at` | timestamptz | | |
+
+`unique (user_id, message_id) where status = 'pending'`: setting a reminder again on the same message moves it (Q-S19-6). Indexes: `(remind_at) where status = 'pending'`, `(user_id, fired_at desc, id desc) where status = 'fired'`. At most 100 `pending` per person. A due reminder whose owner can't read the message any more, or whose message was deleted, is **deleted** by the timer without notice (AC-94). Fired rows older than 30 days are deleted.
+
 ### 4.8 `message_revision`
 
 | Column | Type | Rules |
@@ -433,6 +468,14 @@ All are `security definer`, `set search_path = ''`, `EXECUTE` granted to `servic
 | `invite_link_lookup(token_hash, actor)` (Slice 15; `actor` may be null) | Returns `workspaceName`, `channelName`, `visibility`, `role`, and for a signed-in actor `inWorkspace`, `inChannel` | Unknown or revoked `invite_link_not_found`; expired or used up `invite_link_expired`; nothing about the channel is returned for either | — | AC-75, AC-77 |
 | `redeem_invite_link(actor, token_hash, request_id)` (Slice 15) | Locks the link (`for update`). Already in the channel: returns it, no use counted. In the workspace: adds the channel member. Not in the workspace: adds a `workspace_member` with the link's role, then the channel member. Counts one use | Link active (404 / 410 codes as above); actor not deactivated in that workspace (`member_deactivated`); 500-member cap when joining the workspace (`limit_reached`) | `invite_link.redeemed` (`via: direct`); `channel.member_added` is not written (the link row is the record) | AC-75, AC-76, AC-77 |
 | `request_link_invitation(token_hash, email, invitation_token_hash, request_id)` (Slice 15; no actor, called for a signed-out person) | Creates an `invitation` (`invite_link_id`, the link's role, `invited_by` = the link's creator, one `invitation_channel` row for the link's channel) and returns `{ ok, send }`. `send` is false, and nothing is created, when the email already belongs to a member of the workspace, a deactivated one, or has a pending invitation from an admin; or when this link sent to this email less than 10 minutes ago. A pending invitation from a link is replaced (revoked, then a new one) | Link active (404 / 410); 20 requests per link per hour and the invitation limit (`rate_limited`) | `invitation.created` (`metadata.inviteLinkId`) when `send` | AC-76, AC-77 |
+| `schedule_message(actor, channel, parent, body, send_at, request_id)` (Slice 19) | Inserts a `pending` row (a repeated `request_id` returns it: `created: false`) | The same membership answer as `post_message` (`channel_not_found`, `not_a_member`); parent as `post_message` (`invalid_parent`); body not blank (`validation_failed`), ≤ 4,000 (`message_too_long`); `send_at` after now and ≤ 120 days (`validation_failed`); < 100 pending per person (`limit_reached`) | — (the route audits denials as `scheduled.denied`) | AC-93 |
+| `update_scheduled_message(actor, id, body, send_at)` (Slice 19) | Edits the text and/or the time (null leaves it) | The author's row (`scheduled_not_found`); still `pending` (`scheduled_not_pending`); same text and time checks | — (route: `scheduled.denied`) | AC-93 |
+| `send_scheduled_now(actor, id)` (Slice 19) | Locks the row and posts it through `post_message` as the author; a sent row returns its message (`created: false`) | The author's row (`scheduled_not_found`); a `failed` row can only be deleted (`scheduled_not_pending`); every `post_message` check, now: a refusal marks the row `failed` with the code and returns it | — (route: `scheduled.denied`) | AC-93 |
+| `delete_scheduled_message(actor, id)` (Slice 19) | Deletes a `pending` or `failed` row | The author's row (`scheduled_not_found`); not `sent` (`scheduled_not_pending`) | — | AC-93 |
+| `set_reminder(actor, message, remind_at)` (Slice 19) | Inserts a `pending` reminder, or moves the actor's pending one on that message (`created: false`) | A live user message the actor can read (`message_not_found`); time after now, ≤ 120 days (`validation_failed`); < 100 pending (`limit_reached`) | — (route: `reminder.denied`) | AC-94 |
+| `cancel_reminder(actor, id)` (Slice 19) | Deletes the actor's own reminder (idempotent: `changed`) | — | — | AC-94 |
+| `mark_reminders_read(actor, ids[])` (Slice 19) | Sets `read_at` on the actor's own fired reminders (first 100) | — | — | AC-94 |
+| `run_timers(limit default 200)` (Slice 19, ADR-0025; pg_cron every minute) | Due scheduled messages (`for update skip locked`, one subtransaction each) are posted with `post_message` as the author: `sent`, `failed` with the code, or left `pending` on `rate_limited`. Due reminders fire (`reminder.fired`) if the owner can still read a live message, otherwise are deleted. Deletes sent and fired rows older than 30 days. Returns counts | Exactly the checks of `post_message`, at send time | — | AC-93, AC-94 |
 | `channel_preview(actor, channel)` | Returns what the actor may see of one channel (ADR-0004 A12 table) | Guest or outsider without access → `channel_not_found` | — | AC-07, AC-37 |
 
 Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
@@ -446,6 +489,8 @@ Read helpers callable by `authenticated` (`security invoker`, so RLS applies):
 | `search_messages(ws, words, phrases, prefix, in, authors, before_at, before_id, limit)` | Messages and thread replies in the workspace whose current text matches, newest first (keyset on `(created_at, id)`), max 51. **`security definer`, `authenticated` only**: it lists the channels `private.can_read_channel` allows for `auth.uid()` and searches only those (see §6); no actor argument. Returns ids, body, times, channel name (channels only), kind and visibility, not author names (read under `profile` RLS) | AC-48, AC-07, AC-21, AC-45 |
 | `activity_feed(ws, before_at, before_id, limit, unread_only)` | The caller's activity items in a workspace (Q-S11-1 to Q-S11-4): mentions of them, top-level messages in their conversations, replies in threads they started or replied in; not their own, not deleted, the last 30 days, newest first (keyset on `(created_at, id)`). Returns the message's id, channel, parent, kind (`mention`, `dm`, `reply`), body, author, time, the channel's name, kind and visibility, `muted` and `unread`. **`security invoker`**: `message`, `channel` and `message_mention` are read under the caller's RLS, so what they can't read isn't listed | AC-51, AC-07, AC-21, AC-45 |
 | `activity_unread_count(ws)` | How many feed items are unread (counted up to 100). Unread: not in `activity_read` and, for a mention, `seen_at` null; for a conversation message, newer than `last_read_seq`; for a reply, nothing else. Items of a muted channel or conversation never count unless they are mentions (AC-53) | AC-51, AC-53 |
+| `reminder_feed(ws, before_at, before_id, limit)` (Slice 19) | The caller's fired reminders in a workspace, the last 30 days, for live messages they can read now, newest first (keyset on `(fired_at, id)`, the same cursor shape as `activity_feed`): reminder and message ids, parent, body, author, time, the channel's name, kind and visibility, `unread`. **`security invoker`**. The app merges it with `activity_feed`, which is unchanged | AC-94, AC-51 |
+| `reminder_unread_count(ws)` (Slice 19) | Unread items of `reminder_feed` (up to 100); the app adds it to `activity_unread_count` | AC-94 |
 | `find_people(ws, q)` | People the caller may message (`private.can_message`) whose name or any word of it starts with `q`, never the caller, max 8 (`security invoker`) | AC-50, AC-44 |
 
 ---
@@ -493,6 +538,8 @@ Helpers in `private` (all `stable security definer`, `search_path = ''`, using `
 | `join_request` | `requester_id = auth.uid()`, or `private.is_channel_member(channel_id)` and the caller's role in the workspace isn't `guest` (guests can't decide and see only people in their channels: Q-S7-1) | AC-32, AC-33, AC-09 |
 | `invitation`, `invitation_channel` | Caller is an admin of the workspace; `token_hash` excluded by column grants | RULE-2 |
 | `channel_invite_link` (Slice 15) | `private.ws_role(workspace_id) = 'admin'`; `token_hash` excluded by column grants | AC-74 |
+| `scheduled_message` (Slice 19) | `author_id = auth.uid()`: private to the author until it posts (then the message is read under the `message` policy); a `failed` row stays visible to them with its reason | AC-93 |
+| `reminder` (Slice 19) | `user_id = auth.uid() and private.can_read_channel(channel_id)`: private, and gone from view when the owner can't read the message | AC-94 |
 | `audit_event` | never | ADR-0005 |
 
 A non-member can't learn a private channel's name through `SELECT`. The name and lock shown for AC-07 come only from `channel_preview`, through `GET /api/channels/:id`.
@@ -551,6 +598,8 @@ Sent with `realtime.send(payload, event, topic, true)` after the row change. Pay
 | `message_pin` insert / delete | `pin.changed` | `channel:{channel_id}` | `messageId` |
 | `saved_message` insert / delete | `saved.changed` | `user:{user_id}` | `messageId` |
 | `user_status` insert / update / delete | `status.changed` | `workspace:{id}` for each workspace the person belongs to | `userId` |
+| `reminder` fired by `run_timers` (Slice 19) | `reminder.fired` | `user:{user_id}` | `reminderId, messageId, channelId` (the tab reads the message under RLS before a notification, ADR-0019) |
+| `scheduled_message` or `reminder` insert / update / delete (Slice 19) | `timers.changed` | `user:{owner}` | `kind: scheduled \| reminder, id` |
 | `join_request` insert | `join_request.created` | `channel:{channel_id}` | `requestId` |
 | `join_request` update of `status` | `join_request.decided` | `user:{requester_id}` | `requestId, channelId, status` |
 
@@ -579,6 +628,7 @@ Client-sent: `typing` on `typing:{channel_id}` (`{ userId }`; ADR-0015), presenc
 | R2-13 | `slice12_upload_cap` | `create_attachment` replaced: at the cap of 30 waiting uploads the person's own ones over an hour old are discarded first (Release 2, Slice 12; expand only) |
 | R2-14 | `slice13_profiles_pins_saved` | `profile.title` / `time_zone`, `user_status`, `message_pin`, `saved_message` (RLS, SELECT-only grants), `message.kind` / `system_text`, `update_profile`, `set_status`, `clear_status`, `pin_message`, `unpin_message`, `save_message`, `unsave_message`; `update_channel_topic`, `post_message`, `edit_message`, `delete_message`, `private.reaction_target`, `sidebar_state` and the `message.created` trigger replaced; cleanup and broadcast triggers (Release 2, Slice 13; expand only: new columns have defaults) |
 | R2-15 | `slice14_settings` | `profile` avatar, theme, density and notification columns, `workspace_member.last_active_at`, `workspace_member_deactivated`, `channel_member_dormant`, `dnd_schedule`, bucket `avatars`, `set_member_role`, `set_member_status`, `touch_member`, `list_members`, `rename_workspace`, `set_avatar`, `clear_avatar`, `update_preferences`, `set_dnd_schedule`, `private.can_see_person`, `private.sees_deactivated`, policy changes, `accept_invitation` guard (Release 2, Slice 14; file `20261129150000`) |
+| F-19 | `slice19_timers` (file `20261203300000`) | `scheduled_message`, `reminder` (RLS, SELECT-only grants), `schedule_message`, `update_scheduled_message`, `send_scheduled_now`, `delete_scheduled_message`, `set_reminder`, `cancel_reminder`, `mark_reminders_read`, `run_timers`, `reminder_feed`, `reminder_unread_count`, `private.fire_scheduled`, the `timers.changed` triggers; `pg_cron` enabled and two jobs scheduled. **No existing function replaced** (Slice 19, ADR-0025; expand only) |
 | R2-16 | `slice15_invite_links` | `channel_invite_link` (RLS, SELECT-only grant without `token_hash`), `invitation.invite_link_id`, `create_invite_link`, `revoke_invite_link`, `invite_link_lookup`, `redeem_invite_link`, `request_link_invitation`; `accept_invitation` replaced (channels for any role, link use counted) (Slice 15, ADR-0022; expand only) |
 
 Slice 0 needs only parts of 0001–0006. The rest arrive with their slices (`docs/trd.md` §6). Every migration is backward compatible with the previous app release (ADR-0013).

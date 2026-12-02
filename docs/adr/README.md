@@ -28,6 +28,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0020](0020-files-in-a-private-storage-bucket.md) | Files live in a private Storage bucket, reached only through `/api` | — | Accepted (builds on 0004, 0017) |
 | [0021](0021-theme-on-the-profile-and-in-a-cookie.md) | The theme is chosen on the profile and mirrored in a cookie | R2-13 | Accepted (supersedes the theme part of 0011) |
 | [0022](0022-channel-invite-links.md) | Channel invite links: hashed, admin-made, and newcomers prove their email through an invitation | IL-1 to IL-8 | Accepted (builds on 0004, 0009, 0010) |
+| [0025](0025-timers-with-pg-cron.md) | Scheduled messages and reminders run on a database timer (pg_cron) and post through `post_message` | FF-6 | Accepted (builds on 0004, 0007, 0019) |
 
 ## Template
 
