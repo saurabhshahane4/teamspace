@@ -46,6 +46,9 @@ import { RemindMe } from "./remind-action";
 
 export type { Row } from "@/lib/messages/apply";
 
+/** A reader this close to the end (px) is "at the end": a new message scrolls into view (AC-97). */
+const FOLLOW_PX = 120;
+
 interface MessageListProps {
   channelName: string;
   /** A direct message is named by its people, not "#name" (SCR-09). */
@@ -228,8 +231,12 @@ export function MessageList(props: MessageListProps) {
     } else if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
       el.scrollTop += el.scrollHeight - was.height;
     } else if (last !== was.last && !was.hasNewer) {
-      // A newer page appended below the reader (hasNewer) keeps their place.
-      el.scrollTop = el.scrollHeight;
+      // A newer page appended below the reader (hasNewer) keeps their place. AC-97: so does a
+      // reader who has scrolled up (the jump button counts what arrives); their own message, or a
+      // reader at the end, follows it.
+      const fromEnd = was.height - el.scrollTop - el.clientHeight;
+      const own = rows.at(-1)?.author.id === viewerId;
+      if (fromEnd <= FOLLOW_PX || own) el.scrollTop = el.scrollHeight;
     }
     if (toBottom.current && !hasNewer) {
       // AC-97: "Jump to recent" after the pages up to the newest have loaded.
@@ -238,7 +245,7 @@ export function MessageList(props: MessageListProps) {
     }
     previous.current = { first, last, height: el.scrollHeight, hasNewer };
     measureNow.current();
-  }, [rows, hasNewer, targetId]);
+  }, [rows, hasNewer, targetId, viewerId]);
 
   const load = useRef(onLoadOlder);
   useEffect(() => {
