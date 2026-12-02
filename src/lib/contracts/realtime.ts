@@ -79,6 +79,8 @@ export const ReadStateUpdated = z.strictObject({
   type: z.literal("read_state.updated"),
   channelId: z.uuid(),
   lastReadSeq: z.number().int().min(0),
+  /** Slice 18 (AC-88): present, and true, only when the position moved back ("Mark unread"). */
+  back: z.literal(true).optional(),
   v: z.literal(1),
 });
 export type ReadStateUpdated = z.infer<typeof ReadStateUpdated>;
@@ -86,8 +88,8 @@ export type ReadStateUpdated = z.infer<typeof ReadStateUpdated>;
 /** A `read_state.updated` broadcast, or null. Contract keys only, as `parseMentionCreated`. */
 export function parseReadStateUpdated(payload: unknown): ReadStateUpdated | null {
   if (typeof payload !== "object" || payload === null) return null;
-  const { type, channelId, lastReadSeq, v } = payload as Record<string, unknown>;
-  const parsed = ReadStateUpdated.safeParse({ type, channelId, lastReadSeq, v });
+  const { type, channelId, lastReadSeq, back, v } = payload as Record<string, unknown>;
+  const parsed = ReadStateUpdated.safeParse({ type, channelId, lastReadSeq, back, v });
   return parsed.success ? parsed.data : null;
 }
 

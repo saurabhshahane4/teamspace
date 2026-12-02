@@ -770,7 +770,8 @@ export type OwnStateAction =
   | "profile.update"
   | "preferences.update" // Slice 14: PATCH /api/me/preferences, PUT /api/me/dnd-schedule
   | "password.change" // Slice 14: POST /api/me/password (the current password is checked in the route)
-  | "sessions.revoke"; // Slice 14: POST /api/me/sessions/revoke-others
+  | "sessions.revoke" // Slice 14: POST /api/me/sessions/revoke-others
+  | "thread.read"; // Slice 18: POST /api/threads/:id/read (AC-87)
 
 /**
  * Any signed-in user may change their own activity read marks and do-not-disturb: the functions
