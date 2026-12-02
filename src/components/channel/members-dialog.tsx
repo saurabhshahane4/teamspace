@@ -9,6 +9,7 @@ import { ChannelView } from "@/lib/contracts/channels";
 import type { ErrorBody } from "@/lib/contracts/errors";
 import type { WorkspaceRole } from "@/lib/contracts/messages";
 import { useSupabase } from "@/lib/realtime/provider";
+import { InviteLinks } from "./invite-links";
 import { JoinRequests } from "./join-requests";
 import { Avatar } from "./message-list";
 
@@ -278,6 +279,9 @@ export function MembersDialog(props: MembersDialogProps) {
                   : "Public: anyone in the workspace can find and join it."}
               </p>
             </div>
+            {viewer.role === "admin" && view.kind === "channel" && (
+              <InviteLinks channelId={view.id} />
+            )}
             {isMember && (
               <div>
                 <button

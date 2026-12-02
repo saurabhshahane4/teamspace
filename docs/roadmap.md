@@ -103,7 +103,17 @@ Makes teamspace pleasant to use every day. Decided 28 November 2026 (`docs/decis
 
 **Ends at M9.**
 
-**After Release 2:** admin audit history screen (data already written, ADR-0005), SSO (ADR-0006), custom roles (largest change to the permission model, so last).
+---
+
+## Phase F · After Release 2 (PRD §3.3a)
+
+Features added one at a time on request, each as a slice with its spec first. Decided 2 December 2026 (`docs/decisions.md` §7).
+
+| Slice | Feature | ACs | Size | Notes |
+|---|---|---|---|---|
+| 15 | Channel invite links | AC-73 to AC-77 | 1 wk | Admin-made links to one channel; newcomers get an email invitation through the link (ADR-0022). Plan: `docs/plans/slice-15.md` |
+
+**Also after Release 2:** admin audit history screen (data already written, ADR-0005), SSO (ADR-0006), custom roles (largest change to the permission model, so last).
 
 **Out of scope:** billing and payments, integrations and bots, voice and video, native mobile apps (PRD §3.4).
 

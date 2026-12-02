@@ -190,6 +190,15 @@ Vikram (Browser 2) and Priya (Browser 1) are both in `#staging-smoke`.
 
 `example.test` is a reserved domain, so nothing is ever delivered there. The invitation expires by itself after 7 days (AC-30).
 
+**Invite links (Slice 15).** Run these after B8 step 2, still as Arjun, in a private channel you created for the smoke run (B2), not a learner's channel.
+
+| # | Do | Expect | AC |
+|---|---|---|---|
+| 3 | Open the channel's members dialog → Settings → Invite link. Leave Guest and 7 days, set "Limit uses" to 1, and click Create link. Copy it | The link shows once with "Copy this link now"; the list shows "Guest · 0 of 1 uses · Expires … · Created by Arjun" | AC-73, AC-74 |
+| 4 | Browser 2: as Vikram, open the link | "Join #<channel>"; clicking it opens the channel with the composer enabled, and no join request was made | AC-75 |
+| 5 | Browser 2: sign out and open the link again | "Invite link expired" (its one use is taken), with no channel or workspace name | AC-77 |
+| 6 | Browser 1: create a second link, then revoke it from the list | The row disappears. Opening it in browser 2 shows "This invite link isn't valid" | AC-74, AC-77 |
+
 ### B9 · Clean up
 
 | # | Do | Expect | AC |

@@ -86,6 +86,16 @@ As listed in ADR-0005. The AC-14 set: `channel.post_denied` (c3) and `channel.ad
 | `account.password_failed` | denied | account | The current password was wrong or the rate limit answered (`reason`: `invalid_credentials`, `rate_limited`) |
 | `account.sessions_revoked` | allowed | account | The person signed out their other sessions |
 
+**Slice 15 (invite links, ADR-0022).** Same rules: the function writes a success, the route writes a denial, and no row holds a token or its hash.
+
+| Action | Outcome | Target | When |
+|---|---|---|---|
+| `invite_link.created` | allowed | channel | An admin created a link (`metadata`: `linkId`, `role`, `expiresAt`, `maxUses`) |
+| `invite_link.revoked` | allowed | channel | An admin revoked a link (`metadata`: `linkId`, `invitationsRevoked`) |
+| `invite_link.redeemed` | allowed | channel | Someone joined through a link (`metadata`: `linkId`, `via`: `direct` or `invitation`, `joinedWorkspace`) |
+| `invite_link.denied` | denied | channel | A non-admin tried to create or revoke a link (`reason`: `forbidden_role`) |
+| `invitation.created` | allowed | workspace | Also written for an invitation requested through a link, with `metadata.inviteLinkId`; the email is never written |
+
 ---
 
 ## 5. Test strategy
@@ -201,6 +211,7 @@ Slices are vertical: database → API → UI → tests, each deployable. Course 
 | **12 · Files** (R2) | Share screenshots and documents | AC-55, AC-56, AC-57 | ADR for Storage; storage policies tested for non-members; files removed with their message |
 | **13 · Profiles, pins, saved** (R2) | Personal and team organisation | AC-58, AC-59, AC-60, AC-61, AC-64 | Status expiry; Saved list drops messages after losing access |
 | **14 · Settings** (R2) | One place for preferences; admins manage people | AC-65, AC-66, AC-67, AC-68, AC-69, AC-70, AC-71, AC-72 | ADR for stored theme; role-change and deactivation go through `/api` + `authorize()` with audit rows; last-admin rule tested in pgTAP; deactivated user loses access E2E |
+| **15 · Invite links** (after R2) | Bring people into a channel with one link | AC-73, AC-74, AC-75, AC-76, AC-77 | ADR-0022; RLS matrix row for `channel_invite_link` (admins only, hash never selectable); pgTAP for every refusal and for two people racing for the last use; a guest who joined by link sees only that channel; e2e for member, newcomer (email) and revoked-link journeys |
 | **Hardening** (Week 5–6) | Ready for production | NFR-01–NFR-10 | Load test, security review, threat model, runbook, production deploy with rollback drill |
 
 Slice 1 comes before the general messaging work on purpose: it is the course's running example and exercises every layer of the permission model.

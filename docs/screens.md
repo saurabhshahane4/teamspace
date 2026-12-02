@@ -35,6 +35,7 @@
 | SCR-15 | Settings (Profile, Notifications, Appearance, Account; Workspace, Members for admins) | Page | Release 2 (Slice 14) | US-28, US-29 | — |
 | SCR-16 | Saved items | Page | Release 2 (Slice 13) | US-26 | — |
 | SCR-17 | Profile card | Dialog (shared) | Release 2 (Slice 13) | US-25 | — |
+| SCR-18 | Join by invite link | Page | Slice 15 | US-31 | — |
 
 **Layout:** SCR-02 is the frame for every signed-in screen. Its sidebar is always present, while SCR-04, SCR-09 and SCR-13 replace the main area. SCR-05 opens beside SCR-04. Modals open over the frame.
 
@@ -216,7 +217,7 @@
 - **Key elements:**
   - **Tabs:** Members · Settings
   - **Members:** list with avatar, name, presence, "Guest" label · "Add people" (search members) · join requests (private channels)
-  - **Settings:** topic · privacy (read-only) · "Leave channel"
+  - **Settings:** topic · privacy (read-only) · "Invite link" (admins, Slice 15) · "Leave channel"
 
 | State | When | What the user sees | AC |
 |---|---|---|---|
@@ -227,6 +228,9 @@
 | Request decided | Clicked Approve or Decline | The row leaves the list; toast "Approved [name]" / "Declined [name]"; an approved requester appears in the member list and the header count follows | AC-33 |
 | Request gone | The request expired, or someone else decided it first | Toast "This request has expired." (410) or "This request was already handled." (404); the list re-reads | AC-33, AC-34 |
 | Topic saved | A non-guest member saves a changed topic (AC-64, Slice 13) | "Topic saved"; the header topic and a system line in the channel ("Priya set the topic to “…”" or "Priya cleared the topic") follow for everyone in it without a reload. Saving the same text posts no line. A guest sees the topic read-only; a direct message has no topic | AC-11, AC-64 |
+| Invite links | An admin opens Settings in a channel (not a direct message) | "Invite link" section: a create form and the active links (see below) | AC-73, AC-74 |
+| Link created | Clicked "Create link" | The full link in a read-only field with **Copy**, and "Copy this link now. It won't be shown again."; the new link heads the list | AC-73 |
+| Link revoked | Confirmed "Revoke" | The row leaves the list; toast "Link revoked" | AC-74 |
 | Leave confirm | Clicked "Leave channel" | Dialog; private channels warn "You'll need to be added again to return" | AC-10 |
 | Error | Action fails | Toast with the reason; list unchanged | NEW |
 
@@ -239,6 +243,20 @@
 - **Live:** a new request (`join_request.created` on the channel's topic) updates the count and, with SCR-06 open, the list, without a reload. Decisions by other members aren't pushed to approvers (ADR-0010): opening SCR-06 re-reads the list and the count.
 - **Narrow:** in the full-screen sheet the row keeps both buttons; the name truncates first.
 
+**Invite link section in detail** (Slice 15, decided on the owner's behalf on 2026-12-02; `docs/decisions.md` §7, ADR-0022). Built from existing components and tokens only.
+
+- **Where:** the Settings tab, below privacy and above "Leave channel"; admins only, in channels (never direct messages).
+- **Heading:** "Invite link" (`body-strong`). Under it, `small` `ink-muted` text: "Anyone with the link can join this channel. People new to the workspace get an invitation email first."
+- **Form:**
+  - "New people join as": Guest (default) / Member.
+  - "Expires after": 1 day / 7 days (default) / 30 days.
+  - "Limit uses (optional)": a number from 1 to 500.
+  - **Create link**: Button primary, with a spinner while sending.
+  - Validation errors show inline under the field.
+- **Created:** the link appears in a read-only Input with **Copy** (Button secondary; "Copied" for 2 seconds, announced through a polite live region), and the note above in `small`. The field stays until the dialog closes, then the link can't be shown again.
+- **Active links:** a list labelled "Active invite links", newest first. Each row reads "Guest · 3 of 10 uses · Expires 9 Dec · Created by Arjun", or "Member · 4 uses · …" when there's no limit. **Revoke** (Button secondary, sm) opens a confirm: "Revoke this link? People who haven't used it yet won't be able to join, and invitation emails sent through it stop working." The empty state reads "No active links."
+- **Narrow:** in the full-screen sheet the form fields stack; rows wrap below the text, with Revoke on its own line.
+
 **Role variants**
 
 | Role | Differences |
@@ -246,10 +264,10 @@
 | Member (any channel with others) | Each person's name and avatar open the profile card (SCR-17, Slice 13), whose "Message" button starts or opens the one-to-one (SCR-09, AC-42); the status emoji shows after the name. The Slice 9 "Message" button on the row is replaced by the card. Direct messages have no SCR-06: they use SCR-09's participants dialog |
 | Member, private channel | "Add people" shown; join requests shown, and any member can approve or decline (AC-33) |
 | Member, public channel | No "Add people" (anyone can join); no join requests |
-| Admin | "Add people" on any channel; join requests in private channels they're a member of, as any member |
+| Admin | "Invite link" section in Settings (Slice 15); "Add people" on any channel; join requests in private channels they're a member of, as any member |
 | Guest | Read-only member list and "Leave channel" only; no join requests and no count (PRD §2.2) |
 
-- **ACs covered:** AC-08, AC-10, AC-11, AC-24, AC-33, AC-34
+- **ACs covered:** AC-08, AC-10, AC-11, AC-24, AC-33, AC-34, AC-73, AC-74
 - **Components:** modal, tabs, avatar, input, button, toast
 - **Responsive:** narrow → full-screen sheet.
 
@@ -531,6 +549,33 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 - **Components:** modal, avatar, button
 - **Responsive:** below `tablet` a bottom sheet.
 
+### SCR-18 · Join by invite link (Slice 15)
+
+- **Purpose:** Turn an invite link into channel membership (AC-75, AC-76).
+- **Entry points:** `/join/<token>`, a link an admin shared (SCR-06). Reached signed in or signed out.
+- **Key elements:** the SCR-14 single-column layout.
+  - Workspace name, then "#channel-name" with a lock icon for a private channel.
+  - For people new to the workspace, a line saying what they'll join as: "You'll join as a guest: you'll only see this channel." or "You'll join as a member."
+  - Then the action for the state below.
+
+| State | When | What the user sees | AC |
+|---|---|---|---|
+| Loading | Looking up the link | Skeleton lines | NEW |
+| Join | Signed in, valid link, not in the channel | **Join #channel** (Button primary). Joining opens the channel | AC-75, AC-76 |
+| Already in | Signed in and already in the channel | Goes straight to the channel; no use counted | AC-75 |
+| Signed out | Valid link, no session | **Sign in to join** (to SCR-01, which returns here). Below a divider: "New to [workspace]?", an Email field and **Email me an invitation** | AC-76 |
+| Check your email | Sent the email form | "Check your email. If [email] can join, an invitation is on its way. It expires in 7 days." Shown the same for every address | AC-76 |
+| Submitting | After either button | Button spinner; the other action disabled | NEW |
+| Expired | 410 `invite_link_expired` | "This invite link has expired. Ask an admin for a new one." and a link to sign in. No workspace or channel name | AC-77 |
+| Invalid | 404 `invite_link_not_found` | "This invite link isn't valid." and a link to sign in. No names | AC-77 |
+| Access turned off | 403 `member_deactivated` | "Your access to [workspace] was turned off." with Sign out | AC-71, AC-77 |
+| Workspace full | 409 `limit_reached` | "[workspace] has reached its member limit. Ask an admin." | AC-77 |
+| Too many tries | 429 `rate_limited` | "Too many requests. Try again in a few minutes." | NEW |
+
+- **ACs covered:** AC-75, AC-76, AC-77
+- **Components:** input, button, empty-state, icon (lock)
+- **Responsive:** single column at all widths; the page works signed out, so it has no sidebar.
+
 ## 4. Stretch screens (outline only)
 
 | ID | Screen | Notes for later |
@@ -637,6 +682,11 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-70 | SCR-15 | Workspace name |
 | AC-71 | SCR-15, SCR-04 | Members table, deactivate and reactivate, the notice and the "deactivated" label |
 | AC-72 | SCR-15 | Saving indicator, inline error, previous value back |
+| AC-73 | SCR-06 | Invite link form; the link shown once with Copy |
+| AC-74 | SCR-06 | Active links list and Revoke |
+| AC-75 | SCR-18 | Join, Already in |
+| AC-76 | SCR-18, SCR-14 | Signed-out email form and "Check your email"; the invitation is accepted on SCR-14 |
+| AC-77 | SCR-18, SCR-14 | Expired, Invalid, Access turned off, Workspace full |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.
