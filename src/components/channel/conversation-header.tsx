@@ -41,7 +41,7 @@ export function ConversationIdentity({
     const others = people.filter((p) => p.id !== viewerId);
     const faces = (others.length > 0 ? others : people).slice(0, FACES);
     return (
-      <div className="flex min-w-0 items-center gap-200">
+      <div className="flex min-w-0 items-center gap-200 overflow-x-clip">
         <span
           role="img"
           aria-label={view.kind === "dm" ? "Direct message" : "Group conversation"}
@@ -56,7 +56,7 @@ export function ConversationIdentity({
             type="button"
             aria-haspopup="dialog"
             onClick={onOpenParticipants}
-            className="small shrink-0 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            className="small shrink-0 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
           >
             {view.participants.length} people
           </button>
@@ -66,8 +66,8 @@ export function ConversationIdentity({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-300">
-      <div className="flex min-w-0 shrink-0 items-center gap-100">
+    <div className="flex min-w-0 flex-1 items-center gap-300 overflow-x-clip">
+      <div className="flex min-w-0 items-center gap-100">
         <span
           role="img"
           aria-label={view.visibility === "private" ? "Private channel" : "Public channel"}
@@ -86,7 +86,7 @@ export function ConversationIdentity({
               aria-haspopup="dialog"
               onClick={onOpenDetails}
               data-channel-details
-              className="flex max-w-full items-center gap-050 rounded-md px-050 hover:bg-ink-muted/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              className="flex max-w-full items-center gap-050 rounded-md px-050 hover:bg-ink-muted/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
               <span className="truncate">#{view.name}</span>
               <ChevronDown aria-hidden size={16} className="shrink-0 text-ink-muted" />
@@ -137,7 +137,7 @@ function MembersButton({ view, onOpen }: { view: ChannelView; onOpen: () => void
       aria-haspopup="dialog"
       onClick={onOpen}
       data-members-button
-      className="small flex shrink-0 items-center gap-100 rounded-md px-100 py-050 text-ink-muted hover:bg-ink-muted/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+      className="small flex shrink-0 items-center gap-100 rounded-md px-100 py-050 text-ink-muted hover:bg-ink-muted/10 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
     >
       {faces.length > 0 && <FaceStack faces={faces} />}
       {view.pendingRequests ? (
@@ -165,7 +165,7 @@ function MembersButton({ view, onOpen }: { view: ChannelView; onOpen: () => void
 /** Overlapping small avatars; decorative (the names or count are said beside them). */
 function FaceStack({ faces, presence = false }: { faces: Face[]; presence?: boolean }) {
   return (
-    <span aria-hidden data-face-stack className="flex shrink-0 -space-x-200">
+    <span aria-hidden data-face-stack className="flex shrink-0 -space-x-200 max-tablet:hidden">
       {faces.map((face) => (
         <span key={face.id} className="flex scale-75 rounded-md ring-2 ring-surface">
           <Avatar
