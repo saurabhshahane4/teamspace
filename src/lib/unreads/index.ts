@@ -70,6 +70,8 @@ export function applyUnreadEvent(
     };
   }
 
+  // AC-88: "Mark unread" moved the position back; only sidebar_state knows the count from there.
+  if (event.back) return { counts, reread: true };
   if (current.count === 0) return unchanged;
   if (current.newestSeq !== null && event.lastReadSeq >= current.newestSeq)
     return {

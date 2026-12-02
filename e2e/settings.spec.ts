@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { SEED_PASSWORD } from "./support/auth";
 import { api, signInAs } from "./support/join-requests";
+import { watchNavigationsTo } from "./support/navigation";
 import { live, postMessage, row } from "./support/polish";
 import { createUser, sql, sqlValue, type TestUser } from "./support/users";
 
@@ -91,6 +92,29 @@ test.describe("settings: opening and layout @smoke", () => {
     await page.keyboard.press("Control+,");
     await expect(page).toHaveURL(new RegExp(`${settings(team)}(/profile)?$`));
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+  });
+
+  test('AC-28 c3 · "Back to workspace" goes straight to the last conversation, never through /w/:id', async ({
+    browser,
+  }) => {
+    const team = makeTeam("Back");
+    const page = await signedIn(browser, team.admin);
+    await page.goto(`/w/${team.ws}/c/${team.channelId}`);
+    await live(page);
+    const home = watchNavigationsTo(page, `/w/${team.ws}`);
+
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("Control+,");
+    await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+    await sectionNav(page).getByRole("link", { name: "Account" }).click();
+    await expect(page).toHaveURL(settings(team, "account"));
+    const back = page.getByRole("link", { name: "Back to workspace" });
+    await expect(back).toHaveAttribute("href", `/w/${team.ws}/c/${team.channelId}`);
+    await back.click();
+
+    await expect(page).toHaveURL(`/w/${team.ws}/c/${team.channelId}`);
+    await expect(page.getByRole("heading", { name: `#${team.channelName}` })).toBeVisible();
+    expect(home()).toEqual([]);
   });
 
   test("AC-65 · Ctrl+, opens Settings from inside the composer, and the ? list names it", async ({
@@ -382,7 +406,9 @@ test.describe("settings: notifications @smoke", () => {
     const toggle = page
       .locator("main")
       .getByRole("switch", { name: "Turn on do not disturb on a schedule" });
-    await toggle.check();
+    // click(), not check(): the mocked save fails at once and the switch can flip back before
+    // check() verifies it (as the theme test below).
+    await toggle.click();
     await expect(page.getByRole("alert").filter({ hasText: "Couldn't save" })).toBeVisible();
     await expect(toggle).not.toBeChecked();
   });
@@ -466,7 +492,10 @@ test.describe("settings: appearance @smoke", () => {
     await page.route("**/api/me/preferences", (route) =>
       route.fulfill({ status: 500, json: { error: { code: "internal_error" } } }),
     );
-    await page.getByRole("radio", { name: "Dark" }).check();
+    // click(), not check(): the mocked save fails at once, so the radio can already be back on
+    // "Match system" when check() verifies it changed ("Clicking the checkbox did not change its
+    // state"). The revert is what this test asserts below.
+    await page.getByRole("radio", { name: "Dark" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Couldn't save" })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Match system" })).toBeChecked();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");

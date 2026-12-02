@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
 import { CreateChannelButton } from "@/components/sidebar/create-channel-button";
+import { homeChannelHref } from "@/lib/navigation/return-to";
 import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileMenu } from "@/components/workspace/profile-menu";
@@ -39,8 +40,9 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
       unreadCount: unread_count,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const next = channels.find((c) => c.name === "general") ?? channels[0];
-  if (next) redirect(`/w/${workspaceId}/c/${next.id}`);
+  // The same choice as Close and "Back to workspace" make without this page (AC-28).
+  const next = homeChannelHref(workspaceId, channels);
+  if (next !== `/w/${workspaceId}`) redirect(next);
 
   const canBrowse = role.data.role === "member" || role.data.role === "admin";
   const canInvite = role.data.role === "admin";

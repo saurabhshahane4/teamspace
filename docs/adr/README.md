@@ -13,7 +13,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0005](0005-audit-log.md) | Append-only audit log | A11 | Accepted |
 | [0006](0006-authentication-and-sessions.md) | Authentication and sessions (Supabase Auth) | A15 | Accepted |
 | [0007](0007-message-model.md) | Message model, pagination, edits and idempotency | A6, A7, A8, A9 | Accepted |
-| [0008](0008-presence-and-read-state.md) | Presence and read state | A3, A5 | Accepted (the "none" rule superseded by 0014) |
+| [0008](0008-presence-and-read-state.md) | Presence and read state | A3, A5 | Accepted (the "none" rule superseded by 0014; the forward-only rule, for "Mark unread", by 0026) |
 | [0009](0009-invitations-and-email.md) | Invitations and email | A16 | Accepted |
 | [0010](0010-join-requests.md) | Join requests for private channels | A14 | Accepted |
 | [0011](0011-frontend-tokens-fonts-components.md) | Front end: tokens, fonts, server and client components | A17, A18, A19 | Accepted (theme part superseded by 0021) |
@@ -28,6 +28,9 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0020](0020-files-in-a-private-storage-bucket.md) | Files live in a private Storage bucket, reached only through `/api` | — | Accepted (builds on 0004, 0017) |
 | [0021](0021-theme-on-the-profile-and-in-a-cookie.md) | The theme is chosen on the profile and mirrored in a cookie | R2-13 | Accepted (supersedes the theme part of 0011) |
 | [0022](0022-channel-invite-links.md) | Channel invite links: hashed, admin-made, and newcomers prove their email through an invitation | IL-1 to IL-8 | Accepted (builds on 0004, 0009, 0010) |
+| [0024](0024-personal-sidebar-state-in-owner-only-tables.md) | Personal sidebar state lives in owner-only tables | FF-2, Q-S17-1 | Accepted (builds on 0003, 0004, 0021) |
+| [0025](0025-timers-with-pg-cron.md) | Scheduled messages and reminders run on a database timer (pg_cron) and post through `post_message` | FF-6 | Accepted (builds on 0004, 0007, 0019) |
+| [0026](0026-thread-follows-and-mark-unread.md) | Thread follows in one table; "Mark unread" moves the read position back and says so | FF-5 | Accepted (supersedes the forward-only rule of 0008 for "Mark unread") |
 
 ## Template
 

@@ -1,23 +1,30 @@
 "use client";
 
-import { Bookmark, Loader2, MessageSquare, Moon, Pencil, Pin, Trash2 } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Loader2, Moon, Pin } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
 import { StatusMark } from "@/components/profile/status-mark";
 import { useAvatarUrl } from "@/lib/profile/avatars";
 import { DeactivatedMark } from "@/lib/profile/deactivated";
 import { conversationLabel } from "@/lib/channels/label";
 import type { ChannelKind } from "@/lib/contracts/channels";
+import { useThreadFollows } from "@/lib/catch-up/follows";
 import { useMarks } from "@/lib/marks/context";
 import type { Row } from "@/lib/messages/apply";
+import { layoutMessages, type LayoutItem } from "@/lib/messages/layout";
 import { systemLine } from "@/lib/messages/system";
+import { useReaderZone, useTimeFormat, useToday } from "@/lib/profile/reader-zone";
 import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { useMentionView } from "./mentions";
 import { useReactions } from "@/lib/reactions/provider";
 import { AttachmentList } from "./attachments";
 import { MessageBody } from "./message-body";
-import { MessageReactions, ReactionPicker } from "./reactions";
+import { MessageActionBar } from "./message-actions";
+import { MessageReactions } from "./reactions";
+import { canMarkUnreadRow } from "./mark-unread-action";
+import { canFollowRow } from "./thread-follow-action";
+import { RemindMe } from "./remind-action";
 
 export type { Row } from "@/lib/messages/apply";
 
@@ -84,6 +91,8 @@ export function MessageList(props: MessageListProps) {
   const anchored = useRef(firstUnreadId === null && targetId === null);
   const { editing, onEditingChange: setEditing } = props;
   const [confirming, setConfirming] = useState<Row | null>(null);
+  // AC-78, AC-79: groups and day dividers, in the reader's time zone (AC-59).
+  const items = useMessageLayout(rows, firstUnreadId);
 
   // Older page prepended: keep the reader's place. New message at the end: follow it.
   useLayoutEffect(() => {
@@ -175,25 +184,30 @@ export function MessageList(props: MessageListProps) {
       {rows.length === 0 ? (
         <p className="p-400 text-ink-muted">No messages yet. Start the conversation.</p>
       ) : (
-        <ol data-message-list className="flex flex-col gap-300 p-400">
-          {rows.map((row) => (
-            <Fragment key={row.clientMsgId ?? row.id}>
-              {row.id === firstUnreadId && <NewMessagesDivider />}
+        <ol data-message-list className="flex flex-col px-400 pb-400">
+          {items.map((item) =>
+            item.type === "day" ? (
+              <DateDivider key={`day:${item.key}`} item={item} />
+            ) : item.type === "new-messages" ? (
+              <NewMessagesDivider key="new-messages" />
+            ) : (
               <MessageRow
-                row={row}
-                firstUnread={row.id === firstUnreadId}
-                searchTarget={markTarget && row.id === targetId}
-                own={row.author.id === viewerId && row.status === undefined}
-                editing={editing === row.id}
-                onStartEdit={() => setEditing(row.id)}
+                key={item.row.clientMsgId ?? item.row.id}
+                row={item.row}
+                grouped={item.grouped}
+                firstUnread={item.row.id === firstUnreadId}
+                searchTarget={markTarget && item.row.id === targetId}
+                own={item.row.author.id === viewerId && item.row.status === undefined}
+                editing={editing === item.row.id}
+                onStartEdit={() => setEditing(item.row.id)}
                 onEndEdit={() => setEditing(null)}
-                onSave={(body) => props.onEdit(row.id, body)}
-                onAskDelete={() => setConfirming(row)}
-                onRetry={() => props.onRetry(row)}
-                onOpenThread={() => props.onOpenThread(row.id)}
+                onSave={(body) => props.onEdit(item.row.id, body)}
+                onAskDelete={() => setConfirming(item.row)}
+                onRetry={() => props.onRetry(item.row)}
+                onOpenThread={() => props.onOpenThread(item.row.id)}
               />
-            </Fragment>
-          ))}
+            ),
+          )}
         </ol>
       )}
       {loadingNewer && (
@@ -215,10 +229,43 @@ export function MessageList(props: MessageListProps) {
   );
 }
 
+/** AC-78, AC-79: the rows laid out for the reader's zone and day; shared with the thread panel. */
+export function useMessageLayout(rows: readonly Row[], firstUnreadId: string | null = null) {
+  const zone = useReaderZone();
+  const now = useToday(zone);
+  return useMemo(
+    () => layoutMessages(rows, { zone, now, firstUnreadId }),
+    [rows, zone, now, firstUnreadId],
+  );
+}
+
+/**
+ * AC-79 · a date divider: a rule with the day's name in a pill. It sticks to the top of the list
+ * while its day is the one at the top; the next day's divider then slides over it.
+ */
+export function DateDivider({ item }: { item: Extract<LayoutItem, { type: "day" }> }) {
+  return (
+    <li
+      data-date-divider={item.key}
+      className="sticky top-0 z-10 mt-300 flex items-center gap-200 bg-surface py-100"
+    >
+      <span aria-hidden className="h-px flex-1 bg-ink-muted/30" />
+      <time
+        dateTime={item.key}
+        suppressHydrationWarning
+        className="small rounded-pill border border-ink-muted/30 bg-surface px-300 py-050 text-ink"
+      >
+        {item.label}
+      </time>
+      <span aria-hidden className="h-px flex-1 bg-ink-muted/30" />
+    </li>
+  );
+}
+
 /** handoff NewMessagesDivider: above the first unread, for the whole visit (AC-27). */
 function NewMessagesDivider() {
   return (
-    <li data-new-messages className="flex items-center gap-200 small text-danger">
+    <li data-new-messages className="mt-300 flex items-center gap-200 small text-danger">
       <span aria-hidden className="h-px flex-1 bg-danger" />
       New messages
       <span aria-hidden className="h-px flex-1 bg-danger" />
@@ -341,11 +388,10 @@ export function PresenceDot({ userId }: { userId: string }) {
   );
 }
 
-const ACTION =
-  "flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
-
 interface MessageRowProps {
   row: Row;
+  /** AC-78: a later message of a group: no avatar or name; the time shows in the gutter on hover. */
+  grouped?: boolean;
   /** The first message after the visit's last_read_seq (AC-27), marked for tests and styling. */
   firstUnread?: boolean;
   /** The message a search result opened (AC-49): highlighted, and marked for tests. */
@@ -362,7 +408,7 @@ interface MessageRowProps {
 }
 
 /** One message (handoff §2 MessageRow): used by the channel list and the thread panel. */
-export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
+export function MessageRow({ row, own, editing, grouped = false, ...actions }: MessageRowProps) {
   // AC-64: a line the server posted (the topic changed): no avatar, no actions, nothing to edit.
   if (row.kind === "system" && row.system) return <SystemLine row={row} />;
   // AC-36: a deleted message is only listed while it has replies, as a placeholder.
@@ -372,6 +418,7 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
         data-message-id={row.id}
         data-first-unread={actions.firstUnread || undefined}
         data-search-target={actions.searchTarget || undefined}
+        data-group-start
         className={`flex gap-200 ${actions.searchTarget ? TARGET_LOOK : ""}`}
       >
         <span aria-hidden className="size-avatar shrink-0" />
@@ -381,7 +428,7 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
         </div>
       </li>
     );
-  return <LiveRow row={row} own={own} editing={editing} {...actions} />;
+  return <LiveRow row={row} own={own} editing={editing} grouped={grouped} {...actions} />;
 }
 
 /**
@@ -389,12 +436,14 @@ export function MessageRow({ row, own, editing, ...actions }: MessageRowProps) {
  * card; the rest is plain text, never HTML (security rule 7). No hover actions, no thread.
  */
 function SystemLine({ row }: { row: Row }) {
+  const time = useTimeFormat();
   const who = row.author.displayName || "Someone";
   const sentence = systemLine(row.author.displayName, row.system!);
   return (
     <li
       data-message-id={row.id}
       data-system-line
+      data-group-start
       className="small flex flex-wrap items-baseline justify-center gap-x-100 text-center text-ink-muted"
     >
       <span className="min-w-0 break-words">
@@ -406,10 +455,7 @@ function SystemLine({ row }: { row: Row }) {
         {sentence.startsWith(who) ? sentence.slice(who.length) : ` ${sentence}`}
       </span>
       <time dateTime={row.createdAt} suppressHydrationWarning>
-        {new Date(row.createdAt).toLocaleTimeString(undefined, {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}
+        {time(row.createdAt)}
       </time>
     </li>
   );
@@ -418,30 +464,52 @@ function SystemLine({ row }: { row: Row }) {
 /** A message opened from a search result: the mention tint plus an outline, so it isn't colour alone. */
 const TARGET_LOOK = "-mx-200 rounded-md bg-mention-me-bg px-200 py-100 outline-2 outline-focus";
 
-function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: MessageRowProps) {
-  const canReply = Boolean(actions.onOpenThread) && row.status === undefined;
+function LiveRow({
+  row,
+  own,
+  editing,
+  grouped = false,
+  firstUnread,
+  searchTarget,
+  ...actions
+}: MessageRowProps) {
+  const time = useTimeFormat();
+  const settled = row.status === undefined;
+  const canReply = Boolean(actions.onOpenThread) && settled;
   // AC-46: anyone who can post here may react; previewers only see the chips.
-  const canReact = Boolean(useReactions()?.canReact) && row.status === undefined;
+  const canReact = Boolean(useReactions()?.canReact) && settled;
   // AC-60, AC-61: pin (top-level messages, by anyone who can post) and save (anyone who can read it).
   const marks = useMarks();
-  const settled = row.status === undefined;
   const canPin = Boolean(marks?.canPin) && settled && row.parentId === null;
   const canSave = Boolean(marks) && settled;
+  // Slice 19 (AC-94): the More menu's "Remind me about this" opens the reminder dialog.
+  const [reminding, setReminding] = useState(false);
   const pinned = marks?.pinned.has(row.id) ?? false;
   const saved = marks?.saved.has(row.id) ?? false;
+  // AC-90, AC-88 (Slice 18): follow state and Mark unread for the More menu.
+  const follows = useThreadFollows();
+  const following = follows?.followed.has(row.id) ?? false;
   // AC-22: "mentions you" while the mention was unseen when the visit started (Q-S5-4); the
   // row reports itself seen once it is on screen (AC-23).
   const view = useMentionView();
   const mentionsYou =
-    row.status === undefined &&
-    view !== null &&
-    row.mentions.includes(view.viewerId) &&
-    view.isHighlighted(row.id);
+    settled && view !== null && row.mentions.includes(view.viewerId) && view.isHighlighted(row.id);
   const element = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (!mentionsYou || !view || !element.current) return;
     return view.observe(element.current, row.id);
   }, [mentionsYou, view, row.id]);
+  const stamp = (
+    <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
+      {time(row.createdAt)}
+    </time>
+  );
+  const pinMark = pinned && (
+    <span className="flex items-center self-center text-ink-muted">
+      <Pin aria-hidden size={12} />
+      <span className="sr-only">Pinned</span>
+    </span>
+  );
   return (
     <li
       ref={element}
@@ -449,49 +517,62 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
       data-first-unread={firstUnread || undefined}
       data-mentions-you={mentionsYou || undefined}
       data-search-target={searchTarget || undefined}
-      className={`group relative flex gap-200 max-tablet:grid max-tablet:grid-cols-[auto_1fr] ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 rounded-md bg-mention-me-bg px-200 py-100" : ""}`}
+      data-group-start={grouped ? undefined : true}
+      data-grouped={grouped || undefined}
+      className={`group relative flex gap-200 rounded-md hover:bg-ink-muted/5 focus-within:bg-ink-muted/5 max-tablet:grid max-tablet:grid-cols-[auto_1fr] ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 bg-mention-me-bg px-200 py-100" : ""}`}
     >
-      <ProfileAvatar userId={row.author.id} name={row.author.displayName}>
-        <Avatar
-          name={row.author.displayName}
-          color={row.author.avatarColor}
-          userId={row.author.id}
-        />
-      </ProfileAvatar>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-200">
-          <ProfileButton
-            userId={row.author.id}
-            name={row.author.displayName}
-            className="body-strong"
-          />
-          <DeactivatedMark userId={row.author.id} />
-          <StatusMark userId={row.author.id} />
-          {pinned && (
-            <span className="flex items-center self-center text-ink-muted">
-              <Pin aria-hidden size={12} />
-              <span className="sr-only">Pinned</span>
-            </span>
-          )}
-          <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
-            {new Date(row.createdAt).toLocaleTimeString(undefined, {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
+      {grouped ? (
+        // AC-78: the gutter keeps the avatar's width; the time shows there on hover or focus.
+        <span
+          data-gutter-time
+          className="flex w-avatar shrink-0 justify-end pt-050 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
+          <time
+            dateTime={row.createdAt}
+            className="caption whitespace-nowrap text-ink-muted"
+            suppressHydrationWarning
+          >
+            {time(row.createdAt)}
           </time>
-          {row.status === "failed" && (
-            <>
-              <span className="small text-danger">Not sent</span>
-              <button
-                type="button"
-                onClick={actions.onRetry}
-                className="small text-link underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-              >
-                Retry
-              </button>
-            </>
-          )}
-        </div>
+        </span>
+      ) : (
+        <ProfileAvatar userId={row.author.id} name={row.author.displayName}>
+          <Avatar
+            name={row.author.displayName}
+            color={row.author.avatarColor}
+            userId={row.author.id}
+          />
+        </ProfileAvatar>
+      )}
+      <div className="min-w-0 flex-1">
+        {grouped ? (
+          // Screen readers still hear who wrote it; the name isn't shown again (AC-78).
+          <span className="sr-only">{`${row.author.displayName || "Someone"}, `}</span>
+        ) : (
+          <div className="flex items-baseline gap-200">
+            <ProfileButton
+              userId={row.author.id}
+              name={row.author.displayName}
+              className="body-strong"
+            />
+            <DeactivatedMark userId={row.author.id} />
+            <StatusMark userId={row.author.id} />
+            {pinMark}
+            {stamp}
+            {row.status === "failed" && (
+              <>
+                <span className="small text-danger">Not sent</span>
+                <button
+                  type="button"
+                  onClick={actions.onRetry}
+                  className="small text-link underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+                >
+                  Retry
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {editing ? (
           <InlineEditor initial={row.body} onSave={actions.onSave} onDone={actions.onEndEdit} />
         ) : (
@@ -499,6 +580,7 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
           <div className="body flex flex-col gap-100 break-words">
             {mentionsYou && <span className="sr-only">Mentions you. </span>}
             {searchTarget && <span className="sr-only">Search result. </span>}
+            {grouped && pinMark}
             {row.body !== "" && (
               <MessageBody
                 body={row.body}
@@ -510,68 +592,45 @@ function LiveRow({ row, own, editing, firstUnread, searchTarget, ...actions }: M
             <AttachmentList files={row.attachments} sending={row.status !== undefined} />
           </div>
         )}
-        {row.status === undefined && !editing && <MessageReactions messageId={row.id} />}
+        {settled && !editing && <MessageReactions messageId={row.id} />}
         <ReplySummary row={row} onOpen={actions.onOpenThread} />
       </div>
-      {(canReact || canReply || canPin || canSave || own) && !editing && (
-        <div className="flex flex-wrap items-start gap-100 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-tablet:col-start-2 max-tablet:opacity-100">
-          {canReact && <ReactionPicker messageId={row.id} />}
-          {canPin && (
-            <button
-              type="button"
-              aria-label={pinned ? "Unpin message" : "Pin message"}
-              onClick={() => marks?.change("pin", row.id, !pinned)}
-              className={ACTION}
-            >
-              <Pin aria-hidden size={16} className={pinned ? "fill-current" : undefined} />
-            </button>
-          )}
-          {canSave && (
-            <button
-              type="button"
-              aria-label={saved ? "Remove from saved" : "Save message"}
-              onClick={() => marks?.change("saved", row.id, !saved)}
-              className={ACTION}
-            >
-              <Bookmark aria-hidden size={16} className={saved ? "fill-current" : undefined} />
-            </button>
-          )}
-          {canReply && (
-            <button
-              type="button"
-              aria-label="Reply in thread"
-              onClick={actions.onOpenThread}
-              className={ACTION}
-            >
-              <MessageSquare aria-hidden size={16} />
-            </button>
-          )}
-          {own && (
-            <>
-              <button
-                type="button"
-                aria-label="Edit message"
-                onClick={actions.onStartEdit}
-                className={ACTION}
-              >
-                <Pencil aria-hidden size={16} />
-              </button>
-              <button
-                type="button"
-                aria-label="Delete message"
-                onClick={actions.onAskDelete}
-                className={ACTION}
-              >
-                <Trash2 aria-hidden size={16} />
-              </button>
-            </>
-          )}
-        </div>
+      {!editing && (
+        <MessageActionBar
+          canReact={canReact}
+          context={{
+            row,
+            own,
+            canReply,
+            canPin,
+            pinned,
+            canSave,
+            saved,
+            settled,
+            openThread: () => actions.onOpenThread?.(),
+            togglePin: () => marks?.change("pin", row.id, !pinned),
+            toggleSave: () => marks?.change("saved", row.id, !saved),
+            copyLink: () => {},
+            startEdit: actions.onStartEdit,
+            askDelete: actions.onAskDelete,
+            // Slice 18 (AC-90, AC-88): Follow thread and Mark unread, from ThreadFollowsProvider.
+            canFollow: follows ? canFollowRow(row, follows.followed) : false,
+            following,
+            toggleFollow: () => void follows?.setFollowing(row.id, !following),
+            canMarkUnread: follows ? canMarkUnreadRow(row, follows.canMarkUnread) : false,
+            markUnread: () => void follows?.markUnread(row.id),
+            // Slice 19 (AC-94): anyone who can read it, as Save.
+            canRemind: canSave,
+            remindMe: () => setReminding(true),
+          }}
+        />
+      )}
+      {canSave && (
+        <RemindMe messageId={row.id} open={reminding} onClose={() => setReminding(false)} />
       )}
     </li>
   );
 }
-
 /** "n replies" under a parent (SCR-04, AC-20); opens the thread. */
 function ReplySummary({ row, onOpen }: { row: Row; onOpen?: () => void }) {
   if (!onOpen || row.replyCount === 0) return null;

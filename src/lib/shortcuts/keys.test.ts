@@ -99,7 +99,18 @@ describe("AC-63 · matchShortcut", () => {
 describe("AC-63 · the list of shortcuts", () => {
   it("AC-63 · lists every shortcut of the AC, each once, with a label and keys", () => {
     expect(SHORTCUTS.map((s) => s.id).sort()).toEqual(
-      ["edit-last", "list", "mark-read", "settings", "sidebar", "switcher"].sort(),
+      [
+        "edit-last",
+        "list",
+        "mark-read",
+        "settings",
+        "sidebar",
+        "switcher",
+        // Slice 19 (AC-91)
+        "bold",
+        "italic",
+        "strike",
+      ].sort(),
     );
     for (const shortcut of SHORTCUTS) {
       expect(shortcut.label.length).toBeGreaterThan(5);
@@ -111,5 +122,36 @@ describe("AC-63 · the list of shortcuts", () => {
     const switcher = SHORTCUTS.find((s) => s.id === "switcher")!;
     expect(switcher.keys).toEqual(["Ctrl", "K"]);
     expect(switcher.macKeys).toEqual(["⌘", "K"]);
+  });
+});
+
+describe("AC-91 · formatting shortcuts in the ? list", () => {
+  it("AC-91 c4 · bold, italic and strikethrough are listed with Ctrl and ⌘ keys", () => {
+    const keys = Object.fromEntries(SHORTCUTS.map((s) => [s.id, [s.keys, s.macKeys]]));
+    expect(keys.bold).toEqual([
+      ["Ctrl", "B"],
+      ["⌘", "B"],
+    ]);
+    expect(keys.italic).toEqual([
+      ["Ctrl", "I"],
+      ["⌘", "I"],
+    ]);
+    expect(keys.strike).toEqual([
+      ["Ctrl", "Shift", "X"],
+      ["⌘", "Shift", "X"],
+    ]);
+  });
+  it("AC-91 c4 · they aren't global shortcuts: outside the composer the keys do nothing here", () => {
+    const press = {
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      isComposing: false,
+      defaultPrevented: false,
+      target: null,
+    };
+    expect(matchShortcut({ ...press, key: "b" })).toBeNull();
+    expect(matchShortcut({ ...press, key: "i" })).toBeNull();
   });
 });

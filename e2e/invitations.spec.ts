@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { SEED_PASSWORD, signIn } from "./support/auth";
 import { latestMessageTo, linkIn } from "./support/mail";
+import { frameGaps, watchFrame, watchNavigationsTo } from "./support/navigation";
 import { ACME, createUser, sql, sqlValue, unique, type TestUser } from "./support/users";
 
 // Slice 4 · SCR-12 Invite people and SCR-14 Accept invitation (docs/plans/slice-4.md §3 PR 6).
@@ -123,6 +124,44 @@ test.describe("invitations @smoke", () => {
 
     await dialog.getByRole("checkbox", { name: "general" }).check();
     await expect(send).toBeEnabled();
+  });
+
+  test("AC-28 c1 · closing Invite people returns to the conversation without a blank frame", async ({
+    page,
+  }) => {
+    await signIn(page, ARJUN);
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    const dialog = await openInviteDialog(page);
+    const home = watchNavigationsTo(page, `/w/${ACME}`);
+    await watchFrame(page);
+
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    // Back in the channel Arjun came from, in one navigation: never through /w/:id, whose
+    // redirect() makes Next.js render nothing in the page's place until the channel arrives.
+    await expect(page).toHaveURL(new RegExp(`/w/${ACME}/c/${GENERAL}$`));
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(home()).toEqual([]);
+    expect(await frameGaps(page)).toBe(0);
+  });
+
+  test("AC-28 c2 · closing Invite people opened by its address goes straight to #general", async ({
+    page,
+  }) => {
+    await signIn(page, ARJUN);
+    await page.goto(`/w/${ACME}/invite`);
+    const dialog = page.getByRole("dialog", { name: "Invite people" });
+    await expect(dialog).toBeVisible();
+    const home = watchNavigationsTo(page, `/w/${ACME}`);
+    await watchFrame(page);
+
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/w/${ACME}/c/${GENERAL}$`));
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    expect(home()).toEqual([]);
+    expect(await frameGaps(page)).toBe(0);
   });
 
   test('AC-09 · an invited guest lands with only #project-x in the sidebar, no Browse and no "+"', async ({

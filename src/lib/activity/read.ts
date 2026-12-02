@@ -3,6 +3,7 @@ import type { ChannelKind, ChannelVisibility } from "@/lib/contracts/channels";
 import { mentionIds } from "@/lib/messages/parts";
 import { readDms } from "@/lib/sidebar/read";
 import type { Database } from "@/lib/supabase/database.types";
+import { mergePages } from "@/lib/timers/merge";
 import type { ActivityKind } from "./href";
 import { plainText } from "./plain";
 
@@ -24,7 +25,10 @@ export interface ActivityCursor {
 }
 
 export interface ActivityItem {
+  /** The message's id. */
   id: string;
+  /** Slice 19 (AC-94): set for a "Reminder" item, which is opened and read by this id. */
+  reminderId?: string;
   channelId: string;
   /** Set for a reply; it opens the thread of this message. */
   parentId: string | null;
@@ -53,17 +57,34 @@ export async function readActivity(
   workspaceId: string,
   cursor: ActivityCursor | null = null,
 ): Promise<ActivityPage> {
-  const { data, error } = await db.rpc("activity_feed", {
-    ws: workspaceId,
-    ...(cursor ? { p_before_at: cursor.at, p_before_id: cursor.id } : {}),
-    p_limit: ACTIVITY_PAGE + 1,
-  });
-  if (error) throw error;
-  const rows = data ?? [];
-  const page = rows.slice(0, ACTIVITY_PAGE);
-  const last = page.at(-1);
-  const next =
-    rows.length > ACTIVITY_PAGE && last ? { at: last.created_at, id: last.message_id } : null;
+  const before = cursor ? { p_before_at: cursor.at, p_before_id: cursor.id } : {};
+  // Slice 19 (AC-94, ADR-0025): "Reminder" items come from their own feed, read with the same
+  // cursor and merged by time, so activity_feed stays as it is.
+  const [feed, reminders] = await Promise.all([
+    db.rpc("activity_feed", { ws: workspaceId, ...before, p_limit: ACTIVITY_PAGE + 1 }),
+    db.rpc("reminder_feed", { ws: workspaceId, ...before, p_limit: ACTIVITY_PAGE + 1 }),
+  ]);
+  if (feed.error) throw feed.error;
+  if (reminders.error) throw reminders.error;
+  const merged = mergePages(
+    (feed.data ?? []).map((row) => ({
+      ...row,
+      at: row.created_at,
+      id: row.message_id,
+      reminder: null as string | null,
+    })),
+    (reminders.data ?? []).map((row) => ({
+      ...row,
+      kind: "reminder",
+      created_at: row.fired_at,
+      at: row.fired_at,
+      id: row.reminder_id,
+      reminder: row.reminder_id as string | null,
+    })),
+    ACTIVITY_PAGE,
+  );
+  const page = merged.items;
+  const next = merged.next;
   if (page.length === 0) return { items: [], next: null };
 
   const wanted = new Set<string>();
@@ -89,9 +110,13 @@ export async function readActivity(
       const person = byId.get(row.author_id);
       return {
         id: row.message_id,
+        ...(row.reminder ? { reminderId: row.reminder } : {}),
         channelId: row.channel_id,
         parentId: row.parent_id ?? null,
-        kind: row.kind === "mention" || row.kind === "dm" ? row.kind : "reply",
+        kind:
+          row.kind === "mention" || row.kind === "dm" || row.kind === "reminder"
+            ? row.kind
+            : "reply",
         unread: row.unread,
         createdAt: row.created_at,
         // A message of files only has no text (AC-55, Q-S12-5).
@@ -115,8 +140,12 @@ export async function readActivity(
 
 /** The unread count the sidebar starts from. */
 export async function readUnreadCount(db: Db, workspaceId: string): Promise<number> {
-  const { data } = await db.rpc("activity_unread_count", { ws: workspaceId });
-  return data ?? 0;
+  // Slice 19 (AC-94): unread "Reminder" items count too.
+  const [activity, reminders] = await Promise.all([
+    db.rpc("activity_unread_count", { ws: workspaceId }),
+    db.rpc("reminder_unread_count", { ws: workspaceId }),
+  ]);
+  return (activity.data ?? 0) + (reminders.data ?? 0);
 }
 
 /** The viewer's muted channels and conversations (own rows under RLS). */
