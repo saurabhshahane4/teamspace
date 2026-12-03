@@ -29,6 +29,6 @@ Option 2, with a drawer at tablet and a manifest only.
 
 ## Consequences
 - Every signed-in page shares one drawer, so a frame change touches every page. Desktop (≥ 1024 px) e2e tests keep clicking sidebar links directly; tests at tablet or phone width open the drawer through an `openSidebar()` helper.
-- Two new Playwright projects, `mobile` (Pixel 7, touch) and `tablet` (iPad Mini portrait), run their `@smoke` subset on pull requests and their whole suite on `main`.
+- Two new Playwright projects, `mobile` (Pixel 7, touch) and `tablet` (iPad Mini portrait), run in full on every pull request (about 20 tests; the desktop `chromium` project stays smoke-only there, through `E2E_SMOKE`), and on `main` and release branches. Running only their smoke subset on pull requests let three non-smoke tests first fail on the release branch (CI run 47077943891).
 - Emulation can't show the iOS keyboard; the `visualViewport` fallback and long-press against scrolling need a manual check on a real iPhone and Android phone, logged in the slice plan.
 - Adding offline support later is a new ADR that answers how content cached on a device respects RLS and sign-out.
