@@ -60,6 +60,7 @@ import {
 import { useSupabase } from "@/lib/realtime/provider";
 import { describeTime, schedulePresets } from "@/lib/timers/presets";
 import { useViewerTimeZone } from "@/lib/timers/zone";
+import { enterSends, matches, TOUCH_QUERY } from "@/lib/device/pointer";
 import { EmojiPicker } from "./emoji-picker";
 import { Avatar } from "./message-list";
 import { PendingFiles } from "./pending-files";
@@ -178,11 +179,14 @@ export function Composer(props: ComposerProps) {
   const [emojiList, setEmojiList] = useState<EmojiEntry[] | null>(null);
   const [emojiActive, setEmojiActive] = useState(0);
   const [tool, setTool] = useState(0);
+  // AC-106: below `tablet` the formatting toolbar is folded behind "Aa" until opened.
+  const [formatting, setFormatting] = useState(false);
   const [scheduled, setScheduled] = useState<Date | null>(null);
   const stored = encodeMentions(value, picks);
   const limit = composerLimit(stored);
   const id = field.id ?? "composer";
   const hint = `${id}-limit`;
+  const toolbarId = `${id}-formatting`;
   const listId = `${id}-mentions`;
   const emojiListId = `${id}-emoji`;
 
@@ -401,6 +405,10 @@ export function Composer(props: ComposerProps) {
       return;
     }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      // AC-106 (MR-4): on a touch screen Enter makes a new line (the default) and Send sends;
+      // Ctrl/⌘+Enter sends everywhere.
+      const ctrlOrMeta = event.ctrlKey || event.metaKey;
+      if (!enterSends({ coarse: matches(TOUCH_QUERY), ctrlOrMeta })) return;
       event.preventDefault();
       send();
       return;
@@ -466,7 +474,9 @@ export function Composer(props: ComposerProps) {
   return (
     <form
       className={
-        "relative flex flex-wrap items-end gap-200 rounded-md " +
+        // AC-106: below `tablet` the text area takes the first row and the buttons sit under it;
+        // the bottom keeps clear of the home indicator (AC-109).
+        "relative flex flex-wrap items-end gap-200 rounded-md max-tablet:items-center max-tablet:pb-safe " +
         (dragging ? "outline-2 outline-offset-2 outline-dashed outline-accent" : "")
       }
       onDragEnter={(event) => {
@@ -488,7 +498,7 @@ export function Composer(props: ComposerProps) {
     >
       {open && (
         // handoff §2 MentionMenu: highlighted row · no match.
-        <div className="absolute bottom-full left-0 z-10 mb-100 w-full max-w-sm rounded-md border border-ink-muted bg-surface p-100 shadow-modal">
+        <div className="absolute bottom-full left-0 z-10 mb-100 w-full max-w-sm rounded-md border border-ink-muted bg-surface p-100 shadow-modal max-tablet:max-h-[40dvh] max-tablet:max-w-none max-tablet:overflow-y-auto">
           {people.length === 0 ? (
             <p role="status" className="small p-200 text-ink-muted">
               No one by that name in this channel
@@ -521,7 +531,7 @@ export function Composer(props: ComposerProps) {
       )}
       {emojiOpen && (
         // AC-92: the shortcode suggestions, as the mention menu (the text area keeps focus).
-        <div className="absolute bottom-full left-0 z-10 mb-100 w-full max-w-sm rounded-md border border-ink-muted bg-surface p-100 shadow-modal">
+        <div className="absolute bottom-full left-0 z-10 mb-100 w-full max-w-sm rounded-md border border-ink-muted bg-surface p-100 shadow-modal max-tablet:max-h-[40dvh] max-tablet:max-w-none max-tablet:overflow-y-auto">
           <ul id={emojiListId} role="listbox" aria-label="Emoji suggestions">
             {emojis.map((entry, index) => (
               <li
@@ -569,13 +579,26 @@ export function Composer(props: ComposerProps) {
           event.target.value = "";
         }}
       />
-      <div className="flex w-full flex-wrap items-center gap-050">
+      <div className="flex w-full flex-wrap items-center gap-050 max-tablet:contents">
+        {/* AC-106: below `tablet` the toolbar folds behind "Aa"; its shortcuts still work. */}
+        <button
+          type="button"
+          aria-label="Formatting options"
+          aria-expanded={formatting}
+          aria-controls={toolbarId}
+          onMouseDown={(event) => event.preventDefault()} // keep the text area's selection
+          onClick={() => setFormatting((value) => !value)}
+          className="body-strong flex size-control items-center justify-center rounded-md text-ink-muted hover:text-ink aria-expanded:bg-ink-muted/15 aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus max-tablet:order-3 tablet:hidden"
+        >
+          <span aria-hidden>Aa</span>
+        </button>
         <div
+          id={toolbarId}
           role="toolbar"
           aria-label="Formatting"
           aria-controls={id}
           onKeyDown={onToolbarKeyDown}
-          className="flex flex-wrap items-center gap-050"
+          className={`flex flex-wrap items-center gap-050 max-tablet:order-2 max-tablet:basis-full ${formatting ? "" : "max-tablet:hidden"}`}
         >
           {FORMATS.map((which, index) => {
             const { icon: Icon, keys } = TOOLS[which];
@@ -598,13 +621,15 @@ export function Composer(props: ComposerProps) {
             );
           })}
         </div>
-        <EmojiPicker onPick={insertPicked} />
+        <span className="flex max-tablet:order-3">
+          <EmojiPicker onPick={insertPicked} />
+        </span>
       </div>
       <button
         type="button"
         aria-label="Attach files"
         onClick={() => picker.current?.click()}
-        className="flex size-control items-center justify-center rounded-md border border-ink-muted text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        className="flex size-control items-center justify-center rounded-md border border-ink-muted text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus max-tablet:order-3"
       >
         <Paperclip aria-hidden size={16} />
       </button>
@@ -643,9 +668,10 @@ export function Composer(props: ComposerProps) {
         }
         aria-invalid={limit.over || undefined}
         aria-describedby={limit.counter || error || files.busy ? hint : undefined}
-        className="body min-h-input flex-1 resize-none rounded-md border border-ink-muted bg-surface p-200 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        data-composer-input
+        className="body min-h-input flex-1 resize-none rounded-md border border-ink-muted bg-surface p-200 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus max-tablet:order-1 max-tablet:basis-full"
       />
-      <span className="flex items-stretch">
+      <span className="flex items-stretch max-tablet:order-3 max-tablet:ml-auto">
         <button
           type="submit"
           disabled={!canSend}
@@ -670,7 +696,7 @@ export function Composer(props: ComposerProps) {
         </TimeMenu>
       </span>
       {scheduled && (
-        <p role="status" className="small w-full text-ink-muted">
+        <p role="status" className="small w-full text-ink-muted max-tablet:order-4">
           Scheduled for {describeTime(scheduled, zone)}.{" "}
           {workspaceId && (
             <Link
@@ -686,7 +712,7 @@ export function Composer(props: ComposerProps) {
         <p
           id={hint}
           aria-live="polite"
-          className={`small w-full ${limit.over || error ? "text-danger" : "text-ink-muted"}`}
+          className={`small w-full max-tablet:order-4 ${limit.over || error ? "text-danger" : "text-ink-muted"}`}
         >
           {error && <span>{error} </span>}
           {limit.counter}

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
@@ -9,6 +9,7 @@ import {
   parseDensity,
   parseTheme,
 } from "@/lib/settings/theme";
+import { themeColors, VIEWPORT } from "@/lib/device/theme-color";
 import { themeScript } from "./theme-script";
 
 // ADR-0011 (A18): next/font downloads IBM Plex at build time and serves it from our own domain.
@@ -32,6 +33,15 @@ export const metadata: Metadata = {
   title: "teamspace",
   description: "Team messaging with channels, threads, mentions and strict access rules.",
 };
+
+/**
+ * AC-109 (ADR-0028): `viewport-fit=cover` for the safe areas, the keyboard resizing the content
+ * (AC-106), and the browser's colour from the `chrome` token for the person's theme (ADR-0021).
+ */
+export async function generateViewport(): Promise<Viewport> {
+  const store = await cookies();
+  return { ...VIEWPORT, themeColor: themeColors(parseTheme(store.get(THEME_COOKIE)?.value)) };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // ADR-0021: the person's choice is mirrored in cookies, so a chosen Light or Dark is written into

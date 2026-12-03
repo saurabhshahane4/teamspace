@@ -52,18 +52,15 @@ export function AppRail({
 }
 
 /**
- * AC-82 at narrow widths: the rail's links in a row at the top of the sidebar area, above the
- * "Channels" menu (the rail itself is hidden below `tablet`).
+ * AC-103 · the rail's links in the narrow sidebar drawer (SCR-22): one row per RAIL_ENTRIES entry,
+ * with its unread mark, above the channel list (the rail itself is hidden below `tablet`).
  */
-export function NarrowRail({ workspaceId }: { workspaceId: string }) {
+export function RailLinks({ workspaceId }: { workspaceId: string }) {
   const pathname = usePathname();
   const marks = useRailMarks();
   return (
-    <nav aria-label="Workspace" data-narrow-rail className="bg-sidebar px-300 pt-200 tablet:hidden">
-      {/* Wraps rather than overflowing: with marks (counts, dots) the five entries are wider than
-        360 px, and an entry pushed past the nav sat outside its `sidebar` background (axe
-        color-contrast, Slice 20 CI). */}
-      <ul className="flex flex-wrap gap-x-200 gap-y-100">
+    <nav aria-label="Workspace" data-drawer-rail className="px-300 pt-100">
+      <ul className="flex flex-col gap-100">
         {RAIL_ENTRIES.map((entry) => (
           <li key={entry.id}>
             <RailLink
@@ -102,15 +99,13 @@ function RailLink({
       aria-current={active ? "page" : undefined}
       data-rail-entry={entry.id}
       className={`relative flex items-center rounded-lg text-sidebar-text hover:bg-sidebar-hover hover:text-sidebar-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text ${
-        layout === "column"
-          ? "micro flex-col gap-050 px-100 py-100"
-          : "small h-control gap-100 px-200"
+        layout === "column" ? "micro flex-col gap-050 px-100 py-100" : "body h-row gap-150 px-200"
       }`}
     >
       <span
         className={`relative flex ${layout === "column" ? "size-control-sm items-center justify-center" : ""}`}
       >
-        <Icon aria-hidden size={layout === "column" ? 18 : 14} />
+        <Icon aria-hidden size={layout === "column" ? 18 : 16} />
         {mark?.kind === "dot" && (
           <span
             aria-hidden
@@ -125,7 +120,7 @@ function RailLink({
         <span
           data-rail-mark="count"
           className={`rounded-pill bg-badge-bg px-100 caption text-badge-text ${
-            layout === "column" ? "absolute top-050 right-050" : ""
+            layout === "column" ? "absolute top-050 right-050" : "ml-auto"
           }`}
         >
           {formatCount(mark.count)}

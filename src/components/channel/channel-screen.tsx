@@ -51,7 +51,7 @@ import { MessageList, type Row } from "./message-list";
 import { ChannelNotFound } from "./not-found";
 import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
-import { ProfileMenu } from "@/components/workspace/profile-menu";
+import { AppBarTitle } from "@/components/workspace/sidebar-drawer";
 import { StarButton } from "@/components/sidebar/star-button";
 import { useToast } from "@/components/toast/toast-provider";
 
@@ -815,7 +815,8 @@ export function ChannelScreen(props: ChannelScreenProps) {
           <p className="body-strong bg-ink px-400 py-200 text-center text-surface">Reconnecting…</p>
         )}
       </div>
-      {/* AC-81: one row: who or what this is on the left; pins, mute and the avatar on the right. */}
+      {/* AC-81: one row: who or what this is on the left; pins and mute on the right (the avatar is
+      in the top bar, or the app bar below `tablet`, AC-103). */}
       <header className="flex h-header items-center justify-between gap-300 border-b border-ink-muted px-400">
         {view ? (
           <ConversationIdentity
@@ -885,9 +886,10 @@ export function ChannelScreen(props: ChannelScreenProps) {
               </button>
             </>
           )}
-          <ProfileMenu />
         </div>
       </header>
+      {/* AC-103: the narrow app bar names the conversation (the avatar is there too, SCR-22). */}
+      {view && <AppBarTitle title={view.kind === "channel" ? `#${view.name}` : view.name} />}
       {view && readable && (
         <PinsDialog
           workspaceId={workspaceId}

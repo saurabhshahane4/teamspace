@@ -4,7 +4,6 @@ import { ArrowLeft, Bell, Palette, Settings, Shield, User, Users, Building2 } fr
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { ProfileMenu } from "@/components/workspace/profile-menu";
 import { useReturnTo } from "@/lib/navigation/provider";
 
 const SECTIONS = [
@@ -52,10 +51,6 @@ export function SettingsFrame({
           <Settings aria-hidden size={16} />
           Settings
         </p>
-        {/* SCR-02/SCR-10: the header avatar (presence, do-not-disturb mark, profile menu) stays. */}
-        <div className="ml-auto">
-          <ProfileMenu />
-        </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col tablet:flex-row">
         <nav

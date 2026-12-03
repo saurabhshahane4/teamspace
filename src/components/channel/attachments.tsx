@@ -107,6 +107,7 @@ function ImageViewer({ file, onClose }: { file: Attachment; onClose: () => void 
 
   return (
     <dialog
+      data-sheet="full"
       ref={dialog}
       aria-labelledby="viewer-title"
       onClose={onClose}

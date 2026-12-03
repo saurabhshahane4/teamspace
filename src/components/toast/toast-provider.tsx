@@ -86,7 +86,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
         }}
-        className="pointer-events-none fixed inset-x-400 top-1200 z-50 flex flex-col items-center gap-200 tablet:top-auto tablet:right-auto tablet:bottom-400 tablet:items-start"
+        className="pointer-events-none fixed inset-x-400 top-[calc(var(--size-appbar)+env(safe-area-inset-top,0px)+var(--space-200))] z-50 flex flex-col items-center gap-200 tablet:top-auto tablet:right-auto tablet:bottom-[max(var(--space-400),env(safe-area-inset-bottom,0px))] tablet:items-start"
       >
         {/* Polite, and always in the page, so each new toast is read once. */}
         <p role="status" className="sr-only">

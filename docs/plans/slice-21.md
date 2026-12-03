@@ -1,6 +1,6 @@
 # Slice 21 · Mobile and responsive — plan
 
-Status: **approved, building** (2026-12-03). The owner approved the plan and delegated the open questions; the spec is in the Slice 21 spec PR. Builds on `dev` at 535ceff, which includes Slice 20.
+Status: **built, in review** (2026-12-03). The owner approved the plan and delegated the open questions. Spec: PR #93; build: PR #94 (CI green). The manual device check is still to do, on staging. Builds on `dev` at 535ceff, which includes Slice 20.
 Spec: PRD v1.7 §3.3d and §4.21, US-39, AC-103 to AC-109, ADR-0028, decisions.md §10 (MR-1 to MR-8).
 
 ## 1. Goal
@@ -115,6 +115,21 @@ The spec already sets responsive rules (handoff §5, ADR-0012, screens.md "Respo
 | MR-7 | Breakpoints | **Keep 768 and 1024 (ADR-0012).** Add a `touch` variant (`@media (pointer: coarse)`) for touch-only rules. | No token changes are needed. Size depends on width; touch behaviour depends on the input device. |
 | MR-8 | Does "responsiveness" mean speed? | **Not in this slice.** | Tap feedback and the delay fix are in AC-108. A performance pass (bundle size, INP, list virtualisation) would be measured first and get its own plan. |
 
+### Decided while building (3 December 2026)
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| MR-9 | New tokens? | **Two size tokens:** `size-touch` (44) and `size-appbar` (48). Breakpoints don't change (MR-7). | Targets and the app bar need one source of truth; no hand-written sizes |
+| MR-10 | A touch tablet (768–1023 px) has no hover. How does it reach a message's actions? | **On any touch screen, as on a phone:** the More actions button, the action sheet and long-press (AC-105). Desktop density otherwise stays. | The hover bar can't be reached by touch; AC-108 asks for a tap equivalent of anything on hover |
+| MR-11 | How are 44 px targets enforced? | **One zero-specificity rule below `tablet`** in globals.css (buttons, links that aren't inline, menu items, options, tabs, switches), not class by class. A name inside a line of text keeps its height and gets a 44 px `hit-area`. | Every control is covered, including future ones; inline links keep WCAG 2.5.8's exception |
+| MR-12 | 16 px only in the composer? | **Every text field on a touch screen** (search, dialogs, settings) is 16 px. | iOS zooms on any field under 16 px, not only the composer |
+| MR-13 | A tablet with a keyboard reports a coarse pointer, so Enter makes a new line. | **Ctrl/⌘+Enter sends on every device.** | Keeps a one-key send for keyboard users on touch devices |
+| MR-14 | Mention and emoji suggestions as bottom sheets? | **No: they stay above the composer, full width,** scrolling within 40 % of the height. The emoji picker (a button) is a bottom sheet. | While typing, the keyboard is open; a bottom sheet would sit under it |
+| MR-15 | The tablet project's browser | **Chromium with the iPad Mini's size and touch.** WebKit is covered by the manual device check. | CI installs only Chromium; the frame rules are the same in both |
+| MR-16 | Which colour is `theme-color`? | **The `chrome` token,** following a chosen Light or Dark (ADR-0021), per colour scheme for Match system. | It is the colour of the bar the browser's UI sits next to |
+| MR-17 | Where does focus go after picking a destination in the drawer? | **The new page's heading** (`h1`, focusable with `tabindex=-1`). Esc, the scrim and Close return it to the menu button. | A screen reader starts at the conversation that was picked |
+| MR-18 | The page-header bars that only held the narrow avatar | **Hidden below `tablet`;** unchanged from `tablet` up. The settings header's avatar goes (the app bar or the top bar has it). | One avatar on screen at a time; no empty 49 px bar on a phone |
+
 ## 5. Work plan
 
 ### 5.1 Spec pull request (first)
@@ -178,4 +193,24 @@ The spec already sets responsive rules (handoff §5, ADR-0012, screens.md "Respo
 
 ## 8. Results
 
-(to be filled in after the build)
+Built unattended on `slice-21/mobile` (PR #94), on top of the spec PR (#93). Local runs (macOS, git worktree sharing the owner's local Supabase, so no database or browser runs here):
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check`, `pnpm check:service-role` | pass |
+| `pnpm test` | 91 files, 793 tests, pass (new: `device` 8, `touch` 16; `message-menu-items` +3) |
+| `pnpm build` | pass; `/manifest.webmanifest`, `/icon/192`, `/icon/512` and `/apple-icon` are static |
+| `pnpm trace` | pass; AC-103 to AC-109 done |
+| `supabase test db`, `pnpm test:integration`, `pnpm db:check-rls`, `pnpm test:e2e` | CI on the pull request (below) |
+
+CI on PR #94:
+
+| Run | Commit | Result |
+|---|---|---|
+| 47061778184 | d044ed6 | Cancelled by the next pushes (74f2fd0, 5fccbb9) |
+| 47062004787 | 5fccbb9 | Lint/unit and database pass; e2e 271 passed, 5 failed, 4 flaky. Real: `header [data-dnd]`.first() found the hidden app bar (it came before the top bar in the page; AC-54, AC-67 tests); at 360 px choosing Edit from the action sheet unmounted the bar before the dialog's close event, so the sheet came back over the next click (messages a11y at 360); the phone test counted "More reactions" among the six quick reactions. Flaky (known): AC-11 member count, SCR-05 axe at 360 and two AC-27 tests timing out on rate-limited posts to #general. Fixed in 079b02b |
+| 47067183349 | 079b02b | **Pass.** Lint, types, tokens, unit; database; e2e smoke 277 passed (incl. the 7 `mobile` and `tablet` smoke tests), 7 skipped (those tests in the `chromium` project), 3 flaky on retry and unrelated (AC-14 c4, AC-58 status expiry, AC-94 reminder timer) |
+
+The full suite (every `mobile.spec.ts` and `tablet.spec.ts` test, and every test at 360 px) runs on the release branch before `main`, as after release #88.
+
+**Manual device check (to do on staging):** a real iPhone (Safari) and an Android phone (Chrome): the composer above the keyboard (the `visualViewport` fallback on iOS), long-press against scrolling and text selection, swipe to close the drawer, safe areas in portrait and landscape, add to home screen (icon, standalone, theme colour), and an iPad (WebKit; the `tablet` project runs Chromium, MR-15).

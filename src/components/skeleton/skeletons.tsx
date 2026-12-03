@@ -11,12 +11,12 @@ function Status({ label }: { label: string }) {
   return <span className="sr-only">{label}</span>;
 }
 
-/** The sidebar column, as the page's ChannelSidebar draws it from `tablet` up. */
+/** The sidebar column, as the page's ChannelSidebar draws it from `desktop` up (AC-104). */
 export function SidebarSkeleton() {
   return (
     <div
       aria-hidden
-      className="hidden w-sidebar shrink-0 flex-col gap-200 bg-sidebar p-300 tablet:flex"
+      className="hidden w-sidebar shrink-0 flex-col gap-200 bg-sidebar p-300 desktop:flex"
     >
       {Array.from({ length: 9 }, (_, n) => (
         <span

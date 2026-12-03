@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { ActivityScreen } from "@/components/activity/activity-screen";
 import { ChannelNotFound } from "@/components/channel/not-found";
-import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
-import { ProfileMenu } from "@/components/workspace/profile-menu";
+import { ChannelSidebar } from "@/components/sidebar/channel-sidebar";
 import { readActivity, type ActivityPage } from "@/lib/activity/read";
 import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
@@ -63,10 +62,7 @@ export default async function ActivityPageRoute({
     <div className="flex min-h-0 flex-1">
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <NarrowChannelMenu {...nav} />
-        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <ProfileMenu />
-        </header>
+        <header className="hidden h-header items-center justify-end gap-300 border-b border-ink-muted px-400 tablet:flex" />
         {role.data ? (
           <ActivityScreen workspaceId={workspaceId} initial={initial} initialFailed={failed} />
         ) : (

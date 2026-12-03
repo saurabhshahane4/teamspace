@@ -14,6 +14,7 @@ import {
 } from "./support/polish";
 import { createUser, type TestUser } from "./support/users";
 import { signInAs } from "./support/join-requests";
+import { openSidebar } from "./support/mobile";
 
 // Slice 9 · direct messages (docs/plans/slice-9.md §3.4; AC-42 to AC-45). Each test makes its own
 // users: the seed users share the posting rate limit and read state across workers.
@@ -288,7 +289,8 @@ test.describe("direct messages @smoke", () => {
 
       // The New message dialog, with someone chosen.
       await a.page.goto(`/w/${WORKSPACE}`);
-      if (width < 768) await a.page.locator("summary", { hasText: "Channels" }).click();
+      // AC-103: below `desktop` the sidebar (and its New message button) is in the drawer.
+      await openSidebar(a.page);
       await newMessage(a.page).click();
       await dialog(a.page, "New message").getByRole("combobox", { name: "To" }).fill(b.name);
       await expect(

@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { ProfileMenu } from "./profile-menu";
+import { MenuButton } from "./sidebar-drawer";
 
 const noSubscription = () => () => {};
 const isApple = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -30,7 +31,10 @@ export function TopBar({
       data-top-bar
       className="hidden h-topbar shrink-0 items-center gap-300 px-400 tablet:grid tablet:grid-cols-[1fr_minmax(0,36rem)_1fr]"
     >
-      <span aria-hidden />
+      {/* AC-104: from `tablet` to `desktop` the sidebar is a drawer, opened from here. */}
+      <div className="flex items-center">
+        <MenuButton className="hidden tablet:flex desktop:hidden" />
+      </div>
       {/* The name comes from the visible text ("Search Acme"); the shortcut hint is decorative. */}
       <Link
         href={`/w/${workspaceId}/search`}

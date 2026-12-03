@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn } from "./support/auth";
+import { openSidebar } from "./support/mobile";
 
 // Slice 3 · create, browse, preview and header (docs/plans/slice-3.md §3 PR 4).
 // Every channel a test creates carries a random suffix, so reruns and parallel workers never
@@ -47,11 +48,10 @@ function markDeleted(channelId: string) {
   ]);
 }
 
-/** Opens SCR-07 from the sidebar "+" (behind the "Channels" disclosure on narrow screens). */
+/** Opens SCR-07 from the sidebar "+" (in the sidebar drawer below `desktop`, AC-103). */
 async function openCreate(page: Page) {
-  const narrow = page.getByText("Channels", { exact: true }).and(page.locator("summary"));
-  if (await narrow.isVisible()) await narrow.click();
-  await page.getByRole("button", { name: "Create a channel" }).click();
+  const sidebar = await openSidebar(page);
+  await sidebar.getByRole("button", { name: "Create a channel" }).click();
   const dialog = page.getByRole("dialog", { name: "Create a channel" });
   await expect(dialog).toBeVisible();
   return dialog;

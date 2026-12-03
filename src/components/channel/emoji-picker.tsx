@@ -2,6 +2,7 @@
 
 import { Smile } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { matches, NARROW_QUERY } from "@/lib/device/pointer";
 import { loadEmoji, matchEmoji, type EmojiEntry } from "@/lib/emoji/shortcodes";
 
 // AC-92 · the composer's emoji picker (docs/screens.md SCR-04 "Emoji picker"). A popover with a
@@ -11,9 +12,18 @@ import { loadEmoji, matchEmoji, type EmojiEntry } from "@/lib/emoji/shortcodes";
 // a screen reader reads "party popper, :tada:". Standard Unicode emoji only (Q-S19-8).
 
 const COLUMNS = 8;
+/** AC-107, AC-108: below `tablet` the picker is a bottom sheet of 44 px cells, six to a row. */
+const NARROW_COLUMNS = 6;
 const SHOWN = 64;
 
-export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
+export function EmojiPicker({
+  onPick,
+  label = "Insert emoji",
+}: {
+  onPick: (emoji: string) => void;
+  /** The button's name: "Insert emoji" in the composer, "More reactions" in the action sheet (AC-105). */
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<EmojiEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -67,11 +77,12 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
       return;
     }
     if (shown.length === 0) return;
+    const columns = matches(NARROW_QUERY) ? NARROW_COLUMNS : COLUMNS;
     const step: Record<string, number> = {
       ArrowRight: 1,
       ArrowLeft: -1,
-      ArrowDown: COLUMNS,
-      ArrowUp: -COLUMNS,
+      ArrowDown: columns,
+      ArrowUp: -columns,
     };
     if (event.key in step) {
       event.preventDefault();
@@ -89,7 +100,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
       <button
         ref={trigger}
         type="button"
-        aria-label="Insert emoji"
+        aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
         onMouseDown={(event) => event.preventDefault()} // keep the text area's selection
@@ -102,7 +113,8 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
         <div
           role="dialog"
           aria-label="Emoji"
-          className="absolute bottom-full left-0 z-30 mb-100 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-ink-muted bg-surface p-200 shadow-modal"
+          data-picker-sheet
+          className="absolute bottom-full left-0 z-30 mb-100 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-ink-muted bg-surface p-200 shadow-modal max-tablet:fixed max-tablet:inset-x-0 max-tablet:top-auto max-tablet:bottom-0 max-tablet:mb-0 max-tablet:w-full max-tablet:max-w-none max-tablet:rounded-t-xl max-tablet:rounded-b-none max-tablet:pb-[max(var(--space-200),env(safe-area-inset-bottom,0px))]"
         >
           <label htmlFor={searchId} className="sr-only">
             Search emoji
@@ -144,7 +156,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
             id={listId}
             role="listbox"
             aria-label="Emoji"
-            className="grid max-h-48 grid-cols-8 gap-050 overflow-y-auto"
+            className="grid max-h-48 grid-cols-8 gap-050 overflow-y-auto max-tablet:max-h-[40dvh] max-tablet:grid-cols-6"
           >
             {shown.map((entry, index) => (
               <li

@@ -103,6 +103,7 @@ export function MembersSettings({
       )}
 
       <dialog
+        data-sheet="bottom"
         ref={dialog}
         aria-labelledby={`${id}-confirm`}
         onClose={() => setConfirming(null)}

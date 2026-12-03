@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { ChannelNotFound } from "@/components/channel/not-found";
 import { SavedScreen } from "@/components/saved/saved-screen";
-import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
-import { ProfileMenu } from "@/components/workspace/profile-menu";
+import { ChannelSidebar } from "@/components/sidebar/channel-sidebar";
 import { readSaved, type SavedPage } from "@/lib/saved/read";
 import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
@@ -61,10 +60,7 @@ export default async function SavedPageRoute({ params }: PageProps<"/w/[workspac
     <div className="flex min-h-0 flex-1">
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <NarrowChannelMenu {...nav} />
-        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <ProfileMenu />
-        </header>
+        <header className="hidden h-header items-center justify-end gap-300 border-b border-ink-muted px-400 tablet:flex" />
         {role.data ? (
           <SavedScreen
             workspaceId={workspaceId}
