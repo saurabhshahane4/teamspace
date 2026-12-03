@@ -100,12 +100,12 @@ PRD v1.8, screens.md (SCR-01, SCR-11, SCR-22, SCR-23 to SCR-25, AC coverage), ha
 
 ### 5.2 Pure functions (unit-tested first)
 
-- `src/lib/navigation/tabs.ts`: `TABS`, `tabOf(pathname, ws)`, `isTabRoot`, `backTarget(lastTab, ws)` and the tab store.
+- `src/lib/navigation/tabs.ts`: `TABS`, `tabHref`, `tabOf(pathname, ws)`, `recordTab` and `backTarget(visits, ws)`; the store and `useBackToTab` live in `provider.tsx`.
+- `matchesFilter(title, query)`: "Find a DM".
 - `dmTabCount(unread, mentions, muted, dmIds)` for the DMs mark.
-- `dmPreview(...)`: the preview line ("You: ", @Name, "Attachment") from `plainText`.
+- `previewLine(...)`: the preview line ("You: ", @Name, "Attachment") from `plainText`.
 - `shortWhen(date, now)`: the DMs tab's time label.
 - `keyboardOpen(...)`: a focused text field on a coarse pointer.
-- `pageTitle` learns the new tab segments.
 
 ### 5.3 Components
 
@@ -113,7 +113,7 @@ PRD v1.8, screens.md (SCR-01, SCR-11, SCR-22, SCR-23 to SCR-25, AC coverage), ha
 |---|---|
 | `TabBar`; the app bar's Back; the frame hides the app bar on tab roots | `src/components/workspace/tab-bar.tsx`, `mobile-app-bar.tsx`, `src/app/w/[workspaceId]/layout.tsx` |
 | Drawer at tablet only (no rail links inside) | `sidebar-drawer.tsx`, `app-rail.tsx` |
-| Live counts for the tab pages | `src/components/unreads/catch-up-frame.tsx` (shared `LiveCountsFrame`) |
+| Live counts for the tab pages | `src/components/unreads/live-counts.tsx` (`LiveCounts`, `readSidebarFrame`, shared with `catch-up-frame.tsx`), `src/components/home/tab-frame.tsx` |
 | Home tab | `src/app/w/[workspaceId]/home/page.tsx`, `src/components/home/home-screen.tsx`, `channel-sidebar.tsx` (`entries` prop), `globals.css` (`[data-surface-list]`) |
 | DMs tab | `src/app/w/[workspaceId]/dms/page.tsx`, `src/components/dm/dms-screen.tsx`, `src/lib/sidebar/previews.ts` |
 | Activity tab | `activity-screen.tsx` (phone title) |

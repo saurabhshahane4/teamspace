@@ -219,7 +219,7 @@ test.describe("phone tabs", () => {
     await b.page.goto(tabPath("dms"));
     await ready(b.page);
     await expect(b.page.getByRole("heading", { level: 1, name: "Direct messages" })).toBeVisible();
-    await expect(b.page.getByText("No direct messages yet")).toBeVisible();
+    await expect(b.page.locator("[data-dms]").getByText("No direct messages yet")).toBeVisible();
     await expect(tabMark(b.page, "DMs")).toHaveCount(0);
 
     const dm = await startDm(a.page, b.user.id);
