@@ -39,6 +39,7 @@
 | SCR-19 | Unreads | Main area | Slice 18 | US-34 | — |
 | SCR-20 | Threads | Main area | Slice 18 | US-35 | — |
 | SCR-21 | Scheduled (messages and reminders) | Main area | Slice 19 | US-37 | — |
+| SCR-22 | Narrow app bar + sidebar drawer | App frame (below `desktop`) | Slice 21 | US-39 | — |
 
 Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar sections), SCR-04 and SCR-05 (grouping, date dividers, action bar, header) and SCR-09 (header).
 
@@ -97,7 +98,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Rail: Activity unread | Unread activity items | A `badge-bg` count on the Activity icon ("99+" above 99), hidden text " unread"; live on every page | AC-82, AC-51 |
 | Rail: Saved | Always | No mark: saved items are never unread (Q-S16-6) | AC-82 |
 | Top bar search | The field is clicked or activated | SCR-08 opens; Ctrl/⌘+K still opens the quick switcher (AC-63, Q-S16-4) | AC-82 |
-| Narrow frame | Below `tablet` (Slice 16) | No top bar or rail; the rail's links sit in a row (icon and label) at the top of the window, above the "Channels" menu (Q-S16-9); the page header keeps the avatar | AC-82 |
+| Narrow frame | Below `tablet` (Slice 16; replaced in Slice 21) | No top bar or rail; the SCR-22 app bar and drawer stand in. (Slice 16's row of rail links above a "Channels" menu, Q-S16-9, is removed by AC-103) | AC-82, AC-103 |
 | Starred | The person starred at least one conversation | A "Starred" section at the top of the sections, above their own sections and Channels; starred rows are no longer in Channels, Direct messages or a personal section | AC-84 |
 | Collapsed section | The person collapsed a section (any of them) | Chevron right, `aria-expanded="false"`; the section shows only the open conversation and any with unread mentions (with their badges), plus hidden text "n more in <section>, collapsed". The same on a reload, in another tab (live, `sidebar.changed`) and on another device | AC-83 |
 | Personal section | The person made one ("New section", or "Move to… › New section…") | Its heading among the sections; empty until something is moved in. Rename and Delete under "Options for section <name>"; Delete asks "Delete <name>?" ("Its conversations go back to Channels and Direct messages. Nobody else is affected.") | AC-85 |
@@ -118,7 +119,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 
 - **ACs covered:** AC-03, AC-09, AC-10, AC-12, AC-23, AC-26, AC-27, AC-62, AC-63, AC-82, AC-83, AC-84, AC-85, AC-100, AC-101
 - **Components:** sidebar, channel-list-item, unread-badge, avatar, button, banner, empty-state, app-rail, top-bar, toast, skeleton
-- **Responsive:** `tablet` and up → top bar, app rail and the window with the sidebar; narrow → sidebar behind a menu button with the rail's links in a row above it, main area full width.
+- **Responsive:** `desktop` and up → top bar, app rail and the window with the fixed sidebar; `tablet` (768–1023 px) → top bar with a menu button at its left, app rail and the window; the sidebar is the drawer of SCR-22 (AC-104); narrow → the app bar and drawer of SCR-22, main area full width, no rail row and no "Channels" disclosure (AC-103, Slice 21).
 
 ### SCR-03 · Create workspace
 
@@ -233,7 +234,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 
 - **ACs covered:** AC-06, AC-07, AC-11, AC-12, AC-13, AC-14 (1, 4, 5, 6), AC-15, AC-16, AC-17, AC-18, AC-19, AC-22, AC-24, AC-25, AC-27, AC-31, AC-32, AC-33, AC-36, AC-37, AC-41, AC-46, AC-47, AC-55, AC-56, AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-64, AC-78, AC-79, AC-80, AC-81, AC-95, AC-96, AC-97, AC-98, AC-99, AC-100, AC-101, AC-102
 - **Components:** channel-header, message-row, message-action-bar, menu, composer, avatar, typing-indicator, divider, date-divider, button, modal, empty-state, toast
-- **Responsive:** narrow → the header keeps one row (name, members, pins, mute, avatar; the topic is hidden); composer fixed at the bottom; the action bar is always shown with Add reaction and More actions (Slice 16).
+- **Responsive:** narrow → the header keeps one row (name, members, pins, mute; the topic is hidden; the avatar is in the SCR-22 app bar); composer fixed at the bottom above the on-screen keyboard and the home indicator, 16 px text on touch screens, Enter makes a new line on touch screens, the formatting toolbar folded behind "Aa" (AC-106). No permanent action bar: each message has one "More actions" button (44 px hit area), and a 500 ms press on the message opens the same bottom action sheet: 6 quick reactions, the emoji picker, then the allowed More menu items (AC-105). Dialogs and pickers open as sheets (AC-107); every tapped control is at least 44 px (AC-108).
 
 ### SCR-05 · Thread panel
 
@@ -259,7 +260,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 
 - **ACs covered:** AC-14 (1), AC-20, AC-21, AC-22, AC-23, AC-36, AC-46, AC-47, AC-55, AC-56, AC-62, AC-63, AC-78, AC-79, AC-80, AC-96, AC-99, AC-101, AC-102
 - **Components:** thread-panel, message-row, composer, avatar, empty-state
-- **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button.
+- **Responsive:** desktop → beside the channel; tablet → overlay over the channel; narrow → full screen with a back button (no swipe back, MR-3); its composer and messages follow SCR-04's narrow rules (AC-105, AC-106).
 
 ### SCR-06 · Channel members + settings
 
@@ -369,7 +370,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 
 - **ACs covered:** AC-48, AC-49 (opening), AC-07, AC-21, AC-45 (what never appears)
 - **Components:** input, button, avatar, channel-list-item (icons), empty-state, inline-error
-- **Responsive:** one column at all widths; the field and button stack below `tablet`; result rows wrap the snippet; the "Search" sidebar link is in the narrow channel menu.
+- **Responsive:** one column at all widths; the field and button stack below `tablet`; result rows wrap the snippet; the Search button is in the SCR-22 app bar.
 - **Not live:** the list is a snapshot of when it was read; a message posted or deleted later changes it on the next search.
 
 ### SCR-09 · Direct messages
@@ -477,7 +478,7 @@ The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, botto
 
 - **ACs covered:** AC-51, AC-52 (prompt and switch), AC-53 (muted items), AC-07, AC-21, AC-45 (what never appears)
 - **Components:** button, banner, avatar, empty-state, inline-error, channel-list-item (icons), switch
-- **Responsive:** one column at all widths; rows wrap the excerpt; the switch moves under the heading below `tablet`; the "Activity" link is in the narrow channel menu.
+- **Responsive:** one column at all widths; rows wrap the excerpt; the switch moves under the heading below `tablet`; the "Activity" entry is in the SCR-22 drawer.
 
 ### SCR-12 · Invite people (admin)
 
@@ -580,7 +581,7 @@ The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, botto
 
 - **ACs covered:** AC-61, AC-49
 - **Components:** page, message excerpt row, avatar, empty-state, button
-- **Responsive:** one column; the sidebar sits behind "Channels" below `tablet` (the SCR-02 frame).
+- **Responsive:** one column; the sidebar is in the SCR-22 drawer below `desktop`.
 
 ### SCR-17 · Profile card
 
@@ -657,7 +658,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 - **ACs covered:** AC-86, AC-101 (loading), AC-89 (the entry), AC-53 (muted), AC-07, AC-21, AC-45 (what never appears)
 - **Components:** button, badge, avatar, empty-state, inline-error, channel-list-item (icons)
-- **Responsive:** one column at all widths, max 2xl wide; the heading row wraps, with "Mark as read" at its end; "Mark all as read" wraps under the heading below `tablet`. The Unreads entry is in the narrow channel menu.
+- **Responsive:** one column at all widths, max 2xl wide; the heading row wraps, with "Mark as read" at its end; "Mark all as read" wraps under the heading below `tablet`. The Unreads entry is in the SCR-22 drawer.
 
 ### SCR-20 · Threads (Slice 18)
 
@@ -690,7 +691,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 - **ACs covered:** AC-87, AC-90, AC-101 (loading), AC-88 (Mark unread on SCR-04), AC-89 (the entry), AC-51, AC-52 (follows decide reply items and notifications), AC-21, AC-53
 - **Components:** button, composer, avatar, empty-state, inline-error, badge
-- **Responsive:** one column at all widths, max 2xl wide; each card's top row wraps, with Open thread and Unfollow at its end; the composer is full width. The Threads entry is in the narrow channel menu.
+- **Responsive:** one column at all widths, max 2xl wide; each card's top row wraps, with Open thread and Unfollow at its end; the composer is full width. The Threads entry is in the SCR-22 drawer.
 
 ### SCR-21 · Scheduled (Slice 19)
 
@@ -714,7 +715,29 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 - **ACs covered:** AC-93, AC-94, AC-59, AC-49, AC-100 (the schedule and reminder toasts), AC-101 (loading)
 - **Components:** page, excerpt row, button, menu (shared with SCR-04), empty-state
-- **Responsive:** one column; buttons wrap below the text; the sidebar sits behind "Channels" below `tablet` (the SCR-02 frame).
+- **Responsive:** one column; buttons wrap below the text; the sidebar is in the SCR-22 drawer below `desktop`.
+
+### SCR-22 · Narrow app bar + sidebar drawer (Slice 21)
+
+- **Purpose:** Move around the workspace with one thumb on a phone or tablet (AC-103, AC-104).
+- **Entry points:** every signed-in page below `desktop` (1024 px).
+- **Key elements:**
+  - **App bar** (below `tablet` only; 48 px, `surface`, a bottom border, padded by the top safe area): a **menu button** (lucide `Menu`, 44 px, "Open sidebar"; a dot when another conversation has unread messages, a count badge when any of those are mentions, hidden text "unread" or "n mentions") · the page's **title** (`title`, ellipsised: `#general`, a conversation's names, "Activity", "Saved", "Unreads", "Threads", "Scheduled", "Search", "Settings", "Browse channels") · a **Search** button (lucide `Search`, 44 px; opens SCR-08) · the **avatar** with presence (44 px hit area; opens SCR-10).
+  - **Tablet menu button** (768–1023 px): the same menu button at the left of the top bar, before the workspace name.
+  - **Drawer**: a modal `dialog` labelled "Sidebar", sliding in from the left (85 % wide, at most 320 px, full height, padded by the safe areas) over a scrim. It holds the workspace name and a "Close sidebar" button (lucide `X`), the rail entries (Home, Activity, Unreads, Threads, Saved with their marks, from `RAIL_ENTRIES`), then the full sidebar of SCR-02 (its links, starred, sections, Channels, Direct messages, Browse channels, Invite people), rows at least 44 px tall.
+- **States:**
+
+| State | Trigger | What the user sees | AC |
+|---|---|---|---|
+| Closed | Default | The app bar (narrow) or top bar (tablet); the conversation full width | AC-103, AC-104 |
+| Open | The menu button | The drawer slides in (`duration-base`; none with reduced motion), focus moves to the current conversation's row (or the first entry), the page behind is inert | AC-103 |
+| Closing | A destination is picked, the scrim is tapped, Esc, "Close sidebar", or a swipe to the left of more than a third of its width | The drawer slides out and focus returns to the menu button (or to the new page's main heading after navigating) | AC-103 |
+| Unread elsewhere | Another conversation has unread messages | A dot on the menu button; a count when any are mentions; live | AC-103, AC-23, AC-26 |
+| Guest | A guest | The drawer shows what the guest's SCR-02 sidebar shows | AC-09 |
+
+- **ACs covered:** AC-103, AC-104, AC-108, AC-109 (and AC-23, AC-26, AC-82, AC-89 behaviour shared with SCR-02)
+- **Components:** app-bar, drawer, channel-list-item, unread-badge, avatar, button
+- **Responsive:** below `tablet` → app bar and drawer; `tablet` → top bar menu button and drawer; `desktop` and up → not shown (the sidebar is fixed).
 
 ## 4. Stretch screens (outline only)
 
@@ -844,6 +867,13 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-100 | SCR-02, SCR-04, SCR-21 | Toasts (one region in the frame) |
 | AC-101 | SCR-02, SCR-04, SCR-05, SCR-08, SCR-11, SCR-16, SCR-19, SCR-20, SCR-21 | Skeletons while a view loads; motion from the tokens, none with reduced motion |
 | AC-102 | SCR-04, SCR-05, SCR-09 | Code blocks: language, Copy, highlighting from tokens (ADR-0027) |
+| AC-103 | SCR-22, SCR-02 | Narrow app bar, menu button mark, drawer |
+| AC-104 | SCR-22, SCR-02 | Tablet menu button and drawer |
+| AC-105 | SCR-04, SCR-05, SCR-09 | More actions button and long-press action sheet |
+| AC-106 | SCR-04, SCR-05, SCR-09 | Composer on touch screens |
+| AC-107 | all dialogs and pickers; every route at 360 px | Sheets; no sideways scrolling |
+| AC-108 | all, below `tablet` | 44 px targets, tap feedback, tap for hover-only features |
+| AC-109 | SCR-02, SCR-22 | Safe areas, theme colour, manifest |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

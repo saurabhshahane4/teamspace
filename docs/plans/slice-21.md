@@ -1,7 +1,7 @@
 # Slice 21 · Mobile and responsive — plan
 
-Status: **plan, for review** (2026-12-03). Not built yet. Builds on `dev` at 535ceff, which includes Slice 20.
-Proposed spec: PRD v1.7 §3.3d and §4.21, US-39, AC-103 to AC-109, ADR-0028, decisions.md §10 (MR-1 to MR-8).
+Status: **approved, building** (2026-12-03). The owner approved the plan and delegated the open questions; the spec is in the Slice 21 spec PR. Builds on `dev` at 535ceff, which includes Slice 20.
+Spec: PRD v1.7 §3.3d and §4.21, US-39, AC-103 to AC-109, ADR-0028, decisions.md §10 (MR-1 to MR-8).
 
 ## 1. Goal
 

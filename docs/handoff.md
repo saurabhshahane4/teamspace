@@ -150,15 +150,17 @@ Each prototype screen's Tweaks panel switches role, state and theme, so reviewer
 | Width | Layout |
 |---|---|
 | **Desktop ≥ 1024 px** | Top bar 44 · sidebar 272 (fixed) · channel (flexible) · thread 380 docked beside it. The window sits inside the chrome with 16 px side margins and 12 px corners. Workspace rail (64 px) is specified but not yet prototyped |
-| **Tablet 768–1023 px** | Sidebar collapses to a rail with icons and badges; thread panel becomes an overlay (`shadow-modal`). **Specified only, not prototyped** |
-| **Narrow < 768 px** | Sidebar becomes a drawer behind a menu button, with a scrim. Thread opens full screen with a back button. Channel header shows the name only, ellipsised. Message and composer side insets drop from 20 to 12 px. The keyboard hint is hidden. Modal footer buttons share the width. The window loses its margins and corners |
+| **Tablet 768–1023 px** | Top bar and app rail stay. The channel sidebar becomes the same drawer as narrow, opened from a menu button at the left of the top bar (it no longer collapses to a rail of icons: two icon rails side by side confuse, and channel names don't work as icons; ADR-0028, `docs/decisions.md` MR-2). The window keeps its margins and corners; the thread panel is an overlay (`shadow-modal`) |
+| **Narrow < 768 px** | A 48 px app bar (menu button, page title, Search, avatar) replaces the top bar and rail. Sidebar becomes a drawer behind the menu button, with a scrim, holding the rail entries and the channel list (AC-103). Thread opens full screen with a back button. Channel header shows the name only, ellipsised. Message and composer side insets drop from 20 to 12 px. The keyboard hint is hidden. Modal footer buttons share the width. The window loses its margins and corners |
 | **Minimum** | 360 px (PRD NFR) |
 
 **Breakpoint mismatch to resolve:** the prototype switches at **760 px**, while `screens.md` says **768 px**. Build at 768 px and I'll update the prototype. **Decided:** 768 px (ADR-0012).
 
 Other rules:
 - Sidebar rows stay at 28 px and body text at 15/22 at every width; don't make them less dense on desktop.
-- Touch targets in the narrow layout are at least 44 px (menu button, drawer rows).
+- Touch targets in the narrow layout are at least 44 px (menu button, drawer rows). This covers every control tapped below 768 px: buttons, links, drawer rows, menu and sheet items and the composer's buttons. It can be the visible size or the hit area (a padded or `::after`-extended box), so dense rows can keep their look while the tap area grows (AC-108). From 768 px the desktop density stays.
+- Touch-only rules (Enter makes a new line, 16 px composer text, long-press) key on the `touch` variant, `@media (pointer: coarse)`, not on width (ADR-0028, MR-7).
+- With `viewport-fit=cover`, the app bar, composer, sheets, drawer and toasts pad by `env(safe-area-inset-*)` (AC-109).
 
 ---
 

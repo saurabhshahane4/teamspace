@@ -171,3 +171,20 @@ The owner picked eight items from a list of visual improvements (thread reply su
 | VP-6 | Out of scope for now | Sidebar theme presets, image gallery and lightbox, rich file cards, workspace icon, a mobile tab bar, a welcome tour, status presets. | Each needs its own AC; they were offered and not picked |
 
 **Spec changes applied:** `docs/prd.md` → v1.6 (§3.3c, §4.20 with AC-95 to AC-102, §5 row); `docs/trd.md` §6; `docs/roadmap.md` Phase F. Screens are updated in the Slice 20 plan pull request.
+
+## 10. Mobile and responsive (decided 3 December 2026)
+
+The owner asked for teamspace to work properly on phones and tablets ("mobile and responsive") and delegated the open questions. An audit of `dev` at 535ceff found the code short of the existing responsive rules (handoff §5: the narrow drawer, the tablet frame, 44 px targets, long-press actions) and gaps the spec didn't cover (no search or profile in the narrow frame, iOS zoom on focus, safe areas, Enter on touch keyboards, dialogs without a narrow layout); see `docs/plans/slice-21.md` §2. The choices below were decided by Claude on the owner's behalf on 3 December 2026.
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| MR-1 | Spec or code for the narrow sidebar? | The spec: build the drawer (AC-103). | It's what handoff §5 and SCR-02 say and what people expect from chat apps; the inline disclosure pushes the conversation off the screen |
+| MR-2 | Tablet: a rail of sidebar icons (handoff §5) or a drawer? | A drawer (AC-104); handoff §5 changes, with ADR-0028 as the reason. | Slice 16 added the app rail; two icon rails side by side would confuse, and channel names don't work as icons |
+| MR-3 | Custom swipe gestures? | Only swiping the drawer closed. No edge-swipe to open it, no swipe back from a thread. | iOS Safari and Android use edge swipes for back and forward; the menu and Back buttons cover these actions |
+| MR-4 | Enter on touch screens? | New line; the Send button sends. Physical keyboards (`pointer: fine`) keep Enter to send (AC-106). | The usual phone pattern |
+| MR-5 | How long is a long-press? | 500 ms; a move of more than 10 px cancels it (AC-105). | Platform defaults; scrolling won't open the sheet |
+| MR-6 | A full PWA (offline, push)? | Manifest and icons only; no service worker (AC-109). | Offline needs cached message content, a security question (rule 3: content is fetched under RLS) for its own ADR; native-app features are out of scope (§3.4) |
+| MR-7 | Breakpoints | Keep 768 and 1024 (ADR-0012). Add a `touch` variant (`@media (pointer: coarse)`) for touch-only rules. | No token change; size depends on width, touch behaviour on the input device |
+| MR-8 | Does "responsiveness" mean speed? | Not in this slice. Tap feedback and the double-tap delay are in AC-108. | A performance pass (bundle size, INP, list virtualisation) is measured first and gets its own plan |
+
+**Spec changes applied:** `docs/prd.md` → v1.7 (§3.3d, §4.21 with US-39 and AC-103 to AC-109); `docs/handoff.md` §5 (tablet row, touch targets); `docs/screens.md` SCR-02, SCR-04, SCR-05 responsive lines, SCR-22, AC coverage; ADR-0028; `docs/trd.md` §6; `docs/roadmap.md` Phase F. Plan: `docs/plans/slice-21.md`.
