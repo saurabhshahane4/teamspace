@@ -29,6 +29,7 @@
   --sidebar-hover: #1b4950;
   --sidebar-active-bg: #d7efe9;
   --sidebar-active-text: #0d2b30;
+  --surface-subtle: #f2f6f6;
   --badge-text: #2b1c00;
   --code-comment: #56636a;
   --code-keyword: #8a2f8f;
@@ -123,6 +124,7 @@
   --sidebar-hover: #183238;
   --sidebar-active-bg: #cfe9e3;
   --sidebar-active-text: #0b2226;
+  --surface-subtle: #1c2528;
   --badge-text: #2b1c00;
   --code-comment: #a9b9bc;
   --code-keyword: #e2a8f2;

@@ -106,10 +106,14 @@ export function ActivityScreen({ workspaceId, initial, initialFailed }: Activity
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-400 p-400">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-400 p-400 max-tablet:pt-[max(var(--space-400),env(safe-area-inset-top,0px))]">
         <div className="flex flex-wrap items-start justify-between gap-300">
           <div className="flex flex-col gap-050">
-            <h1 ref={heading} tabIndex={-1} className="title outline-none">
+            {/* AC-114: on a phone Activity is a tab with no app bar, so its title is the large one. */}
+            <h1 ref={heading} tabIndex={-1} className="title outline-none max-tablet:hidden">
+              Activity
+            </h1>
+            <h1 tabIndex={-1} className="display outline-none tablet:hidden">
               Activity
             </h1>
             <p role="status" className="small text-ink-muted">
