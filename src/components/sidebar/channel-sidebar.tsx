@@ -12,6 +12,7 @@ import type { SidebarDm } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { CreateChannelButton } from "./create-channel-button";
 import { SidebarSections } from "./sidebar-sections";
+import { SidebarDrawer } from "@/components/workspace/sidebar-drawer";
 
 /** The person's sidebar arrangement (Slice 17), once per request for both copies of the sidebar. */
 const personalSidebar = cache(async (workspaceId: string) =>
@@ -176,24 +177,19 @@ export async function ChannelList({
 }
 
 /**
- * The frame's sidebar: fixed at tablet width and up; behind a "Channels" disclosure on narrow
- * screens (handoff §4, responsive).
+ * The frame's sidebar (SCR-02): fixed from `desktop` up; below it the same list sits in the sidebar
+ * drawer (AC-103, AC-104, SCR-22), opened from the menu button in the app bar or the top bar. The
+ * drawer is a closed <dialog> until then, so only one copy is ever on screen.
  */
 export function ChannelSidebar(props: ChannelSidebarProps) {
   return (
-    <aside className="hidden w-sidebar shrink-0 overflow-y-auto bg-sidebar tablet:block">
-      <ChannelList {...props} />
-    </aside>
-  );
-}
-
-export function NarrowChannelMenu(props: ChannelSidebarProps) {
-  return (
-    <details className="bg-sidebar text-sidebar-text tablet:hidden">
-      <summary className="cursor-pointer px-400 py-200 body-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus">
-        Channels
-      </summary>
-      <ChannelList {...props} />
-    </details>
+    <>
+      <aside className="hidden w-sidebar shrink-0 overflow-y-auto bg-sidebar desktop:block">
+        <ChannelList {...props} />
+      </aside>
+      <SidebarDrawer>
+        <ChannelList {...props} />
+      </SidebarDrawer>
+    </>
   );
 }

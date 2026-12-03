@@ -1,12 +1,11 @@
 import { Compass, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
+import { ChannelSidebar } from "@/components/sidebar/channel-sidebar";
 import { CreateChannelButton } from "@/components/sidebar/create-channel-button";
 import { homeChannelHref } from "@/lib/navigation/return-to";
 import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
-import { ProfileMenu } from "@/components/workspace/profile-menu";
 
 // SCR-02 · Workspace home. Opens #general if the caller is in it, else their first channel by
 // name; after leaving their last channel (AC-10) it shows the "Empty" state: "You're not in any
@@ -60,10 +59,7 @@ export default async function WorkspaceHomePage({ params }: PageProps<"/w/[works
     <div className="flex min-h-0 flex-1">
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <NarrowChannelMenu {...nav} />
-        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <ProfileMenu />
-        </header>
+        <header className="hidden h-header items-center justify-end gap-300 border-b border-ink-muted px-400 tablet:flex" />
         <div className="flex flex-1 flex-col items-center justify-center gap-400 p-600 text-center">
           <h1 className="title">You&apos;re not in any channels yet</h1>
           {canBrowse && (

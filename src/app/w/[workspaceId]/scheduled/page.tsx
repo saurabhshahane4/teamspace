@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { ChannelNotFound } from "@/components/channel/not-found";
 import { ScheduledScreen } from "@/components/scheduled/scheduled-screen";
-import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
-import { ProfileMenu } from "@/components/workspace/profile-menu";
+import { ChannelSidebar } from "@/components/sidebar/channel-sidebar";
 import { readDms } from "@/lib/sidebar/read";
 import { createClient } from "@/lib/supabase/server";
 import { readScheduled, type ScheduledView } from "@/lib/timers/read";
@@ -61,10 +60,7 @@ export default async function ScheduledPageRoute({
     <div className="flex min-h-0 flex-1">
       <ChannelSidebar {...nav} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <NarrowChannelMenu {...nav} />
-        <header className="flex h-header items-center justify-end gap-300 border-b border-ink-muted px-400">
-          <ProfileMenu />
-        </header>
+        <header className="hidden h-header items-center justify-end gap-300 border-b border-ink-muted px-400 tablet:flex" />
         {role.data ? (
           <ScheduledScreen workspaceId={workspaceId} initial={initial} initialFailed={failed} />
         ) : (

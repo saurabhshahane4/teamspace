@@ -281,7 +281,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
       aria-label="Thread"
       data-thread-panel
       data-closing={closing || undefined}
-      className="fixed inset-0 z-20 flex flex-col bg-surface tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-ink-muted tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
+      className="fixed inset-0 z-20 flex flex-col bg-surface max-tablet:pt-safe max-tablet:pr-safe max-tablet:pl-safe tablet:absolute tablet:inset-y-0 tablet:right-0 tablet:left-auto tablet:w-thread tablet:border-l tablet:border-ink-muted tablet:shadow-modal desktop:static desktop:shrink-0 desktop:shadow-none"
     >
       <header className="flex h-header items-center gap-200 border-b border-ink-muted px-400">
         <button
