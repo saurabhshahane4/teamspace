@@ -1,6 +1,6 @@
 # Slice 21 · Mobile and responsive — plan
 
-Status: **approved, building** (2026-12-03). The owner approved the plan and delegated the open questions; the spec is in the Slice 21 spec PR. Builds on `dev` at 535ceff, which includes Slice 20.
+Status: **built, in review** (2026-12-03). The owner approved the plan and delegated the open questions. Spec: PR #93; build: PR #94 (CI green). The manual device check is still to do, on staging. Builds on `dev` at 535ceff, which includes Slice 20.
 Spec: PRD v1.7 §3.3d and §4.21, US-39, AC-103 to AC-109, ADR-0028, decisions.md §10 (MR-1 to MR-8).
 
 ## 1. Goal
@@ -193,4 +193,24 @@ The spec already sets responsive rules (handoff §5, ADR-0012, screens.md "Respo
 
 ## 8. Results
 
-(to be filled in after the build)
+Built unattended on `slice-21/mobile` (PR #94), on top of the spec PR (#93). Local runs (macOS, git worktree sharing the owner's local Supabase, so no database or browser runs here):
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check`, `pnpm check:service-role` | pass |
+| `pnpm test` | 91 files, 793 tests, pass (new: `device` 8, `touch` 16; `message-menu-items` +3) |
+| `pnpm build` | pass; `/manifest.webmanifest`, `/icon/192`, `/icon/512` and `/apple-icon` are static |
+| `pnpm trace` | pass; AC-103 to AC-109 done |
+| `supabase test db`, `pnpm test:integration`, `pnpm db:check-rls`, `pnpm test:e2e` | CI on the pull request (below) |
+
+CI on PR #94:
+
+| Run | Commit | Result |
+|---|---|---|
+| 47061778184 | d044ed6 | Cancelled by the next pushes (74f2fd0, 5fccbb9) |
+| 47062004787 | 5fccbb9 | Lint/unit and database pass; e2e 271 passed, 5 failed, 4 flaky. Real: `header [data-dnd]`.first() found the hidden app bar (it came before the top bar in the page; AC-54, AC-67 tests); at 360 px choosing Edit from the action sheet unmounted the bar before the dialog's close event, so the sheet came back over the next click (messages a11y at 360); the phone test counted "More reactions" among the six quick reactions. Flaky (known): AC-11 member count, SCR-05 axe at 360 and two AC-27 tests timing out on rate-limited posts to #general. Fixed in 079b02b |
+| 47067183349 | 079b02b | **Pass.** Lint, types, tokens, unit; database; e2e smoke 277 passed (incl. the 7 `mobile` and `tablet` smoke tests), 7 skipped (those tests in the `chromium` project), 3 flaky on retry and unrelated (AC-14 c4, AC-58 status expiry, AC-94 reminder timer) |
+
+The full suite (every `mobile.spec.ts` and `tablet.spec.ts` test, and every test at 360 px) runs on the release branch before `main`, as after release #88.
+
+**Manual device check (to do on staging):** a real iPhone (Safari) and an Android phone (Chrome): the composer above the keyboard (the `visualViewport` fallback on iOS), long-press against scrolling and text selection, swipe to close the drawer, safe areas in portrait and landscape, add to home screen (icon, standalone, theme colour), and an iPad (WebKit; the `tablet` project runs Chromium, MR-15).
