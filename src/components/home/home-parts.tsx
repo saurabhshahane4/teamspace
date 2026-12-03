@@ -71,6 +71,7 @@ export function CatchUpTiles({ workspaceId }: { workspaceId: string }) {
               <Icon aria-hidden size={20} className="shrink-0 text-accent" />
               {mark?.kind === "count" && (
                 <span
+                  aria-hidden
                   data-tile-mark
                   className="rounded-pill bg-badge-bg px-150 caption font-semibold text-badge-text"
                 >

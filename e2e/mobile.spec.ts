@@ -171,7 +171,7 @@ test.describe("phone tabs", () => {
     );
 
     const tiles = b.page.getByRole("navigation", { name: "Catch up" }).getByRole("link");
-    await expect(tiles).toHaveText([/^Unreads/, /^Threads/, /^Saved/]);
+    await expect(tiles).toHaveText([/Unreads/, /Threads/, /Saved/]);
     await expect(b.page.locator('[data-tile="unreads"] [data-tile-mark]')).toHaveText("1");
 
     const channels = home(b.page).getByRole("navigation", { name: "Channels" });

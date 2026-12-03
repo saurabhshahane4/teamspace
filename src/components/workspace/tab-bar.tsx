@@ -84,6 +84,7 @@ export function TabBar({ workspaceId }: { workspaceId: string }) {
                   <Icon aria-hidden size={22} />
                   {count > 0 && (
                     <span
+                      aria-hidden
                       data-tab-mark
                       className="absolute -top-050 right-100 flex min-w-[18px] items-center justify-center rounded-pill bg-danger px-100 micro text-on-danger"
                     >
