@@ -116,12 +116,15 @@ export function MessageActionBar({
       >
         <MoreHorizontal aria-hidden size={16} />
       </button>
-      <ActionSheet
-        context={withCopy}
-        canReact={canReact}
-        open={sheetOpen}
-        onClose={() => onSheetOpenChange(false)}
-      />
+      {/* Mounted only while open: one dialog on the page, not one per message. */}
+      {sheetOpen && (
+        <ActionSheet
+          context={withCopy}
+          canReact={canReact}
+          open
+          onClose={() => onSheetOpenChange(false)}
+        />
+      )}
     </>
   );
 }
