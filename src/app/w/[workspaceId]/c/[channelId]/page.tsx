@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ChannelScreen } from "@/components/channel/channel-screen";
 import { HomeUnreadReporter } from "@/components/workspace/rail-marks";
-import { ChannelSidebar, NarrowChannelMenu } from "@/components/sidebar/channel-sidebar";
+import { ChannelSidebar } from "@/components/sidebar/channel-sidebar";
 import { readChannelView } from "@/lib/channels/view";
 import type { ChannelView } from "@/lib/contracts/channels";
 import { MentionCountsProvider } from "@/lib/mentions/counts";
@@ -114,11 +114,10 @@ export default async function ChannelPage({
           directIds={dms.map((dm) => dm.id)}
         >
           {/* AC-82: the rail's Home mark follows these live counts. */}
-          <HomeUnreadReporter />
+          <HomeUnreadReporter openId={channelId} />
           <div className="flex min-h-0 flex-1">
             <ChannelSidebar {...nav} />
             <main className="flex min-w-0 flex-1 flex-col">
-              <NarrowChannelMenu {...nav} />
               <ChannelScreen
                 // A jump to another message of the open channel (AC-49, a pin or a saved item)
                 // starts the screen again at that message.

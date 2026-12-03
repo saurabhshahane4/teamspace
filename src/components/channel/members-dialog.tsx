@@ -599,6 +599,7 @@ function LeaveDialog({
 
   return (
     <dialog
+      data-sheet="bottom"
       ref={dialog}
       role="alertdialog"
       aria-labelledby={`${id}-title`}

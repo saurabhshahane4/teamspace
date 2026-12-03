@@ -7,11 +7,15 @@ import { NavigationSkeleton } from "@/components/skeleton/navigation-skeleton";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { DefaultTimeZone } from "@/components/profile/default-time-zone";
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
-import { AppRail, NarrowRail } from "@/components/workspace/app-rail";
+import { AppRail } from "@/components/workspace/app-rail";
 import { homeUnread } from "@/components/workspace/home-unread";
+import { menuButtonMark } from "@/components/workspace/menu-button-mark";
+import { MobileAppBar } from "@/components/workspace/mobile-app-bar";
+import { SidebarDrawerProvider } from "@/components/workspace/sidebar-drawer";
 import { RailMarksProvider } from "@/components/workspace/rail-marks";
 import { TopBar } from "@/components/workspace/top-bar";
 import { ReaderZoneProvider } from "@/lib/profile/reader-zone";
+import { KeyboardInset } from "@/lib/device/keyboard-inset";
 import { ActivityCountProvider } from "@/lib/activity/counts";
 import { CatchUpProvider } from "@/lib/catch-up/provider";
 import { readThreadUnreadCount, readUnreadConversationCount } from "@/lib/catch-up/read";
@@ -105,11 +109,12 @@ export default async function WorkspaceLayout({
     readThreadUnreadCount(supabase, workspaceId).catch(() => 0),
   ]);
   const conversations = [...(channelStates ?? []), ...(dmStates ?? [])];
-  const initialHomeUnread = homeUnread(
-    Object.fromEntries(conversations.map((row) => [row.id, row.unread_count])),
-    Object.fromEntries(conversations.map((row) => [row.id, row.mention_count])),
-    new Set(muted),
-  );
+  const unreadById = Object.fromEntries(conversations.map((row) => [row.id, row.unread_count]));
+  const mentionsById = Object.fromEntries(conversations.map((row) => [row.id, row.mention_count]));
+  const initialHomeUnread = homeUnread(unreadById, mentionsById, new Set(muted));
+  // AC-103: the menu button's mark until a conversation page reports its live counts (which leave
+  // out the conversation on screen).
+  const initialMenuMark = menuButtonMark(unreadById, mentionsById, new Set(muted), null);
   const workspaceName = workspace?.name ?? "";
   const pictureVersions = Object.fromEntries(
     (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
@@ -175,32 +180,43 @@ export default async function WorkspaceLayout({
                             >
                               {/* The app frame (design system: chrome, size-topbar, radius-xl). AC-82: a top bar
                               (search, avatar) on the chrome backdrop, the app rail on its left, and a
-                              rounded window holding the page's sidebar and main area. On narrow screens
-                              the window fills the screen and the rail's links sit at its top. */}
-                              <RailMarksProvider initialHomeUnread={initialHomeUnread}>
+                              rounded window holding the page's sidebar and main area. AC-103: below
+                              `tablet` an app bar replaces the top bar and rail and the window fills the
+                              screen; AC-104: below `desktop` the sidebar is a drawer (ADR-0028). */}
+                              <RailMarksProvider
+                                initialHomeUnread={initialHomeUnread}
+                                initialMenuMark={initialMenuMark}
+                              >
                                 <ReaderZoneProvider zone={profile?.time_zone ?? null}>
                                   {/* AC-28, AC-10, AC-82: where Close, Back, Home and leaving go, never via /w/:id. */}
                                   <ReturnToProvider channels={channelStates ?? []}>
-                                    <div className="flex h-dvh flex-col bg-chrome">
-                                      <TopBar
-                                        workspaceId={workspaceId}
-                                        workspaceName={workspaceName}
-                                      />
-                                      <div className="flex min-h-0 flex-1">
-                                        <AppRail
+                                    <SidebarDrawerProvider
+                                      workspaceId={workspaceId}
+                                      workspaceName={workspaceName}
+                                    >
+                                      <div className="flex h-[calc(100dvh-var(--keyboard-inset,0px))] flex-col bg-chrome">
+                                        <KeyboardInset />
+                                        <TopBar
                                           workspaceId={workspaceId}
                                           workspaceName={workspaceName}
                                         />
-                                        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
-                                          {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
-                                          <NotificationPrompt />
-                                          <NarrowRail workspaceId={workspaceId} />
-                                          {children}
-                                          {/* AC-101: a placeholder shaped like the next page while it loads. */}
-                                          <NavigationSkeleton />
+                                        {/* After the top bar in the page: only one of them shows at a width. */}
+                                        <MobileAppBar workspaceId={workspaceId} />
+                                        <div className="flex min-h-0 flex-1">
+                                          <AppRail
+                                            workspaceId={workspaceId}
+                                            workspaceName={workspaceName}
+                                          />
+                                          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
+                                            {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
+                                            <NotificationPrompt />
+                                            {children}
+                                            {/* AC-101: a placeholder shaped like the next page while it loads. */}
+                                            <NavigationSkeleton />
+                                          </div>
                                         </div>
                                       </div>
-                                    </div>
+                                    </SidebarDrawerProvider>
                                   </ReturnToProvider>
                                 </ReaderZoneProvider>
                               </RailMarksProvider>

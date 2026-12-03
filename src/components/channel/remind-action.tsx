@@ -172,6 +172,7 @@ function RemindDialog({
 
   return (
     <dialog
+      data-sheet="bottom"
       ref={dialog}
       aria-labelledby={titleId}
       onCancel={(event) => {

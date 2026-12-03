@@ -6,6 +6,7 @@ import { privateChannel } from "./support/join-requests";
 import { frameGaps, watchFrame, watchNavigationsTo } from "./support/navigation";
 import { live, messages, row, stamp } from "./support/polish";
 import { sql } from "./support/users";
+import { appBar, openSidebar } from "./support/mobile";
 
 // Slice 16 · message layout and app frame (docs/plans/slice-16.md §3.4; AC-78 to AC-82). Each test
 // makes its own people and channel. Grouping and date-divider rules are unit-tested
@@ -231,7 +232,7 @@ test.describe("conversation header and app frame @smoke", () => {
   });
 
   for (const width of [360, 1280]) {
-    test(`AC-82 c5 AC-81 c2 · frame, header and action bar pass axe at ${width} px; narrow moves the rail's links above the sidebar`, async ({
+    test(`AC-82 c5 AC-81 c2 AC-103 c9 · frame, header and action bar pass axe at ${width} px; narrow puts the rail's links in the drawer`, async ({
       browser,
     }) => {
       const { a, b, channel } = await pair(browser, { width });
@@ -240,17 +241,24 @@ test.describe("conversation header and app frame @smoke", () => {
       await postMessage(a.page, channel.id, `axe grouped ${stamp()}`);
       await b.page.goto(channelPath(channel.id));
       await live(b.page);
-      const visibleRail = rail(b.page).filter({ visible: true });
-      await expect(visibleRail).toHaveCount(1);
       if (width < 768) {
+        // AC-103: no rail and no top bar; the app bar, and the rail's links in the drawer.
         await expect(b.page.locator("[data-app-rail]")).toBeHidden();
-        await expect(b.page.locator("[data-narrow-rail]")).toBeVisible();
-        // The bar holds React and More; Reply and Save are in the menu.
+        await expect(rail(b.page).filter({ visible: true })).toHaveCount(0);
+        await expect(appBar(b.page)).toBeVisible();
+        const sidebar = await openSidebar(b.page);
+        await expect(rail(b.page).filter({ visible: true })).toHaveCount(1);
+        await expect(sidebar.locator("[data-rail-entry]")).toHaveCount(5);
+        await expectNoSeriousA11yViolations(b.page);
+        await b.page.keyboard.press("Escape");
+        await expect(sidebar).toBeHidden();
+        // AC-105: one More actions button; its sheet's menu has Reply and Save.
         await expect(row(b.page, text).getByRole("button", { name: "More actions" })).toBeVisible();
         const menu = await openMoreActions(row(b.page, text));
         await expect(menu.getByRole("menuitem", { name: "Reply in thread" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Save message" })).toBeVisible();
       } else {
+        await expect(rail(b.page).filter({ visible: true })).toHaveCount(1);
         await expect(b.page.locator("[data-app-rail]")).toBeVisible();
         await row(b.page, text).hover();
       }

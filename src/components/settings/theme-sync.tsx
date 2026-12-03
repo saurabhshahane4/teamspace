@@ -3,7 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { Density, Theme } from "@/lib/contracts/settings";
-import { DENSITY_COOKIE, THEME_COOKIE, applyToDocument, cookieString } from "@/lib/settings/theme";
+import { applyThemeColor } from "@/lib/device/theme-color";
+import {
+  DENSITY_COOKIE,
+  THEME_COOKIE,
+  applyToDocument,
+  cookieString,
+  resolveTheme,
+} from "@/lib/settings/theme";
 
 /** Writes a choice to the cookies and the live document, at once, without a reload (AC-68). */
 export function applyPreferences(theme: Theme, density: Density) {
@@ -13,12 +20,10 @@ export function applyPreferences(theme: Theme, density: Density) {
   } catch {
     // Cookies blocked: the choice still applies to this page and is saved on the profile.
   }
-  applyToDocument(
-    document.documentElement,
-    theme,
-    density,
-    window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyToDocument(document.documentElement, theme, density, systemDark);
+  // AC-109: the browser's colour follows the theme that shows.
+  applyThemeColor(document, resolveTheme(theme, systemDark));
 }
 
 const REFRESH_AFTER_MS = 30_000;

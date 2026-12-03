@@ -45,7 +45,21 @@ function isPublic(path: string) {
     path === "/auth/callback" ||
     path.startsWith("/invite/") ||
     path.startsWith("/join/") ||
-    path.startsWith("/api/")
+    path.startsWith("/api/") ||
+    isAppMetadata(path)
+  );
+}
+
+/**
+ * AC-109: the web app manifest and the icons it names. Browsers fetch them without the session
+ * (and the home screen keeps them), so they must not redirect to /sign-in. They hold no data.
+ */
+function isAppMetadata(path: string) {
+  return (
+    path === "/manifest.webmanifest" ||
+    path === "/apple-icon" ||
+    path.startsWith("/apple-icon/") ||
+    path.startsWith("/icon/")
   );
 }
 

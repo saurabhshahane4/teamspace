@@ -114,7 +114,7 @@ As listed in ADR-0005. The AC-14 set: `channel.post_denied` (c3) and `channel.ad
 | Database | pgTAP via `supabase test db` | RLS for every table × role (§5.3), grants, write functions, triggers and payloads, constraints | Every PR |
 | Unit | Vitest | `authorize()` matrix, Zod contracts, mention parsing and rendering, catch-up/gap logic, presence timer, unread maths | Every PR |
 | Integration | Vitest against local Supabase | `/api` route handlers end to end (HTTP status, error codes, audit rows), idempotency, rate limits | Every PR |
-| End to end | Playwright + `@axe-core/playwright` | Journeys J-01–J-15 per role, realtime with two browser contexts, accessibility, responsive | Every PR (smoke set); full set on `main` |
+| End to end | Playwright + `@axe-core/playwright` | Journeys J-01–J-15 per role, realtime with two browser contexts, accessibility, responsive | Every PR (desktop smoke set; the `mobile` and `tablet` projects in full); full set on `main` and `release/**` |
 | Performance | k6 + synthetic Playwright on staging | NFR-01, NFR-02, NFR-08 | Nightly on staging; before launch |
 
 ### 5.2 Naming and traceability
@@ -233,6 +233,7 @@ Slices are vertical: database → API → UI → tests, each deployable. Course 
 | **18 · Unreads and Threads** (after R2) | Catch up in one place | AC-86, AC-87, AC-88, AC-89, AC-90 | Views return only what the reader can read now (RLS matrix rows per role); follow rules tested in pgTAP; mark unread syncs across tabs e2e |
 | **19 · Composer and timers** (after R2) | Write faster, send later | AC-91, AC-92, AC-93, AC-94 | ADR-0025; the timer posts through the same checks as a normal post (pgTAP: a removed or deactivated author's message isn't posted); reminders dropped after access is lost; composer toolbar and emoji list keyboard and axe checks |
 | **20 · Visual polish** (after R2) | Look finished | AC-95, AC-96, AC-97, AC-98, AC-99, AC-100, AC-101, AC-102 | ADR-0027; highlighter unit-tested against HTML injection (as Slice 8's renderer); emoji-only and relative-time rules unit-tested; hover card, toasts and jump bars keyboard and axe checks; reduced-motion e2e; no new readable data (hover card matches SCR-17) |
+| **21 · Mobile and responsive** (after R2) | Works on phones and tablets | AC-103, AC-104, AC-105, AC-106, AC-107, AC-108, AC-109 | ADR-0028; long-press, menu-button mark, Enter rule and action-sheet items unit-tested (the sheet reuses the AC-80 menu and its permission filters); Playwright `mobile` (Pixel 7) and `tablet` (iPad Mini) projects, run in full on PRs; no sideways scroll at 360 px for every role; 44 px target check below 768 px; axe at 360, 768 and 1280 px in both themes; manual check on a real iPhone and Android phone; no new readable data |
 | **Hardening** (Week 5–6) | Ready for production | NFR-01–NFR-10 | Load test, security review, threat model, runbook, production deploy with rollback drill |
 
 Slice 1 comes before the general messaging work on purpose: it is the course's running example and exercises every layer of the permission model.

@@ -232,9 +232,10 @@ export function ProfileButton({
           card.open({ id: userId, name }, event.currentTarget);
         }}
         onFocus={hover.onFocus}
-        className={`min-w-0 truncate rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${className}`}
+        // AC-108: a name in a line of text keeps its height; `hit-area` gives it a 44 px tap target.
+        className={`hit-area flex min-w-0 rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${className}`}
       >
-        {name}
+        <span className="block truncate">{name}</span>
       </button>
       {hover.open && hover.anchor && (
         <HoverCard person={{ id: userId, name }} anchor={hover.anchor} onClose={hover.close} />

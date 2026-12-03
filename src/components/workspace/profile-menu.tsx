@@ -31,10 +31,11 @@ const STATUSES: { value: PresenceStatus; label: string }[] = [
  * editing moved to Settings (SCR-15, Slice 14), which this dialog links to.
  * Narrow: a full-screen sheet.
  *
- * AC-82 (Slice 16): from `tablet` up the avatar lives in the frame's top bar (`placement="top-bar"`);
- * the copy in each page header (the default) shows only below `tablet`, where there is no top bar.
+ * AC-82 (Slice 16): from `tablet` up the avatar lives in the frame's top bar; AC-103 (Slice 21):
+ * below `tablet` it lives in the narrow app bar (SCR-22). Each bar is hidden at the other's widths,
+ * so one avatar shows at a time. Both sit on the chrome backdrop.
  */
-export function ProfileMenu({ placement = "header" }: { placement?: "header" | "top-bar" }) {
+export function ProfileMenu({ placement }: { placement: "top-bar" | "app-bar" }) {
   const presence = usePresence();
   const shortcuts = useShortcuts();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -67,16 +68,14 @@ export function ProfileMenu({ placement = "header" }: { placement?: "header" | "
       : (picked ?? inferChoice(ownDnd.until));
   const look = presence.statusOf(viewer.id);
 
-  const onChrome = placement === "top-bar";
-
   return (
-    <div className={onChrome ? "contents" : "contents tablet:hidden"}>
+    <div className="contents" data-profile-menu={placement}>
       <button
         type="button"
         aria-haspopup="dialog"
         aria-label={`Profile and status, ${look === "none" ? "status unknown" : look}`}
         onClick={() => dialog.current?.showModal()}
-        className={`rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 ${onChrome ? "focus-visible:outline-sidebar-focus" : "focus-visible:outline-focus"}`}
+        className="flex items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus"
       >
         <span aria-hidden className="flex">
           <Avatar name={viewer.displayName} color={viewer.avatarColor} userId={viewer.id} />

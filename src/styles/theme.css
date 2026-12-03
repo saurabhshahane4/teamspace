@@ -66,6 +66,8 @@
   --spacing-control-sm: var(--size-control-sm);
   --spacing-input: var(--size-input);
   --spacing-avatar: var(--size-avatar);
+  --spacing-touch: var(--size-touch);
+  --spacing-appbar: var(--size-appbar);
 
   /* Radius: rounded-md, rounded-pill, ... */
   --radius-sm: var(--radius-sm);

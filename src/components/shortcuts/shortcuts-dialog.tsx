@@ -30,6 +30,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
 
   return (
     <dialog
+      data-sheet="full"
       ref={dialog}
       aria-labelledby="shortcuts-title"
       onClose={onClose}

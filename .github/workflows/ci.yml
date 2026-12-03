@@ -108,8 +108,11 @@ jobs:
       - run: supabase db reset
       - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm build
-      - name: Playwright (smoke on PRs, full on main and release/**)
-        run: pnpm test:e2e ${{ github.event_name == 'pull_request' && '--grep @smoke' || '' }}
+      - name: Playwright (desktop smoke and all phone/tablet tests on PRs; everything on main and release/**)
+        # E2E_SMOKE limits only the `chromium` project to @smoke (playwright.config.ts).
+        run: pnpm test:e2e
+        env:
+          E2E_SMOKE: ${{ github.event_name == 'pull_request' && '1' || '' }}
       - name: Disk usage after the tests
         if: always()
         run: df -h / && sudo du -sh /var/lib/docker 2>/dev/null || true
