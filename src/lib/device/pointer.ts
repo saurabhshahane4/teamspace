@@ -21,6 +21,34 @@ export function enterSends({ coarse, ctrlOrMeta }: { coarse: boolean; ctrlOrMeta
   return ctrlOrMeta || !coarse;
 }
 
+const NO_KEYBOARD = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+/**
+ * AC-112 (ADR-0029) · whether the on-screen keyboard is open: a text field (or editable element)
+ * has focus on a touch screen. The tab bar hides then, so it never rides on top of the keyboard.
+ */
+export function keyboardOpen(
+  coarse: boolean,
+  focused: { tagName: string; type?: string; isContentEditable?: boolean } | null,
+): boolean {
+  if (!coarse || !focused) return false;
+  if (focused.isContentEditable) return true;
+  const tag = focused.tagName.toUpperCase();
+  if (tag === "TEXTAREA") return true;
+  return tag === "INPUT" && !NO_KEYBOARD.has((focused.type ?? "text").toLowerCase());
+}
+
 const TITLES: [segment: string, title: string][] = [
   ["activity", "Activity"],
   ["unreads", "Unreads"],
