@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { activityHref } from "@/lib/activity/href";
 import type { Row } from "@/lib/messages/apply";
+import { REACTION_PALETTE } from "@/lib/contracts/reactions";
 import {
   MESSAGE_MENU_ITEMS,
+  QUICK_REACTIONS,
   menuItemsFor,
+  sheetItems,
   type MessageActionContext,
   type MessageMenuItem,
 } from "./message-menu-items";
@@ -149,5 +152,42 @@ describe("Slice 19 · Remind me in the More menu (AC-94)", () => {
       .find((item) => item.id === "remind-me")!
       .run(c);
     expect(remindMe).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Slice 21 · the action sheet on touch (AC-105)", () => {
+  const sheet = (c: MessageActionContext) => sheetItems(c).map((item) => item.label(c));
+
+  it("AC-105 c6 · the sheet lists every allowed action from the same list as the menu, Reply and Save first", () => {
+    const all = context({
+      own: true,
+      canPin: true,
+      canFollow: true,
+      canMarkUnread: true,
+      canRemind: true,
+    });
+    expect(sheet(all)).toEqual([
+      "Reply in thread",
+      "Save message",
+      "Mark unread",
+      "Follow thread",
+      "Remind me about this",
+      "Pin message",
+      "Copy link",
+      "Edit message",
+      "Delete message",
+    ]);
+    // No second list: every sheet item is one of MESSAGE_MENU_ITEMS, in its order.
+    const ids = sheetItems(all).map((item) => item.id);
+    expect(ids).toEqual(MESSAGE_MENU_ITEMS.map((item) => item.id));
+  });
+
+  it("AC-105 c7 · only actions the person may take (AC-80): a reader of someone else's message", () => {
+    expect(sheet(context({ canReply: false }))).toEqual(["Save message", "Copy link"]);
+    expect(sheet(context({ settled: false, canSave: false, canReply: false }))).toEqual([]);
+  });
+
+  it("AC-105 c8 · six quick reactions, the start of the reaction palette", () => {
+    expect(QUICK_REACTIONS).toEqual(REACTION_PALETTE.slice(0, 6));
   });
 });

@@ -10,6 +10,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
+import { REACTION_PALETTE } from "@/lib/contracts/reactions";
 import type { Row } from "@/lib/messages/apply";
 
 // AC-80 · the message's "More actions" menu as a list of item descriptors (docs/plans/slice-16.md
@@ -142,3 +143,14 @@ export function menuItemsFor(
 ): MessageMenuItem[] {
   return items.filter((item) => item.show(context));
 }
+
+/**
+ * AC-105 · the action sheet's items on a phone: the narrow menu (Reply in thread and Save included),
+ * from the same list and filters as the desktop menu, so there is no second list to keep in step.
+ */
+export function sheetItems(context: Omit<MessageActionContext, "narrow">): MessageMenuItem[] {
+  return menuItemsFor({ ...context, narrow: true });
+}
+
+/** AC-105 · the sheet's row of quick reactions: the first six of the palette (Q-S8-3). */
+export const QUICK_REACTIONS = REACTION_PALETTE.slice(0, 6);

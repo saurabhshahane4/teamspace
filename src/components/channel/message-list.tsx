@@ -2,6 +2,7 @@
 
 import { ArrowDown, Loader2, Moon, Pin } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -36,6 +37,7 @@ import { usePresence } from "@/lib/presence/provider";
 import type { TopicStatus } from "@/lib/realtime/provider";
 import { useMentionView } from "./mentions";
 import { useReactions } from "@/lib/reactions/provider";
+import { useLongPress } from "@/lib/device/use-long-press";
 import { AttachmentList } from "./attachments";
 import { MessageBody } from "./message-body";
 import { MessageActionBar } from "./message-actions";
@@ -653,6 +655,8 @@ function LiveRow({
   const canSave = Boolean(marks) && settled;
   // Slice 19 (AC-94): the More menu's "Remind me about this" opens the reminder dialog.
   const [reminding, setReminding] = useState(false);
+  // AC-105: the action sheet below `tablet`, from the More actions button or a long press.
+  const [sheetOpen, setSheetOpen] = useState(false);
   const pinned = marks?.pinned.has(row.id) ?? false;
   const saved = marks?.saved.has(row.id) ?? false;
   // AC-90, AC-88 (Slice 18): follow state and Mark unread for the More menu.
@@ -668,6 +672,10 @@ function LiveRow({
     if (!mentionsYou || !view || !element.current) return;
     return view.observe(element.current, row.id);
   }, [mentionsYou, view, row.id]);
+  const openSheet = useCallback(() => {
+    if (!editing) setSheetOpen(true);
+  }, [editing]);
+  useLongPress(element, openSheet);
   const stamp = (
     <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
       {time(row.createdAt)}
@@ -688,7 +696,7 @@ function LiveRow({
       data-search-target={searchTarget || undefined}
       data-group-start={grouped ? undefined : true}
       data-grouped={grouped || undefined}
-      className={`group relative flex gap-200 rounded-md hover:bg-ink-muted/5 focus-within:bg-ink-muted/5 max-tablet:grid max-tablet:grid-cols-[auto_1fr] ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 bg-mention-me-bg px-200 py-100" : ""}`}
+      className={`group relative flex gap-200 rounded-md hover:bg-ink-muted/5 focus-within:bg-ink-muted/5 max-tablet:pr-800 ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 bg-mention-me-bg px-200 py-100" : ""}`}
     >
       {grouped ? (
         // AC-78: the gutter keeps the avatar's width; the time shows there on hover or focus.
@@ -767,6 +775,8 @@ function LiveRow({
       {!editing && (
         <MessageActionBar
           canReact={canReact}
+          sheetOpen={sheetOpen}
+          onSheetOpenChange={setSheetOpen}
           context={{
             row,
             own,
@@ -957,6 +967,7 @@ export function DeleteDialog({
 
   return (
     <dialog
+      data-sheet="bottom"
       ref={dialog}
       aria-labelledby="delete-title"
       onClose={onClose}

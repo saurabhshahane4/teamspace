@@ -85,6 +85,7 @@ export function SectionNameDialog({
 
   return (
     <dialog
+      data-sheet="bottom"
       ref={dialog}
       aria-labelledby={`${id}-title`}
       onClose={onClose}
@@ -149,6 +150,7 @@ export function DeleteSectionDialog({
   const [submitting, setSubmitting] = useState(false);
   return (
     <dialog
+      data-sheet="bottom"
       ref={dialog}
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-text`}
