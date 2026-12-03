@@ -5,6 +5,144 @@
 @import "../styles/theme.css";
 
 /*
+ * ADR-0028 (MR-7): `touch:` styles a touch screen, whatever its width. Layout follows the width
+ * breakpoints (tablet 768, desktop 1024); what a finger needs (16 px composer text, no hover-only
+ * controls) follows the input device. src/lib/device/pointer.ts reads the same query in code.
+ */
+@custom-variant touch (@media (pointer: coarse));
+
+/* AC-109: keep clear of the notch and the home indicator (needs viewport-fit=cover). */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+@utility pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/*
+ * AC-108 (handoff §5): below `tablet` every control a finger taps is at least 44 × 44 px
+ * (`--size-touch`), as its own size or its hit area; from `tablet` up the desktop density stays.
+ * `:where()` keeps these at zero specificity, and min-height beats a smaller `h-*`. Inline links in
+ * running text keep their size (min-height doesn't apply to inline boxes; WCAG 2.5.8's inline
+ * exception). A control that must stay small inside a line of text (an author's name) takes
+ * `hit-area`: an invisible 44 px box centred on it receives the tap.
+ */
+@media (max-width: 767.98px) {
+  :where(
+    button:not(.hit-area),
+    a[href]:not(.hit-area),
+    summary,
+    select,
+    [role="menuitem"],
+    [role="option"],
+    [role="tab"],
+    [role="switch"]
+  ) {
+    min-height: var(--size-touch);
+    min-width: var(--size-touch);
+  }
+  :where(.hit-area) {
+    position: relative;
+  }
+  :where(.hit-area)::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--size-touch));
+    height: max(100%, var(--size-touch));
+    translate: -50% -50%;
+  }
+}
+
+/*
+ * AC-108: on a touch screen a tap shows at once (an `active` state) and there is no double-tap zoom
+ * delay. The browser's own grey tap flash is replaced by the pressed look.
+ */
+html {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  :where(button, a[href], summary, [role="menuitem"], [role="option"]):active {
+    opacity: 0.6;
+  }
+  /*
+   * AC-106: iOS Safari zooms the page when a field with text under 16 px gets focus, so on a touch
+   * screen the composer and every other text field use 16 px (16 is the browser's threshold, not a
+   * design size). Message text keeps the body style, 15/22.
+   */
+  :where(
+    textarea,
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])
+  ) {
+    font-size: 16px;
+  }
+}
+
+/*
+ * AC-105 (MR-5): below `tablet` on a touch screen, a long press on a message opens its action
+ * sheet instead of the browser's text selection and callout. Links and code keep the browser's
+ * selection (a long press there is the browser's).
+ */
+@media (max-width: 767.98px) and (pointer: coarse) {
+  [data-message-id] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  [data-message-id] :is(a, pre, code) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
+/*
+ * AC-103, AC-104, AC-107 (ADR-0028): the sidebar drawer and sheets. A `dialog` with `data-drawer`
+ * sits on the left edge, full height, 85 % wide and at most 320 px; one with `data-sheet` sits on
+ * the bottom edge below `tablet`, full width, at most 85 % of the height. Both keep clear of the
+ * safe areas. Their slides are in the motion block below.
+ */
+dialog[data-drawer] {
+  margin: 0;
+  inset: 0 auto 0 0;
+  height: 100dvh;
+  max-height: none;
+  width: min(85vw, 320px);
+  max-width: none;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+@media (max-width: 767.98px) {
+  dialog[data-sheet] {
+    margin: auto 0 0;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: 85dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding-bottom: max(var(--space-400), env(safe-area-inset-bottom, 0px));
+  }
+  dialog[data-sheet="full"] {
+    margin: 0;
+    inset: 0;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    padding-top: max(var(--space-400), env(safe-area-inset-top, 0px));
+  }
+}
+
+/*
  * AC-78 with AC-68 (ADR-0021): messages are spaced by group. The first message of a group (and a
  * system line or deleted placeholder) stands apart; a grouped message sits close under the one
  * before. "Compact", set as data-density on <html> by the server (and live by ThemeSync), tightens
@@ -78,6 +216,26 @@
     dialog[open],
     dialog[open]::backdrop {
       opacity: 0;
+    }
+  }
+
+  /* AC-103: the drawer slides in from the left; AC-105, AC-107: sheets rise from the bottom. */
+  @keyframes ts-drawer-in {
+    from {
+      translate: -100% 0;
+    }
+  }
+  @keyframes ts-sheet-in {
+    from {
+      translate: 0 100%;
+    }
+  }
+  dialog[data-drawer][open] {
+    animation: ts-drawer-in var(--duration-base) var(--ease-standard);
+  }
+  @media (max-width: 767.98px) {
+    dialog[data-sheet="bottom"][open] {
+      animation: ts-sheet-in var(--duration-base) var(--ease-standard);
     }
   }
 

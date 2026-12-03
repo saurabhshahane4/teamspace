@@ -80,6 +80,8 @@
   --size-control-sm: 30px;
   --size-input: 38px;
   --size-avatar: 36px;
+  --size-touch: 44px;
+  --size-appbar: 48px;
 
   /* motion */
   --duration-fast: 120ms;
