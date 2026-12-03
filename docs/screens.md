@@ -39,7 +39,10 @@
 | SCR-19 | Unreads | Main area | Slice 18 | US-34 | — |
 | SCR-20 | Threads | Main area | Slice 18 | US-35 | — |
 | SCR-21 | Scheduled (messages and reminders) | Main area | Slice 19 | US-37 | — |
-| SCR-22 | Narrow app bar + sidebar drawer | App frame (below `desktop`) | Slice 21 | US-39 | — |
+| SCR-22 | Narrow app bar + sidebar drawer (phone: app bar with Back and the tab bar, Slice 22) | App frame (below `desktop`) | Slice 21, Slice 22 | US-39, US-40 | — |
+| SCR-23 | Home tab | Phone tab (page) | Slice 22 | US-40 | — |
+| SCR-24 | DMs tab | Phone tab (page) | Slice 22 | US-40 | — |
+| SCR-25 | You tab | Phone tab (page) | Slice 22 | US-40 | — |
 
 Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar sections), SCR-04 and SCR-05 (grouping, date dividers, action bar, header) and SCR-09 (header).
 
@@ -51,9 +54,11 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 
 ### SCR-01 · Sign-in
 
-- **Purpose:** Get a returning user into their workspace.
+- **Purpose:** Get a returning user into their workspace, and tell a newcomer what teamspace is.
 - **Entry points:** E-01 (signed out); from SCR-14 when the invitee already has an account
-- **Key elements:** product mark · email · password · "Sign in" button
+- **Key elements (revised in Slice 22, AC-116):**
+  - **Brand panel** (`chrome`, a faint dot pattern in `sidebar-focus`): the logo mark (lucide `MessageSquareText` on a `sidebar-focus` tile, `aria-hidden`) and the wordmark "teamspace"; a decorative picture of the app (a sidebar card with channels and a badge, a message card with reactions, a thread chip), built from markup and tokens and hidden from assistive technology; the line "Where your team talks it through." and, from `tablet`, the subline "Channels, threads and direct messages in one place, with clear rules on who can see what."
+  - **Form** (`surface`): `h1` "Sign in" with "Use the email your invitation was sent to." · Email · Password with a **show or hide password** button (lucide `Eye` / `EyeOff`, 44 px, `aria-pressed`, hidden text "Show password" / "Hide password") · "Sign in" (primary, full width) · "Forgot password?" below it · a divider and the invite-only note "New to teamspace? Workspaces are invite-only. Ask an admin to send you an invitation."
 
 | State | When | What the user sees | AC |
 |---|---|---|---|
@@ -61,11 +66,13 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Submitting | After clicking "Sign in" | Button shows a spinner; fields read-only | AC-01 |
 | Error: credentials | Wrong email or password | "Email or password is incorrect", never which one | AC-02 |
 | Error: network | Request fails | "Couldn't sign in. Check your connection and try again." | NEW |
-| Reset password | Clicked "Forgot password?" | Email field; after sending: "If that email has an account, we've sent a reset link." | AC-40 |
+| Password shown | "Show password" | The password in plain text; the button reads "Hide password" and is pressed | AC-116 |
+| Reset password | Clicked "Forgot password?" | Same frame; `h1` "Reset password", Email field; after sending: "If that email has an account, we've sent a reset link."; "Back to sign in" | AC-40, AC-116 |
+| Set a new password | The emailed link (`/reset-password`) | Same frame; `h1` "Set a new password" and the existing form | AC-40, AC-116 |
 
-- **ACs covered:** AC-01, AC-02, AC-03 (redirect target), AC-40
+- **ACs covered:** AC-01, AC-02, AC-03 (redirect target), AC-40, AC-116
 - **Components:** input, button, inline-error
-- **Responsive:** single column at all widths; form max width 400 px.
+- **Responsive:** from `tablet`, two columns (brand panel 7 parts, form 6 parts; the form at most 380 px, centred); below `tablet`, the brand band on top (logo, a smaller picture, the line) and the form in a `surface` sheet with `radius-xl` top corners filling the rest, padded by the bottom safe area. Inputs are 44 px (48 px below `tablet`). No motion beyond the existing reduced-motion rules. Dark theme from tokens.
 
 ### SCR-02 · Workspace home + sidebar
 
@@ -478,7 +485,7 @@ The **do-not-disturb mark** is a small moon (lucide `Moon`) on the avatar, botto
 
 - **ACs covered:** AC-51, AC-52 (prompt and switch), AC-53 (muted items), AC-07, AC-21, AC-45 (what never appears)
 - **Components:** button, banner, avatar, empty-state, inline-error, channel-list-item (icons), switch
-- **Responsive:** one column at all widths; rows wrap the excerpt; the switch moves under the heading below `tablet`; the "Activity" entry is in the SCR-22 drawer.
+- **Responsive:** one column at all widths; rows wrap the excerpt; the switch moves under the heading below `tablet`. Below `tablet` (Slice 22, AC-114) Activity is a tab root: no app bar, the heading at the `display` size padded by the top safe area, and the tab bar below (SCR-22); the "Activity" entry is in the tablet drawer.
 
 ### SCR-12 · Invite people (admin)
 
@@ -720,6 +727,7 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 ### SCR-22 · Narrow app bar + sidebar drawer (Slice 21)
 
 - **Purpose:** Move around the workspace with one thumb on a phone or tablet (AC-103, AC-104).
+- **Changed in Slice 22 (AC-110, AC-112, ADR-0029):** below `tablet` the menu button and the drawer are gone. The app bar shows only on screens that aren't tabs, with a **Back** button (lucide `ChevronLeft`, 44 px, "Back to Home" / "Back to DMs" / "Back to Activity" / "Back to You") in its place, going to the tab the person came from (Home when none). The four tab roots (SCR-23, SCR-24, SCR-11, SCR-25) have no app bar and show the **tab bar**: a `nav` "Tabs" at the bottom on `surface` with a top border, four equal links (icon 22 px over a `caption` label: lucide `House` Home, `MessageSquare` DMs, `Bell` Activity, `CircleUser` You), the current one `aria-current="page"` with a `sidebar-active-bg` pill behind its icon and an `accent` label, the others `ink-muted`; DMs and Activity carry a count on `danger` (`on-danger` text, hidden text "unread direct messages" / "unread activity"); padded by the bottom safe area; hidden while a text field has focus on a touch screen. The drawer and its menu button remain at tablet width only, without the rail's links (the rail is beside it there).
 - **Entry points:** every signed-in page below `desktop` (1024 px).
 - **Key elements:**
   - **App bar** (below `tablet` only; 48 px, `surface`, a bottom border, padded by the top safe area): a **menu button** (lucide `Menu`, 44 px, "Open sidebar"; a dot when another conversation has unread messages, a count badge when any of those are mentions, hidden text "unread" or "n mentions") · the page's **title** (`title`, ellipsised: `#general`, a conversation's names, "Activity", "Saved", "Unreads", "Threads", "Scheduled", "Search", "Settings", "Browse channels") · a **Search** button (lucide `Search`, 44 px; opens SCR-08) · the **avatar** with presence (44 px hit area; opens SCR-10).
@@ -737,7 +745,62 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 
 - **ACs covered:** AC-103, AC-104, AC-108, AC-109 (and AC-23, AC-26, AC-82, AC-89 behaviour shared with SCR-02)
 - **Components:** app-bar, drawer, channel-list-item, unread-badge, avatar, button
-- **Responsive:** below `tablet` → app bar and drawer; `tablet` → top bar menu button and drawer; `desktop` and up → not shown (the sidebar is fixed).
+- **Responsive:** below `tablet` → the tab bar on tab roots, the app bar with Back elsewhere (Slice 22); `tablet` → top bar menu button and drawer; `desktop` and up → not shown (the sidebar is fixed).
+
+### SCR-23 · Home tab (Slice 22)
+
+- **Purpose:** The phone's starting place: catch up, then pick a conversation (AC-111).
+- **Entry points:** the Home tab; Back from any screen opened from Home; `/w/:id/home`.
+- **Key elements:**
+  - **Header** (`sidebar`, padded by the top safe area): the workspace's initial on a `sidebar-active-bg` tile (a picture named "Workspace: name"), the workspace name (`title`, `sidebar-strong`, `h1`), and the person's avatar with presence (44 px; opens SCR-10). Below, a search field (a link styled as a field, `sidebar-hover`, lucide `Search`, "Search <workspace>") that opens SCR-08.
+  - **Catch-up tiles** (`nav` "Catch up", three equal tiles on `surface-subtle`, `radius-xl`): Unreads (lucide `Inbox`), Threads (`MessagesSquare`), Saved (`Bookmark`), each an `accent` icon, a label and the rail's mark (a `badge-bg` count).
+  - **The person's sidebar** on `surface` (`[data-surface-list]`): Starred, their sections and Channels (with the section menus, Create a channel and New section), Browse channels (members and admins), Invite people (admins), then Direct messages; rows at least 44 px; unread rows bold `ink`, read rows `ink-muted`; unread counts, mention badges, muted and draft marks as SCR-02.
+  - **New message** button (56 px, `accent`, lucide `SquarePen`, `shadow-modal`), above the tab bar at the bottom right; opens SCR-09's new-message dialog.
+- **States:**
+
+| State | Trigger | What the user sees | AC |
+|---|---|---|---|
+| Default | Open | Header, tiles, the lists | AC-111 |
+| Unread | Unread conversations, threads | Counts on tiles and rows, live | AC-111, AC-26, AC-89 |
+| Empty | In no channels | "You're not in any channels yet." under Channels, with Browse and Create for members and admins | AC-111, AC-10 |
+| Guest | A guest | Only their channels and DMs; no Create, Browse or Invite | AC-09, AC-111 |
+
+- **ACs covered:** AC-111, AC-110 (and AC-23, AC-26, AC-53, AC-62, AC-83 to AC-85, AC-89 shared with SCR-02)
+- **Components:** channel-list-item, unread-badge, avatar, button
+- **Responsive:** below `tablet` as above. From `tablet` the page shows in the normal frame (sidebar beside it); its phone header and New message button are hidden and the tiles and lists fill the main area (TL-15).
+
+### SCR-24 · DMs tab (Slice 22)
+
+- **Purpose:** Every direct message and group conversation, with what was said last (AC-113).
+- **Entry points:** the DMs tab; `/w/:id/dms`.
+- **Key elements:** `h1` "Direct messages" (`display`) with a **New message** button (44 px, `accent` on `accent/15`); a **Find a DM** field (`surface-subtle`, lucide `Search`, 44 px); the list, one row per conversation (a link, at least 64 px): the other person's avatar with presence (a group: two avatars overlapped and the number of people), the names (`body-strong` when unread; a guest gets the Guest label), the last message's time (`small`, `accent` when unread), the preview (`small`, one line, `ink` when unread, else `ink-muted`; "You: " before the person's own), the unread count (`badge-bg`) and mention badge.
+- **States:**
+
+| State | Trigger | What the user sees | AC |
+|---|---|---|---|
+| Default | Open | The list, newest activity first | AC-113 |
+| Unread | A new message arrives | The row moves to the top, its count and preview update (re-read under RLS; the event carries ids only) | AC-113, AC-26 |
+| Filtered | Typing in Find a DM | Rows whose names match; "No conversations match" when none do | AC-113 |
+| Empty | No conversations | "No direct messages yet" and New message | AC-113 |
+| Guest | A guest | Only conversations they're in (AC-45) | AC-45 |
+
+- **ACs covered:** AC-113, AC-110, AC-42, AC-45
+- **Components:** avatar, unread-badge, input, button, empty-state
+- **Responsive:** below `tablet` as above; from `tablet` in the normal frame, at most 42 rem wide.
+
+### SCR-25 · You tab (Slice 22)
+
+- **Purpose:** The person's own status, preferences and shortcuts (AC-115).
+- **Entry points:** the You tab; `/w/:id/you`.
+- **Key elements** (on `surface-subtle`, groups on `surface` with `radius-xl`):
+  - **Profile header:** avatar (with presence), `h1` with the display name, "Active" or "Away" and the custom status.
+  - **Status and notifications:** Update your status (SCR-10's status picker, AC-58), Online / Away (AC-24), Do not disturb with its choices and "Turn off" (AC-54), browser notifications (AC-52). These are SCR-10's controls, shared.
+  - **Rows** (links, 52 px, an icon, a label and a chevron): Saved items (SCR-16), Scheduled messages (SCR-21), Preferences (SCR-15), Invite people (admins only, SCR-12).
+  - **Sign out** (`danger` text, 48 px).
+- **States:** Default; Do not disturb on ("Do not disturb is on until …", Turn off); Admin (with Invite people); Guest and member (without it).
+- **ACs covered:** AC-115, AC-110, AC-24, AC-52, AC-54, AC-58
+- **Components:** avatar, button, segmented control, switch
+- **Responsive:** below `tablet` as above; from `tablet` in the normal frame, at most 36 rem wide.
 
 ## 4. Stretch screens (outline only)
 
@@ -874,6 +937,13 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-107 | all dialogs and pickers; every route at 360 px | Sheets; no sideways scrolling |
 | AC-108 | all, below `tablet` | 44 px targets, tap feedback, tap for hover-only features |
 | AC-109 | SCR-02, SCR-22 | Safe areas, theme colour, manifest |
+| AC-110 | SCR-22, SCR-23, SCR-24, SCR-11, SCR-25 | Phone tab bar and its marks |
+| AC-111 | SCR-23 | Home tab |
+| AC-112 | SCR-22, every screen that isn't a tab | Back in the app bar; tab bar hidden; hidden with the keyboard |
+| AC-113 | SCR-24 | DMs tab with previews |
+| AC-114 | SCR-11 | Activity as a tab |
+| AC-115 | SCR-25 | You tab |
+| AC-116 | SCR-01 | Sign-in frame, Reset password, set a new password |
 | NFR-Reconnect | SCR-02 | Offline banner; no gaps is a server and end-to-end test |
 
 Every MVP AC is covered by a screen or marked as verified on the server.

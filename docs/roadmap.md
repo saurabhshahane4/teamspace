@@ -118,6 +118,7 @@ Features added on request, each as a slice with its spec first. Decided 2 Decemb
 | 19 | Composer and timers | AC-91 to AC-94 | 1–2 wk | Scheduled messages and reminders on a database timer (ADR-0025). Plan: `docs/plans/slice-19.md`. Migration timestamps `20261203300000`–`20261203399999` |
 | 20 | Visual polish | AC-95 to AC-102 | 1–1.5 wk | Reply summaries, big emoji, jump-to-recent, intros, hover cards, toasts, skeletons and transitions, highlighted code (ADR-0027). Built after Slices 16 to 19 merge (`docs/decisions.md` §9). Plan: `docs/plans/slice-20.md`. Migration timestamps, if any, `20261204100000`–`20261204199999` |
 | 21 | Mobile and responsive | AC-103 to AC-109 | 1–1.5 wk | Narrow app bar and drawer, tablet drawer, touch action sheet, phone composer, sheets, 44 px targets, safe areas and manifest (ADR-0028). Built after Slice 20 (`docs/decisions.md` §10). Plan: `docs/plans/slice-21.md`. No migrations |
+| 22 | Phone tabs and sign-in | AC-110 to AC-116 | 1 wk | Bottom tab bar (Home, DMs, Activity, You) below 768 px with Back on pushed screens, a Home tab, a DMs tab with last-message previews read under RLS, the You tab, and the sign-in redesign (ADR-0029, supersedes ADR-0028's narrow-phone part). Built after Slice 21 (`docs/decisions.md` §11). Plan: `docs/plans/slice-22.md`. No migrations |
 
 Slices 16 to 19 were specified together (`docs/decisions.md` §8) and are built in parallel on branches stacked on that spec, then merged in order 16 → 19. Each slice owns its ACs, screens, ADR number and migration range above, so they don't collide.
 
