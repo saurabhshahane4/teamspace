@@ -58,7 +58,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 - **Entry points:** E-01 (signed out); from SCR-14 when the invitee already has an account
 - **Key elements (revised in Slice 22, AC-116):**
   - **Brand panel** (`chrome`, a faint dot pattern in `sidebar-focus`): the logo mark (lucide `MessageSquareText` on a `sidebar-focus` tile, `aria-hidden`) and the wordmark "teamspace"; a decorative picture of the app (a sidebar card with channels and a badge, a message card with reactions, a thread chip), built from markup and tokens and hidden from assistive technology; the line "Where your team talks it through." and, from `tablet`, the subline "Channels, threads and direct messages in one place, with clear rules on who can see what."
-  - **Form** (`surface`): `h1` "Sign in" with "Use the email your invitation was sent to." · Email · Password with a **show or hide password** button (lucide `Eye` / `EyeOff`, 44 px, `aria-pressed`, hidden text "Show password" / "Hide password") · "Sign in" (primary, full width) · "Forgot password?" below it · a divider and the invite-only note "New to teamspace? Workspaces are invite-only. Ask an admin to send you an invitation."
+  - **Form** (`surface`): `h1` "Sign in" with "Use the email your invitation was sent to." · Email · Password with a **show or hide password** button (lucide `Eye` / `EyeOff`, 44 px, hidden text "Show password", `aria-pressed` for its state) · "Sign in" (primary, full width) · "Forgot password?" below it · a divider and the invite-only note "New to teamspace? Workspaces are invite-only. Ask an admin to send you an invitation."
 
 | State | When | What the user sees | AC |
 |---|---|---|---|
@@ -66,7 +66,7 @@ Slices 16 and 17 change existing screens: SCR-02 (rail, top bar, sidebar section
 | Submitting | After clicking "Sign in" | Button shows a spinner; fields read-only | AC-01 |
 | Error: credentials | Wrong email or password | "Email or password is incorrect", never which one | AC-02 |
 | Error: network | Request fails | "Couldn't sign in. Check your connection and try again." | NEW |
-| Password shown | "Show password" | The password in plain text; the button reads "Hide password" and is pressed | AC-116 |
+| Password shown | "Show password" | The password in plain text; the button is pressed (its icon is `EyeOff`) | AC-116 |
 | Reset password | Clicked "Forgot password?" | Same frame; `h1` "Reset password", Email field; after sending: "If that email has an account, we've sent a reset link."; "Back to sign in" | AC-40, AC-116 |
 | Set a new password | The emailed link (`/reset-password`) | Same frame; `h1` "Set a new password" and the existing form | AC-40, AC-116 |
 
