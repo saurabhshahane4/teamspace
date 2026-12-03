@@ -1,10 +1,11 @@
 # teamspace · Product Requirements Document
 
-**Version:** 1.6 · **Status:** MVP, Release 2 and invite links built; Slack-style polish and visual polish agreed · **Owner:** Product
+**Version:** 1.7 · **Status:** MVP, Release 2 and invite links built; Slack-style polish and visual polish built; mobile and responsive agreed · **Owner:** Product
 **Derived from:** `docs/brd.md` v1.0 · **Decisions:** `docs/decisions.md`
 
 | Version | Date | Change |
 |---|---|---|
+| 1.7 | 3 Dec 2026 | Added mobile and responsive (§3.3d, §4.21): a narrow app bar and sidebar drawer, the drawer at tablet width, a touch action sheet with long-press, a phone-friendly composer, sheets and pickers on narrow screens with no sideways scrolling, 44 px touch targets with tap feedback, and safe areas with a home-screen manifest. US-39, AC-103 to AC-109. Source: `docs/decisions.md` §10, ADR-0028 |
 | 1.6 | 2 Dec 2026 | Added visual polish (§3.3c, §4.20): thread reply summaries, big emoji, jump-to-recent and new-messages bars, conversation intros, person hover cards, toasts, skeleton loaders and transitions, and syntax-highlighted code blocks. AC-95 to AC-102, §5 row. Source: `docs/decisions.md` §9 |
 | 1.5 | 2 Dec 2026 | Added the familiar-feel work (§3.3b, §4.16–§4.19): grouped messages, date dividers, message action bar, conversation header and app rail; collapsible, starred and custom sidebar sections; Unreads and Threads views, following threads and marking unread; composer formatting toolbar, emoji picker, scheduled messages and reminders. AC-78 to AC-94, §2.2 rows, §5 rows; AC-51 thread replies now follow AC-90. Source: `docs/decisions.md` §8 |
 | 1.4 | 2 Dec 2026 | Added channel invite links (§3.3a, §4.15): an admin creates a link to a channel; people already in the workspace join the channel with it, and newcomers get an email invitation through it. AC-73 to AC-77, §2.2 rows, §5 row. Source: `docs/decisions.md` §7, ADR-0022 |
@@ -121,6 +122,10 @@ Goal: make teamspace look and behave like the chat tools people already use ever
 ### 3.3c Visual polish (after the familiar-feel work)
 
 Goal: the small visual details that make a chat app feel finished: thread summaries, big emoji, jump-to-recent, conversation intros, hover cards, toasts, loading placeholders and transitions, and highlighted code. No change to who can see what. Requirements are in §4.20.
+
+### 3.3d Mobile and responsive (after visual polish)
+
+Goal: teamspace works like a proper phone and tablet app in the browser: move between conversations with one thumb, read without clutter, type without the page zooming or the composer hiding behind the keyboard, and add it to the home screen. No change to who can see what: no schema change and no new endpoint. Requirements are in §4.21; the frame is recorded in ADR-0028.
 
 ### 3.4 Out of scope
 
@@ -423,7 +428,21 @@ Every user story (`US-nn`) and acceptance criterion (`AC-nn`) has an ID. Use the
 | AC-101 | While a conversation, thread, Activity, Unreads, Threads, Saved, Search or Scheduled view loads, a placeholder shaped like its content (skeleton) shows instead of a spinner. The thread panel, dialogs, menus and toasts open and close with a short transition (at most 200 ms, from the motion tokens). With the system's reduced-motion setting on, there are no transitions. | US-38 |
 | AC-102 | A fenced code block with a language name (```ts) is highlighted for JavaScript, TypeScript, JSX/TSX, JSON, Python, SQL, shell, HTML, CSS, Go, Java, Ruby, YAML, Markdown and diff; any other or no language shows as plain monospace text. Each code block shows its language and a Copy button. Highlighting is built from text elements from a tokenizer, never from HTML (security rule 7), loads only when a code block is shown, and uses semantic colour tokens that meet WCAG AA contrast in light and dark themes. | US-38 |
 
-> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links. AC-78 to AC-94 (v1.5) are the familiar-feel work and follow section order. AC-95 to AC-102 (v1.6) are visual polish.
+### 4.21 Mobile and responsive · after Release 2
+
+**US-39** As a member on a phone or tablet, I want teamspace to fit my screen and my thumbs, so I can read and reply on the move as easily as at my desk.
+
+| ID | Acceptance criterion | Story |
+|---|---|---|
+| AC-103 | Below 768 px wide, a 48 px app bar at the top shows a menu button, the current page's title (the conversation's name, shortened with an ellipsis; or Activity, Saved and so on), a Search button and the person's avatar with presence, which opens the profile menu. The menu button shows a dot when conversations other than the open one have unread messages, and a count when any of those are mentions. It opens a drawer from the left (85 % of the width, at most 320 px, over a scrim) holding the workspace name, the rail entries (Home, Unreads, Threads, Activity, Saved, with their marks) and the full channel list (sections, starred, direct messages). The drawer closes when the person picks a destination, taps the scrim, presses Esc or swipes it to the left. It is a modal dialog that keeps focus inside and returns focus to the menu button; with reduced motion it appears without sliding. The narrow rail row and the "Channels" disclosure are gone. | US-39 |
+| AC-104 | From 768 to 1023 px wide, the app rail and top bar stay, and the channel sidebar is the same drawer as AC-103, opened from a menu button at the left of the top bar. From 1024 px the sidebar is fixed in place as before. The window keeps its margins and corners, and the thread panel stays an overlay. | US-39 |
+| AC-105 | Below 768 px, messages show no permanent action bar. Each message has one small "More actions" button (44 px hit area) that a person can see and reach by keyboard (AC-80). Pressing and holding a message for 500 ms opens the same thing, with a short vibration where the browser supports it; moving more than 10 px cancels the press, and a press on a link or inside a code block leaves text selection to the browser. Both open a bottom sheet with a row of 6 quick reactions, then the emoji picker, and every action from the message's More menu the person may use (AC-80): Reply in thread, Save, Copy link, Pin, Mark unread, Remind me, Follow thread, Edit, Delete. The sheet is a modal dialog that works with a screen reader. | US-39 |
+| AC-106 | On a touch screen the composer's text is 16 px, so the browser doesn't zoom when it gets focus; message text stays at 15/22. The composer stays just above the on-screen keyboard. On a touch screen Enter adds a new line and the Send button sends; with a physical keyboard and pointer Enter sends as before (AC-63). Below 768 px the formatting toolbar (AC-91) folds behind an "Aa" button, while attach, emoji and Send stay visible, each with a 44 px hit area. | US-39 |
+| AC-107 | Below 768 px every dialog opens as a full-screen sheet or a bottom sheet (including the section, attachments, shortcuts and remind dialogs), and the emoji, reaction, mention and channel pickers open as bottom sheets. At 360 px no screen scrolls sideways, for every role. | US-39 |
+| AC-108 | Below 768 px every control a person taps (buttons, links, drawer rows, menu and sheet items, the composer's buttons) is at least 44 × 44 px, as its visible size or its hit area; from 768 px the desktop density stays (handoff §5). A tap shows immediate feedback, there is no double-tap zoom delay, and anything that shows on hover has a tap equivalent (the profile card opens on tap, AC-99). | US-39 |
+| AC-109 | The app bar, composer, sheets, drawer and toasts stay clear of the notch and the home indicator. The browser's colour follows the light or dark theme. teamspace has a web app manifest (name, icons, standalone display, start URL `/`) and a home-screen icon, so added to a home screen it opens without browser chrome. There is no offline mode and no service worker (`docs/decisions.md` MR-6). | US-39 |
+
+> **Note on numbering:** §4.3 and its IDs match what was published on the course page (AC-12 to AC-15). The other sections are numbered around it. AC-31 to AC-41 were added in v1.2 and are numbered in the order they were added, not by section. AC-42 to AC-72 (v1.3) are Release 2 and follow section order. AC-73 to AC-77 (v1.4) are invite links. AC-78 to AC-94 (v1.5) are the familiar-feel work and follow section order. AC-95 to AC-102 (v1.6) are visual polish. AC-103 to AC-109 (v1.7) are mobile and responsive.
 
 ---
 

@@ -32,6 +32,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0025](0025-timers-with-pg-cron.md) | Scheduled messages and reminders run on a database timer (pg_cron) and post through `post_message` | FF-6 | Accepted (builds on 0004, 0007, 0019) |
 | [0026](0026-thread-follows-and-mark-unread.md) | Thread follows in one table; "Mark unread" moves the read position back and says so | FF-5 | Accepted (supersedes the forward-only rule of 0008 for "Mark unread") |
 | [0027](0027-code-highlighting-from-tokens.md) | Code highlighting from Shiki's tokens rendered as React text, loaded on demand | VP-3 | Accepted (builds on 0007, 0011) |
+| [0028](0028-mobile-frame.md) | Mobile frame: a drawer below desktop, a `touch` variant, safe areas, a manifest without a service worker | MR-1 to MR-7 | Accepted (amends handoff §5; builds on 0011, 0012) |
 
 ## Template
 
