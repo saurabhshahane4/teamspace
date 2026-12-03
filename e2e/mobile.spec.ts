@@ -81,7 +81,7 @@ test.describe("phone frame", () => {
     const width = page.viewportSize()!.width;
     expect(box.x).toBe(0);
     expect(box.width).toBeLessThanOrEqual(Math.min(320, width * 0.85) + 1);
-    await expect(sidebar.locator("[data-workspace-name]")).toBeVisible();
+    await expect(sidebar.locator("[data-drawer-workspace]")).toBeVisible();
     for (const name of ["Home", "Activity", "Unreads", "Threads", "Saved"]) {
       await expect(
         sidebar

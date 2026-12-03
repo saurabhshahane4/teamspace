@@ -291,7 +291,7 @@ export function SidebarDrawer({ children }: { children: ReactNode }) {
       className="touch-pan-y overflow-y-auto overscroll-contain bg-sidebar text-sidebar-text shadow-modal backdrop:bg-ink/40 desktop:hidden"
     >
       <div className="flex items-center justify-between gap-200 py-100 pr-100 pl-400">
-        <p className="title truncate text-sidebar-strong" data-workspace-name>
+        <p className="title truncate text-sidebar-strong" data-drawer-workspace>
           {drawer?.workspaceName}
         </p>
         <button
