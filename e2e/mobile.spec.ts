@@ -196,6 +196,15 @@ test.describe("phone tabs", () => {
     await link.click();
     await expect(b.page).toHaveURL(channelPath(channel.id));
     await expect(backButton(b.page)).toHaveAccessibleName("Back to Home");
+
+    // Reading it there and going Back (the browser's back, a cached page): Home isn't stale.
+    await live(b.page);
+    await backButton(b.page).click();
+    await expect(b.page).toHaveURL(tabPath("home"));
+    await expect(link.locator("[data-unread-badge]")).toHaveCount(0, { timeout: 10_000 });
+    await expect(b.page.locator('[data-tile="unreads"] [data-tile-mark]')).toHaveCount(0, {
+      timeout: 10_000,
+    });
   });
 
   test("AC-111 c3 · a guest's Home lists only their conversations, with no Create, Browse or Invite", async ({

@@ -61,6 +61,26 @@ export function DmsScreen({
     }
   }, [supabase, workspaceId]);
 
+  // AC-113: the list re-reads whenever the tab is shown. Back restores this page from the router's
+  // cache (or the browser's back-forward cache) with the props it had then, and the person's own
+  // message sends them no event, so the first paint can be stale: read again on mount, when the
+  // page is shown from the back-forward cache, when the browser tab becomes visible, and when a
+  // server re-render (router.refresh) brings new props.
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    // After this render, not inside it (the read sets state when it lands).
+    const first = setTimeout(onShow, 0);
+    window.addEventListener("pageshow", onShow);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener("pageshow", onShow);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [initial, reload]);
+
   useUserEvents((event) => {
     if (!RELOAD_ON.has(event)) return;
     if (timer.current) clearTimeout(timer.current);
