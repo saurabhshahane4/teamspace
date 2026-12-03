@@ -1,6 +1,6 @@
 # ADR-0028 · Mobile frame: a drawer below desktop, a `touch` variant, safe areas, a manifest without a service worker
 
-**Status:** Accepted · **Date:** 2026-12-03 · **Answers:** `docs/decisions.md` §10 (MR-1 to MR-7) · **ACs:** AC-103 to AC-109 · **Amends:** `docs/handoff.md` §5 (tablet row, touch targets) · **Builds on:** ADR-0011 (tokens, components, client components only where needed), ADR-0012 (breakpoints 768 and 1024, accessibility checks); does not supersede ADR-0012
+**Status:** Accepted (narrow-phone part superseded by ADR-0029) · **Date:** 2026-12-03 · **Answers:** `docs/decisions.md` §10 (MR-1 to MR-7) · **ACs:** AC-103 to AC-109 · **Amends:** `docs/handoff.md` §5 (tablet row, touch targets) · **Builds on:** ADR-0011 (tokens, components, client components only where needed), ADR-0012 (breakpoints 768 and 1024, accessibility checks); does not supersede ADR-0012
 
 Decided by Claude on the owner's behalf, 2026-12-03 (Slice 21 is built unattended at the owner's request).
 

@@ -25,7 +25,8 @@ const row = (page: Page, text: string) =>
   list(page).locator("[data-message-id]", { hasText: text });
 const dmNav = (page: Page) => page.getByRole("navigation", { name: "Direct messages" }).first();
 const dmLink = (page: Page, name: string) => dmNav(page).getByRole("link", { name });
-const newMessage = (page: Page) => page.getByRole("button", { name: "New message" });
+// The sidebar list's button (first in the page); on a phone's Home tab a floating one is there too (AC-111).
+const newMessage = (page: Page) => page.getByRole("button", { name: "New message" }).first();
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name });
 
 /** A page of a user made for the test, signed in. */

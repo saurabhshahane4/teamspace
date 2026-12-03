@@ -13,7 +13,9 @@ import { menuButtonMark } from "@/components/workspace/menu-button-mark";
 import { MobileAppBar } from "@/components/workspace/mobile-app-bar";
 import { SidebarDrawerProvider } from "@/components/workspace/sidebar-drawer";
 import { RailMarksProvider } from "@/components/workspace/rail-marks";
+import { TabBar } from "@/components/workspace/tab-bar";
 import { TopBar } from "@/components/workspace/top-bar";
+import { dmTabCount } from "@/lib/sidebar/dms-tab";
 import { ReaderZoneProvider } from "@/lib/profile/reader-zone";
 import { KeyboardInset } from "@/lib/device/keyboard-inset";
 import { ActivityCountProvider } from "@/lib/activity/counts";
@@ -115,6 +117,9 @@ export default async function WorkspaceLayout({
   // AC-103: the menu button's mark until a conversation page reports its live counts (which leave
   // out the conversation on screen).
   const initialMenuMark = menuButtonMark(unreadById, mentionsById, new Set(muted), null);
+  // AC-110 (TL-10): the phone tab bar's DMs count, from the same reads.
+  const dmIds = (dmStates ?? []).map((row) => row.id);
+  const initialDmCount = dmTabCount(unreadById, mentionsById, new Set(muted), dmIds);
   const workspaceName = workspace?.name ?? "";
   const pictureVersions = Object.fromEntries(
     (pictures ?? []).map((row) => [row.id, Date.parse(row.avatar_updated_at ?? "") || 1]),
@@ -182,10 +187,14 @@ export default async function WorkspaceLayout({
                               (search, avatar) on the chrome backdrop, the app rail on its left, and a
                               rounded window holding the page's sidebar and main area. AC-103: below
                               `tablet` an app bar replaces the top bar and rail and the window fills the
-                              screen; AC-104: below `desktop` the sidebar is a drawer (ADR-0028). */}
+                              screen; AC-104: at tablet width the sidebar is a drawer (ADR-0028);
+                              AC-110, AC-112: below `tablet` a tab bar on the four tab roots, the app bar
+                              with Back everywhere else (ADR-0029). */}
                               <RailMarksProvider
                                 initialHomeUnread={initialHomeUnread}
                                 initialMenuMark={initialMenuMark}
+                                initialDmCount={initialDmCount}
+                                dmIds={dmIds}
                               >
                                 <ReaderZoneProvider zone={profile?.time_zone ?? null}>
                                   {/* AC-28, AC-10, AC-82: where Close, Back, Home and leaving go, never via /w/:id. */}
@@ -215,6 +224,8 @@ export default async function WorkspaceLayout({
                                             <NavigationSkeleton />
                                           </div>
                                         </div>
+                                        {/* AC-110 (ADR-0029): the phone's tabs, on the four tab roots only. */}
+                                        <TabBar workspaceId={workspaceId} />
                                       </div>
                                     </SidebarDrawerProvider>
                                   </ReturnToProvider>

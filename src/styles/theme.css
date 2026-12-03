@@ -31,6 +31,7 @@
   --color-sidebar-hover: var(--sidebar-hover);
   --color-sidebar-active-bg: var(--sidebar-active-bg);
   --color-sidebar-active-text: var(--sidebar-active-text);
+  --color-surface-subtle: var(--surface-subtle);
   --color-badge-text: var(--badge-text);
   --color-code-comment: var(--code-comment);
   --color-code-keyword: var(--code-keyword);

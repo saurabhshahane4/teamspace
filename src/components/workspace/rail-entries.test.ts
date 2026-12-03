@@ -52,6 +52,12 @@ describe("AC-82 · app rail entries", () => {
     expect(entry("saved").isActive("/w/w1/search", ws)).toBe(false);
   });
 
+  it("AC-111 c1 · at tablet width the rail's Home is current on the Home and DMs tab pages too", () => {
+    expect(entry("home").isActive("/w/w1/home", ws)).toBe(true);
+    expect(entry("home").isActive("/w/w1/dms", ws)).toBe(true);
+    expect(entry("home").isActive("/w/w1/you", ws)).toBe(false);
+  });
+
   it("AC-82 c2 · unread marks: a dot on Home, the count on Activity, none on Saved", () => {
     expect(RAIL_ENTRIES.map((e) => e.mark(none))).toEqual([null, null, null, null, null]);
     const marks = { ...none, homeUnread: true, activityCount: 3 };

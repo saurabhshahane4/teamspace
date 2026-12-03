@@ -14,12 +14,12 @@ import {
 } from "react";
 import { formatCount } from "@/lib/activity/href";
 import { BELOW_DESKTOP_QUERY } from "@/lib/device/pointer";
-import { RailLinks } from "./app-rail";
 import { useMenuMark } from "./rail-marks";
 
-// AC-103, AC-104 (ADR-0028, SCR-22) · below `desktop` the channel sidebar lives in a drawer: a
-// modal <dialog> on the left edge over a scrim, opened from a menu button (in the narrow app bar,
-// or at the left of the top bar at tablet width). The page renders the drawer with its sidebar
+// AC-104 (ADR-0028, SCR-22) · from `tablet` to `desktop` the channel sidebar lives in a drawer: a
+// modal <dialog> on the left edge over a scrim, opened from the menu button at the left of the top
+// bar. Below `tablet` the phone tab bar replaced the drawer and its menu button (AC-110, ADR-0029);
+// the app bar still takes the page's title from here. The page renders the drawer with its sidebar
 // (ChannelSidebar); the frame renders the menu buttons. This context joins them.
 
 interface DrawerState {
@@ -155,8 +155,8 @@ export function MenuButton({ className = "" }: { className?: string }) {
 }
 
 /**
- * AC-103, AC-104 · the drawer (SCR-22): the workspace name and Close, the rail's entries (narrow
- * only; the rail shows them at tablet width) and the page's sidebar (`children`, ChannelList). It
+ * AC-104 · the drawer (SCR-22): the workspace name and Close, and the page's sidebar (`children`,
+ * ChannelList; the rail beside it holds the rail's entries). It
  * closes when a destination is picked, the scrim is tapped, Esc is pressed, or it is swiped left
  * (MR-3), and when the window grows to `desktop`, where the sidebar is fixed. The browser returns
  * focus to the menu button; with reduced motion it appears without sliding (globals.css).
@@ -303,11 +303,6 @@ export function SidebarDrawer({ children }: { children: ReactNode }) {
           <span className="sr-only">Close sidebar</span>
         </button>
       </div>
-      {drawer && (
-        <div className="tablet:hidden">
-          <RailLinks workspaceId={drawer.workspaceId} />
-        </div>
-      )}
       {children}
     </dialog>
   );

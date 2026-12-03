@@ -143,6 +143,30 @@ dialog[data-drawer] {
 }
 
 /*
+ * AC-111 (ADR-0029, TL-11): the phone Home tab shows the sidebar's own sections and rows on the
+ * page surface instead of the dark sidebar. Inside `[data-surface-list]` the sidebar's colours are
+ * the surface's (read rows `ink-muted`, unread rows `ink`), so there is one list, not two.
+ */
+[data-surface-list] {
+  --sidebar-text: var(--ink-muted);
+  --sidebar-strong: var(--ink);
+  --sidebar-hover: var(--surface-subtle);
+  --sidebar-focus: var(--focus);
+}
+[data-surface-list] [data-unread] {
+  color: var(--ink);
+}
+
+/* AC-116: the sign-in brand panel's faint dot pattern, from the `sidebar-focus` token. */
+@utility brand-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--sidebar-focus) 13%, transparent) 1.2px,
+    transparent 1.2px
+  );
+  background-size: 22px 22px;
+}
+
+/*
  * AC-78 with AC-68 (ADR-0021): messages are spaced by group. The first message of a group (and a
  * system line or deleted placeholder) stands apart; a grouped message sits close under the one
  * before. "Compact", set as data-density on <html> by the server (and live by ThemeSync), tightens

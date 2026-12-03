@@ -1,10 +1,11 @@
 "use client";
 
+import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { SignInResult } from "@/lib/contracts/auth";
 import type { ErrorBody } from "@/lib/contracts/errors";
-import { inputClass, linkButtonClass, primaryButtonClass } from "./form-styles";
+import { authInputClass, authLinkClass, authPrimaryClass } from "./form-styles";
 import { Spinner } from "./spinner";
 
 type Status = "idle" | "submitting" | "credentials" | "network" | "error";
@@ -17,7 +18,8 @@ const MESSAGES: Partial<Record<Status, string>> = {
 
 // SCR-01 states: default (button disabled until both fields are filled), submitting (spinner,
 // fields read-only), credentials error (never says which field, AC-02), network error.
-// "Forgot password?" switches SCR-01 to its Reset password state (AC-40). With `next` (already
+// "Forgot password?" switches SCR-01 to its Reset password state (AC-40). Slice 22 (AC-116): the
+// heading, a show-password button and the invite-only note, in the sign-in frame (AuthFrame). With `next` (already
 // checked by safeNextPath), a successful sign-in goes there instead of the landing (AC-38).
 export function SignInForm({
   next = null,
@@ -30,6 +32,8 @@ export function SignInForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>("idle");
+  // AC-116: show or hide the password as typed (TL-13).
+  const [shown, setShown] = useState(false);
   const submitting = status === "submitting";
   const message = MESSAGES[status];
 
@@ -62,9 +66,21 @@ export function SignInForm({
   }
 
   return (
-    <form className="flex flex-col gap-300" onSubmit={onSubmit} noValidate aria-busy={submitting}>
+    <form
+      className="flex flex-col gap-500"
+      onSubmit={onSubmit}
+      noValidate
+      aria-busy={submitting}
+      aria-labelledby="sign-in-title"
+    >
       <div className="flex flex-col gap-100">
-        <label htmlFor="email" className="body-strong">
+        <h1 id="sign-in-title" className="display">
+          Sign in
+        </h1>
+        <p className="body text-ink-muted">Use the email your invitation was sent to.</p>
+      </div>
+      <div className="flex flex-col gap-150">
+        <label htmlFor="email" className="small font-semibold">
           Email
         </label>
         <input
@@ -72,7 +88,8 @@ export function SignInForm({
           name="email"
           type="email"
           autoComplete="email"
-          className={inputClass}
+          placeholder="you@company.com"
+          className={authInputClass}
           value={email}
           readOnly={submitting}
           aria-invalid={status === "credentials" || undefined}
@@ -80,33 +97,50 @@ export function SignInForm({
           onChange={(e) => setEmail(e.target.value)}
         />
       </div>
-      <div className="flex flex-col gap-100">
-        <label htmlFor="password" className="body-strong">
+      <div className="flex flex-col gap-150">
+        <label htmlFor="password" className="small font-semibold">
           Password
         </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          className={inputClass}
-          value={password}
-          readOnly={submitting}
-          aria-invalid={status === "credentials" || undefined}
-          aria-describedby={message ? "sign-in-error" : undefined}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <div className="relative">
+          <input
+            id="password"
+            name="password"
+            type={shown ? "text" : "password"}
+            autoComplete="current-password"
+            className={`${authInputClass} pr-1200`}
+            value={password}
+            readOnly={submitting}
+            aria-invalid={status === "credentials" || undefined}
+            aria-describedby={message ? "sign-in-error" : undefined}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {/* AC-116 (TL-13): its name is text, not aria-label, so the field's label stays unique. */}
+          <button
+            type="button"
+            aria-pressed={shown}
+            aria-controls="password"
+            data-show-password
+            onClick={() => setShown((value) => !value)}
+            className="absolute top-1/2 right-050 flex size-touch -translate-y-1/2 items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+          >
+            {shown ? <EyeOff aria-hidden size={20} /> : <Eye aria-hidden size={20} />}
+            <span className="sr-only">Show password</span>
+          </button>
+        </div>
       </div>
-      <p id="sign-in-error" role="alert" className="small min-h-[1lh] text-danger">
+      <p id="sign-in-error" role="alert" className="-my-200 small min-h-[1lh] text-danger">
         {message}
       </p>
-      <button type="submit" disabled={!email || !password} className={primaryButtonClass}>
+      <button type="submit" disabled={!email || !password} className={authPrimaryClass}>
         {submitting && <Spinner />}
         {submitting ? "Signing in…" : "Sign in"}
       </button>
-      <button type="button" onClick={onForgotPassword} className={linkButtonClass}>
+      <button type="button" onClick={onForgotPassword} className={authLinkClass}>
         Forgot password?
       </button>
+      <p className="border-t border-ink-muted/30 pt-500 small text-ink-muted">
+        New to teamspace? Workspaces are invite-only. Ask an admin to send you an invitation.
+      </p>
     </form>
   );
 }

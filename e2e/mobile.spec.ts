@@ -1,16 +1,20 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { THEMES, expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn } from "./support/auth";
-import { signInAs } from "./support/join-requests";
+import { api, signInAs } from "./support/join-requests";
 import {
   appBar,
-  drawer,
+  backButton,
+  goHome,
+  home,
   longPress,
   menuButton,
   openActionSheet,
   openSidebar,
+  tab,
+  tabBar,
 } from "./support/mobile";
-import { mention } from "./support/notifications";
+import { mention, ready } from "./support/notifications";
 import {
   addMember,
   channelPath,
@@ -22,13 +26,14 @@ import {
   stamp,
   WORKSPACE,
 } from "./support/polish";
-import { createUser } from "./support/users";
+import { createUser, sql } from "./support/users";
 
-// Slice 21 · mobile and responsive on a phone (docs/plans/slice-21.md §5.4; AC-103 to AC-109).
-// Runs in the `mobile` project only (Pixel 7: 412 px, touch, coarse pointer); pull requests run the
-// tests tagged @smoke, `main` runs them all. The pure rules
-// (long-press timing and slop, the menu mark, Enter on touch, the sheet's items, the keyboard
-// inset) are unit-tested; these check them on the page.
+// Slice 21 · mobile and responsive on a phone (docs/plans/slice-21.md §5.4; AC-103 to AC-109), and
+// Slice 22 · phone tabs and the sign-in screen (docs/plans/slice-22.md §5.4; AC-110 to AC-116).
+// Runs in the `mobile` project only (Pixel 7: 412 px, touch, coarse pointer), in full on pull
+// requests and on `main`. The pure rules (long-press timing and slop, the Enter rule, the sheet's
+// items, the keyboard inset, which page is a tab, Back's target, the keyboard rule, the DMs count,
+// preview and time) are unit-tested; these check them on the page.
 
 test.skip(({ isMobile, viewport }) => !isMobile || (viewport?.width ?? 0) >= 768, "phone project");
 
@@ -51,120 +56,329 @@ async function phonePair(browser: Browser) {
   return { a, b, channel };
 }
 
+/** A direct message `from` starts with `to`; returns its id. */
+async function startDm(from: Page, toUserId: string) {
+  const started = await api(from, `/api/workspaces/${WORKSPACE}/dms`, {
+    userIds: [toUserId],
+  });
+  expect(started.ok()).toBe(true);
+  return ((await started.json()) as { id: string }).id;
+}
+
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Message actions" });
 const composerOf = (page: Page, name: string) => page.getByLabel(`Message #${name}`);
+const tabPath = (name: "home" | "dms" | "activity" | "you") => `/w/${WORKSPACE}/${name}`;
+const dmRow = (page: Page, name: string) => page.locator("[data-dm-row]", { hasText: name });
+const tabMark = (page: Page, label: "DMs" | "Activity") =>
+  tab(page, label).locator("[data-tab-mark]");
 
-test.describe("phone frame", () => {
-  test("AC-103 c5 · the app bar names the page; the drawer holds the rail and the channels, and picking one closes it and focuses the conversation @smoke", async ({
-    browser,
-  }) => {
-    const { page } = await phone(browser, "drw");
-    const first = await privateChannel(page);
-    const second = await privateChannel(page);
-    await page.goto(channelPath(first.id));
-    await live(page);
-
-    // The app bar: menu, the conversation's name, Search and the avatar; no top bar, no rail.
-    await expect(appBar(page)).toBeVisible();
-    await expect(appBar(page).locator("[data-app-bar-title]")).toHaveText(`#${first.name}`);
-    await expect(appBar(page).getByRole("link", { name: "Search" })).toBeVisible();
-    await expect(appBar(page).getByRole("button", { name: /^Profile and status/ })).toBeVisible();
-    await expect(page.locator("[data-top-bar]")).toBeHidden();
-    await expect(page.locator("[data-app-rail]")).toBeHidden();
-    await expect(
-      page.locator("aside").filter({ has: page.locator("[data-sidebar-item]") }),
-    ).toBeHidden();
-
-    const sidebar = await openSidebar(page);
-    // At most 320 px and 85 % of the width, from the left edge, over a scrim.
-    const box = (await sidebar.boundingBox())!;
-    const width = page.viewportSize()!.width;
-    expect(box.x).toBe(0);
-    expect(box.width).toBeLessThanOrEqual(Math.min(320, width * 0.85) + 1);
-    await expect(sidebar.locator("[data-drawer-workspace]")).toBeVisible();
-    for (const name of ["Home", "Activity", "Unreads", "Threads", "Saved"]) {
-      await expect(
-        sidebar
-          .getByRole("navigation", { name: "Workspace" })
-          .getByRole("link", { name: new RegExp(`^${name}`) }),
-      ).toBeVisible();
+/** Every control a finger taps that is under 44 × 44 px (AC-108), as "tag name w×h". */
+function smallTargets(page: Page) {
+  return page.evaluate(() => {
+    const found: string[] = [];
+    const controls = document.querySelectorAll<HTMLElement>(
+      'button, a[href], [role="menuitem"], [role="option"], summary',
+    );
+    for (const element of controls) {
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) continue; // not shown
+      const style = getComputedStyle(element);
+      if (style.visibility === "hidden" || style.display === "inline") continue; // in a line of text (WCAG 2.5.8)
+      if (element.closest(".sr-only, [aria-hidden=true], [inert]")) continue;
+      let { width, height } = box;
+      if (element.classList.contains("hit-area")) {
+        const area = getComputedStyle(element, "::after");
+        width = Math.max(width, parseFloat(area.width) || 0);
+        height = Math.max(height, parseFloat(area.height) || 0);
+      }
+      if (width < 43.5 || height < 43.5) {
+        const name = element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 30);
+        found.push(
+          `${element.tagName.toLowerCase()} "${name}" ${Math.round(width)}×${Math.round(height)}`,
+        );
+      }
     }
-    const channels = sidebar.getByRole("navigation", { name: "Channels" });
-    // The current conversation's row has focus.
-    await expect(channels.getByRole("link", { name: new RegExp(first.name) })).toBeFocused();
-
-    await channels.getByRole("link", { name: new RegExp(second.name) }).click();
-    await expect(page).toHaveURL(channelPath(second.id));
-    await expect(drawer(page)).toBeHidden();
-    await expect(appBar(page).locator("[data-app-bar-title]")).toHaveText(`#${second.name}`);
-    await expect(page.getByRole("heading", { level: 1, name: `#${second.name}` })).toBeFocused();
+    return found;
   });
+}
 
-  test("AC-103 c6 · the drawer closes with Esc, the scrim and a swipe to the left, and focus returns to the menu button", async ({
+test.describe("phone tabs", () => {
+  test("AC-110 c5 AC-112 c5 · four tabs at the bottom; a pushed screen has Back to the tab it came from and no tab bar @smoke", async ({
     browser,
   }) => {
-    const { page } = await phone(browser, "cls");
+    const { page } = await phone(browser, "tab");
     const channel = await privateChannel(page);
     await page.goto(channelPath(channel.id));
     await live(page);
 
-    await openSidebar(page);
-    await page.keyboard.press("Escape");
-    await expect(drawer(page)).toBeHidden();
-    await expect(menuButton(page)).toBeFocused();
+    // A pushed screen: the app bar with Back and the page's title; no tab bar, no menu button.
+    await expect(appBar(page)).toBeVisible();
+    await expect(backButton(page)).toHaveAccessibleName("Back to Home");
+    await expect(appBar(page).locator("[data-app-bar-title]")).toHaveText(`#${channel.name}`);
+    await expect(tabBar(page)).toBeHidden();
+    await expect(menuButton(page)).toBeHidden();
 
-    // The scrim: anywhere right of the drawer.
-    await openSidebar(page);
+    // Back goes Home (nothing else was visited): a tab root, with the tab bar and no app bar.
+    await backButton(page).click();
+    await expect(page).toHaveURL(tabPath("home"));
+    await expect(tabBar(page)).toBeVisible();
+    await expect(appBar(page)).toBeHidden();
+    await expect(tabBar(page).getByRole("link")).toHaveText(["Home", "DMs", "Activity", "You"]);
+    await expect(tab(page, "Home")).toHaveAttribute("aria-current", "page");
     const size = page.viewportSize()!;
-    await page.mouse.click(size.width - 8, size.height / 2);
-    await expect(drawer(page)).toBeHidden();
+    const bar = (await tabBar(page).boundingBox())!;
+    expect(Math.round(bar.y + bar.height)).toBe(size.height);
+    for (const label of ["Home", "DMs", "Activity", "You"] as const) {
+      const box = (await tab(page, label).boundingBox())!;
+      expect(box.height, label).toBeGreaterThanOrEqual(44);
+      expect(box.width, label).toBeGreaterThanOrEqual(44);
+    }
 
-    // A swipe to the left of more than a third of its width (MR-3: the only gesture).
-    const sidebar = await openSidebar(page);
-    const box = (await sidebar.boundingBox())!;
-    await sidebar.evaluate(
-      (element, { from, to, y }) => {
-        const init = {
-          pointerType: "touch",
-          pointerId: 9,
-          isPrimary: true,
-          bubbles: true,
-          clientY: y,
-        };
-        element.dispatchEvent(new PointerEvent("pointerdown", { ...init, clientX: from }));
-        for (let x = from; x >= to; x -= 20) {
-          element.dispatchEvent(new PointerEvent("pointermove", { ...init, clientX: x }));
-        }
-        element.dispatchEvent(new PointerEvent("pointerup", { ...init, clientX: to }));
-      },
-      { from: box.width - 20, to: box.width / 3 - 40, y: box.y + box.height / 2 },
-    );
-    await expect(drawer(page)).toBeHidden();
+    // From the You tab, a pushed screen's Back returns to You.
+    await tab(page, "You").click();
+    await expect(page).toHaveURL(tabPath("you"));
+    await expect(tab(page, "You")).toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: "Saved items" }).click();
+    await expect(page).toHaveURL(`/w/${WORKSPACE}/saved`);
+    await expect(tabBar(page)).toBeHidden();
+    await expect(backButton(page)).toHaveAccessibleName("Back to You");
+    await backButton(page).click();
+    await expect(page).toHaveURL(tabPath("you"));
+
+    await tab(page, "DMs").click();
+    await expect(page).toHaveURL(tabPath("dms"));
+    await expect(tab(page, "DMs")).toHaveAttribute("aria-current", "page");
+    await tab(page, "Activity").click();
+    await expect(page).toHaveURL(tabPath("activity"));
+    await expect(tab(page, "Activity")).toHaveAttribute("aria-current", "page");
   });
 
-  test("AC-103 c7 · the menu button shows a dot for unread messages elsewhere and a count for mentions elsewhere", async ({
+  test("AC-111 c2 · Home: the workspace header, catch-up tiles with marks, the person's lists with live counts and New message; a channel opens with Back to Home @smoke", async ({
     browser,
   }) => {
     const { a, b, channel } = await phonePair(browser);
-    const other = await privateChannel(b.page);
-    await b.page.goto(channelPath(other.id));
+    await postMessage(a.page, channel.id, `before ${stamp()}`);
+    await b.page.goto(tabPath("home"));
+    await ready(b.page);
+
+    const header = b.page.locator("[data-home-header]");
+    await expect(header.getByRole("img", { name: /^Workspace: / })).toBeVisible();
+    await expect(header.getByRole("heading", { level: 1 })).not.toBeEmpty();
+    await expect(header.getByRole("button", { name: /^Profile and status/ })).toBeVisible();
+    await expect(header.getByRole("link", { name: /^Search / })).toHaveAttribute(
+      "href",
+      `/w/${WORKSPACE}/search`,
+    );
+
+    const tiles = b.page.getByRole("navigation", { name: "Catch up" }).getByRole("link");
+    await expect(tiles).toHaveText([/Unreads/, /Threads/, /Saved/]);
+    await expect(b.page.locator('[data-tile="unreads"] [data-tile-mark]')).toHaveText("1");
+
+    const channels = home(b.page).getByRole("navigation", { name: "Channels" });
+    const link = channels.getByRole("link", { name: new RegExp(channel.name) });
+    await expect(link.locator("[data-unread-badge]")).toContainText("1");
+    await expect(channels.getByRole("button", { name: "Create a channel" })).toBeVisible();
+    await expect(channels.getByRole("link", { name: "Browse channels" })).toBeVisible();
+    await expect(channels.getByRole("link", { name: "Invite people" })).toHaveCount(0);
+    await expect(home(b.page).getByRole("navigation", { name: "Direct messages" })).toBeVisible();
+
+    // Live: another message raises the row's count.
+    await postMessage(a.page, channel.id, `live ${stamp()}`);
+    await expect(link.locator("[data-unread-badge]")).toContainText("2", { timeout: 10_000 });
+
+    // New message: the floating button opens the dialog.
+    await b.page.locator('[data-new-message="fab"]').click();
+    const dialog = b.page.getByRole("dialog", { name: "New message" });
+    await expect(dialog).toBeVisible();
+    await b.page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await link.click();
+    await expect(b.page).toHaveURL(channelPath(channel.id));
+    await expect(backButton(b.page)).toHaveAccessibleName("Back to Home");
+
+    // Reading it there and going Back (the browser's back, a cached page): Home isn't stale.
     await live(b.page);
-    // The mark on the visible menu button (the top bar's copy is there too, hidden below tablet).
-    const mark = (kind: string) => menuButton(b.page).locator(`[data-menu-mark="${kind}"]`);
-    await expect(menuButton(b.page).locator("[data-menu-mark]")).toHaveCount(0);
+    await backButton(b.page).click();
+    await expect(b.page).toHaveURL(tabPath("home"));
+    await expect(link.locator("[data-unread-badge]")).toHaveCount(0, { timeout: 10_000 });
+    await expect(b.page.locator('[data-tile="unreads"] [data-tile-mark]')).toHaveCount(0, {
+      timeout: 10_000,
+    });
+  });
 
-    await postMessage(a.page, channel.id, `elsewhere ${stamp()}`);
-    await expect(mark("dot")).toBeVisible({ timeout: 10_000 });
-    await expect(menuButton(b.page)).toHaveAccessibleName(/unread messages/);
+  test("AC-111 c3 · a guest's Home lists only their conversations, with no Create, Browse or Invite", async ({
+    page,
+  }) => {
+    await signIn(page, "meera@acme.test");
+    const lists = await goHome(page);
+    const channels = lists.getByRole("navigation", { name: "Channels" });
+    await expect(channels.getByRole("link", { name: /project-x/ })).toBeVisible();
+    await expect(channels.getByRole("link", { name: /^general/ })).toHaveCount(0);
+    await expect(channels.getByRole("button", { name: "Create a channel" })).toHaveCount(0);
+    await expect(channels.getByRole("link", { name: "Browse channels" })).toHaveCount(0);
+    await expect(channels.getByRole("link", { name: "Invite people" })).toHaveCount(0);
+  });
 
+  test("AC-110 c6 AC-113 c6 · DMs lists conversations with presence, preview and time, live; the DMs and Activity tabs count what's unread @smoke", async ({
+    browser,
+  }) => {
+    const a = await phone(browser, "dma");
+    const b = await phone(browser, "dmb");
+    await b.page.goto(tabPath("dms"));
+    await ready(b.page);
+    await expect(b.page.getByRole("heading", { level: 1, name: "Direct messages" })).toBeVisible();
+    await expect(b.page.locator("[data-dms]").getByText("No direct messages yet")).toBeVisible();
+    await expect(tabMark(b.page, "DMs")).toHaveCount(0);
+
+    const dm = await startDm(a.page, b.user.id);
+    const tag = stamp();
+    await postMessage(a.page, dm, `build notes ${tag}`);
+    const entry = dmRow(b.page, a.user.name);
+    await expect(entry).toBeVisible({ timeout: 10_000 });
+    await expect(entry.locator("[data-dm-preview]")).toHaveText(`build notes ${tag}`, {
+      timeout: 10_000,
+    });
+    await expect(entry.locator("time")).toBeVisible();
+    await expect(entry.locator("[data-presence]")).toBeAttached();
+    await expect(entry.locator("[data-unread-badge]")).toContainText("1", { timeout: 10_000 });
+    await expect(tabMark(b.page, "DMs")).toHaveText("1", { timeout: 10_000 });
+    await expect(tab(b.page, "DMs")).toHaveAccessibleName(/1 unread direct messages/);
+    await expect(tabMark(b.page, "Activity")).toHaveText("1", { timeout: 10_000 });
+
+    // Opening it reads it; Back returns to DMs, where the person's own reply reads "You: …".
+    await entry.click();
+    await expect(b.page).toHaveURL(channelPath(dm));
+    await expect(backButton(b.page)).toHaveAccessibleName("Back to DMs");
+    await live(b.page);
+    await postMessage(b.page, dm, `on my way ${tag}`);
+    await expect(b.page.getByText(`on my way ${tag}`)).toBeVisible();
+    await backButton(b.page).click();
+    await expect(b.page).toHaveURL(tabPath("dms"));
+    await expect(entry.locator("[data-dm-preview]")).toHaveText(`You: on my way ${tag}`, {
+      timeout: 10_000,
+    });
+    await expect(entry.locator("[data-unread-badge]")).toHaveCount(0, { timeout: 10_000 });
+    await expect(tabMark(b.page, "DMs")).toHaveCount(0, { timeout: 10_000 });
+  });
+
+  test("AC-113 c7 · Find a DM filters by name; nobody sees a conversation, or its preview, they're not in", async ({
+    browser,
+  }) => {
+    const a = await phone(browser, "fda");
+    const b = await phone(browser, "fdb");
+    const c = await phone(browser, "fdc");
+    const ab = await startDm(a.page, b.user.id);
+    const secret = `secret ${stamp()}`;
+    await postMessage(a.page, ab, secret);
+    await startDm(a.page, c.user.id);
+
+    await a.page.goto(tabPath("dms"));
+    await expect(dmRow(a.page, b.user.name)).toBeVisible();
+    await expect(dmRow(a.page, c.user.name)).toBeVisible();
+    const find = a.page.getByRole("searchbox", { name: "Find a DM" });
+    await find.fill(b.user.name.toUpperCase());
+    await expect(dmRow(a.page, b.user.name)).toBeVisible();
+    await expect(dmRow(a.page, c.user.name)).toHaveCount(0);
+    await find.fill("nobody-by-this-name");
+    await expect(a.page.getByText("No conversations match")).toBeVisible();
+
+    // c shares a conversation with a, not a's conversation with b.
+    await c.page.goto(tabPath("dms"));
+    await expect(dmRow(c.page, a.user.name)).toBeVisible();
+    await expect(dmRow(c.page, a.user.name).locator("[data-dm-preview]")).toHaveText(
+      "No messages yet",
+    );
+    await expect(c.page.locator("[data-dm-row]")).toHaveCount(1);
+    await expect(c.page.getByText(secret)).toHaveCount(0);
+  });
+
+  test("AC-112 c6 · the tab bar hides while the on-screen keyboard is open", async ({
+    browser,
+  }) => {
+    const { page } = await phone(browser, "kbd");
+    await page.goto(tabPath("dms"));
+    await expect(tabBar(page)).toBeVisible();
+    const find = page.getByRole("searchbox", { name: "Find a DM" });
+    await find.tap();
+    await expect(find).toBeFocused();
+    await expect(tabBar(page)).toBeHidden();
+    await find.blur();
+    await expect(tabBar(page)).toBeVisible();
+  });
+
+  test("AC-114 c1 · Activity is a tab with a large title; an item opens its conversation with Back to Activity", async ({
+    browser,
+  }) => {
+    const { a, b, channel } = await phonePair(browser);
     await postMessage(a.page, channel.id, `${mention(b.user)} look ${stamp()}`);
-    await expect(mark("count")).toHaveText(/^1/, { timeout: 10_000 });
-    await expect(menuButton(b.page)).toHaveAccessibleName(/1 mention/);
+    await b.page.goto(tabPath("activity"));
+    const heading = b.page.getByRole("heading", { level: 1, name: "Activity" });
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveCSS("font-size", "28px");
+    await expect(appBar(b.page)).toBeHidden();
+    await expect(tab(b.page, "Activity")).toHaveAttribute("aria-current", "page");
+    const item = b.page
+      .getByRole("list", { name: "Activity" })
+      .locator("[data-activity-item]")
+      .first();
+    await expect(item).toBeVisible();
+    await item.click();
+    await expect(b.page).toHaveURL(new RegExp(`/c/${channel.id}`));
+    await expect(backButton(b.page)).toHaveAccessibleName("Back to Activity");
+  });
 
-    // Opening that conversation: it's on screen, so nothing is marked.
-    await b.page.goto(channelPath(channel.id));
-    await live(b.page);
-    await expect(menuButton(b.page).locator("[data-menu-mark]")).toHaveCount(0);
+  test("AC-115 c1 · You: the person, their status controls, Saved, Scheduled, Preferences and Sign out; Invite people for admins only", async ({
+    browser,
+  }) => {
+    const { user, page } = await phone(browser, "you");
+    await page.goto(tabPath("you"));
+    await ready(page);
+    await expect(page.getByRole("heading", { level: 1, name: user.name })).toBeVisible();
+    await expect(page.locator("[data-you-presence]")).toContainText(/Active|Away/);
+    const controls = page.getByRole("region", { name: "Status and notifications" });
+    await expect(controls.getByText("Status message")).toBeVisible();
+    await expect(controls.getByRole("radio", { name: "Away" })).toBeAttached();
+    await expect(controls.getByRole("group", { name: "Do not disturb" })).toBeVisible();
+    const places = page.getByRole("navigation", { name: "Your places" }).getByRole("link");
+    await expect(places).toHaveText(["Saved items", "Scheduled messages", "Preferences"]);
+
+    await controls.getByRole("radio", { name: "Away" }).check();
+    await expect(page.locator("[data-you-presence]")).toContainText("Away", { timeout: 10_000 });
+
+    await places.filter({ hasText: "Preferences" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE}/settings`));
+    await expect(backButton(page)).toHaveAccessibleName("Back to You");
+    await backButton(page).click();
+    await expect(page).toHaveURL(tabPath("you"));
+
+    // An admin also gets Invite people (the same rule as the sidebar's link).
+    const role = (to: string) =>
+      sql(
+        `update public.workspace_member set role = '${to}' where user_id = '${user.id}' and workspace_id = '${WORKSPACE}'`,
+      );
+    role("admin");
+    try {
+      await page.reload();
+      await expect(places.filter({ hasText: "Invite people" })).toBeVisible();
+    } finally {
+      role("member");
+    }
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test("AC-110 c8 · on every tab each control a finger taps is at least 44 × 44 px", async ({
+    browser,
+  }) => {
+    const { page } = await phone(browser, "big");
+    await page.setViewportSize({ width: 360, height: 760 });
+    for (const name of ["home", "dms", "activity", "you"] as const) {
+      await page.goto(tabPath(name));
+      await expect(tabBar(page)).toBeVisible();
+      expect(await smallTargets(page), name).toEqual([]);
+    }
   });
 
   test("AC-103 c8 · Search and the profile menu from the app bar", async ({ browser }) => {
@@ -319,6 +533,9 @@ test.describe("phone layout", () => {
       const base = `/w/${WORKSPACE}`;
       const routes = [
         conversation,
+        `${base}/home`,
+        `${base}/dms`,
+        `${base}/you`,
         `${base}/activity`,
         `${base}/unreads`,
         `${base}/threads`,
@@ -355,7 +572,7 @@ test.describe("phone layout", () => {
         });
         expect(wide, route).toEqual([]);
       }
-      // With the drawer open too.
+      // On the Home tab too, reached from a conversation by Back (AC-112).
       await page.goto(conversation);
       await openSidebar(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -405,14 +622,14 @@ test.describe("phone layout", () => {
     await fillsWidth(page.getByRole("dialog", { name: "Delete message?" }));
     await page.keyboard.press("Escape");
 
-    // New section (a bottom sheet over the drawer).
-    const sidebar = await openSidebar(page);
-    await sidebar.getByRole("button", { name: "New section" }).click();
+    // New section (a bottom sheet over the Home tab, AC-111).
+    const lists = await openSidebar(page);
+    await lists.getByRole("button", { name: "New section" }).click();
     await fillsWidth(page.getByRole("dialog", { name: "New section" }));
     await expectNoSeriousA11yViolations(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "New section" })).toBeHidden();
-    await expect(drawer(page)).toBeVisible();
+    await expect(home(page)).toBeVisible();
   });
 
   test("AC-108 c2 · below tablet every button and link a finger taps is at least 44 × 44 px", async ({
@@ -426,39 +643,13 @@ test.describe("phone layout", () => {
     await live(b.page);
     await row(b.page, text).getByRole("button", { name: "More actions" }).waitFor();
 
-    const small = () =>
-      b.page.evaluate(() => {
-        const found: string[] = [];
-        const controls = document.querySelectorAll<HTMLElement>(
-          'button, a[href], [role="menuitem"], [role="option"], summary',
-        );
-        for (const element of controls) {
-          const box = element.getBoundingClientRect();
-          if (box.width === 0 || box.height === 0) continue; // not shown
-          const style = getComputedStyle(element);
-          if (style.visibility === "hidden" || style.display === "inline") continue; // in a line of text (WCAG 2.5.8)
-          if (element.closest(".sr-only, [aria-hidden=true], [inert]")) continue;
-          let { width, height } = box;
-          if (element.classList.contains("hit-area")) {
-            const area = getComputedStyle(element, "::after");
-            width = Math.max(width, parseFloat(area.width) || 0);
-            height = Math.max(height, parseFloat(area.height) || 0);
-          }
-          if (width < 43.5 || height < 43.5) {
-            const name =
-              element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 30);
-            found.push(
-              `${element.tagName.toLowerCase()} "${name}" ${Math.round(width)}×${Math.round(height)}`,
-            );
-          }
-        }
-        return found;
-      });
+    const small = () => smallTargets(b.page);
 
     expect(await small(), "conversation").toEqual([]);
     await openSidebar(b.page);
-    expect(await small(), "drawer").toEqual([]);
-    await b.page.keyboard.press("Escape");
+    expect(await small(), "Home tab").toEqual([]);
+    await b.page.goto(channelPath(channel.id));
+    await live(b.page);
     await openActionSheet(row(b.page, text));
     expect(await small(), "action sheet").toEqual([]);
   });
@@ -511,7 +702,7 @@ test.describe("phone device", () => {
     ).toBe(0);
   });
 
-  test("AC-109 c10 · the app bar, composer and drawer keep clear of the safe areas", async ({
+  test("AC-109 c10 AC-110 c9 · the app bar, composer, toasts, tab bar and Home header keep clear of the safe areas", async ({
     page,
   }) => {
     await signIn(page, "priya@acme.test");
@@ -520,65 +711,68 @@ test.describe("phone device", () => {
     // each part, a rule that applies to it here (its media queries match) pads it by
     // env(safe-area-inset-*). This walks the CSS as served, so it holds however the build merges
     // rules (dev or production).
-    const sheet = await openSidebar(page);
-    await expect(sheet).toBeVisible();
-    const padded = await page.evaluate(() => {
-      const applies = (element: Element) => {
-        const found: string[] = [];
-        // Tailwind nests a variant's media query inside the class rule (or a build may lower it),
-        // so a declaration counts when its own selector, or the rule it is nested in, matches.
-        const walk = (rules: CSSRuleList, inside: boolean) => {
-          for (const rule of rules) {
-            if (rule instanceof CSSMediaRule) {
-              if (window.matchMedia(rule.conditionText).matches) walk(rule.cssRules, inside);
-            } else if (rule instanceof CSSStyleRule) {
-              let matches = false;
-              try {
-                matches = element.matches(rule.selectorText);
-              } catch {
-                matches = false;
+    const padded = (parts: Record<string, string>) =>
+      page.evaluate((parts) => {
+        const applies = (element: Element) => {
+          const found: string[] = [];
+          // Tailwind nests a variant's media query inside the class rule (or a build may lower it),
+          // so a declaration counts when its own selector, or the rule it is nested in, matches.
+          const walk = (rules: CSSRuleList, inside: boolean) => {
+            for (const rule of rules) {
+              if (rule instanceof CSSMediaRule) {
+                if (window.matchMedia(rule.conditionText).matches) walk(rule.cssRules, inside);
+              } else if (rule instanceof CSSStyleRule) {
+                let matches = false;
+                try {
+                  matches = element.matches(rule.selectorText);
+                } catch {
+                  matches = false;
+                }
+                if (matches && /safe-area-inset/.test(rule.style.cssText))
+                  found.push(rule.selectorText);
+                if (rule.cssRules?.length) walk(rule.cssRules, matches);
+              } else if ("cssRules" in rule) {
+                walk((rule as CSSGroupingRule).cssRules, inside);
+              } else if (inside && "style" in rule) {
+                // CSSNestedDeclarations: the declarations inside a nested media query.
+                if (/safe-area-inset/.test((rule as CSSStyleRule).style.cssText))
+                  found.push("nested");
               }
-              if (matches && /safe-area-inset/.test(rule.style.cssText))
-                found.push(rule.selectorText);
-              if (rule.cssRules?.length) walk(rule.cssRules, matches);
-            } else if ("cssRules" in rule) {
-              walk((rule as CSSGroupingRule).cssRules, inside);
-            } else if (inside && "style" in rule) {
-              // CSSNestedDeclarations: the declarations inside a nested media query.
-              if (/safe-area-inset/.test((rule as CSSStyleRule).style.cssText))
-                found.push("nested");
+            }
+          };
+          for (const styleSheet of document.styleSheets) {
+            try {
+              walk(styleSheet.cssRules, false);
+            } catch {
+              // A sheet from another origin: not ours.
             }
           }
+          return found.length > 0;
         };
-        for (const styleSheet of document.styleSheets) {
-          try {
-            walk(styleSheet.cssRules, false);
-          } catch {
-            // A sheet from another origin: not ours.
-          }
-        }
-        return found.length > 0;
-      };
-      const parts: Record<string, string> = {
+        return Object.fromEntries(
+          Object.entries(parts).map(([name, selector]) => {
+            const element = document.querySelector(selector);
+            return [name, element ? applies(element) : "missing"];
+          }),
+        );
+      }, parts);
+    expect(
+      await padded({
         "app bar": "[data-app-bar]",
         composer: "form:has([data-composer-input])",
-        drawer: "dialog[data-drawer]",
         toasts: "[data-toasts]",
-      };
-      return Object.fromEntries(
-        Object.entries(parts).map(([name, selector]) => {
-          const element = document.querySelector(selector);
-          return [name, element ? applies(element) : "missing"];
-        }),
-      );
-    });
-    expect(padded).toEqual({ "app bar": true, composer: true, drawer: true, toasts: true });
+      }),
+    ).toEqual({ "app bar": true, composer: true, toasts: true });
+    await goHome(page);
+    expect(
+      await padded({ "tab bar": "[data-tab-bar]", "Home header": "[data-home-header]" }),
+    ).toEqual({ "tab bar": true, "Home header": true });
   });
 });
 
 test.describe("phone accessibility", () => {
   for (const colorScheme of THEMES) {
-    test(`AC-103 AC-105 AC-106 · the frame, drawer, action sheet, composer and a thread pass axe (${colorScheme})${colorScheme === "light" ? " @smoke" : ""}`, async ({
+    test(`AC-103 AC-105 AC-106 AC-110 · the frame, action sheet, composer, a thread and the four tabs pass axe (${colorScheme})${colorScheme === "light" ? " @smoke" : ""}`, async ({
       browser,
     }) => {
       const { a, b, channel } = await phonePair(browser);
@@ -588,10 +782,6 @@ test.describe("phone accessibility", () => {
       await b.page.goto(channelPath(channel.id));
       await live(b.page);
       await expectNoSeriousA11yViolations(b.page);
-
-      await openSidebar(b.page);
-      await expectNoSeriousA11yViolations(b.page);
-      await b.page.keyboard.press("Escape");
 
       await openActionSheet(row(b.page, "axe"));
       await expectNoSeriousA11yViolations(b.page);
@@ -603,6 +793,47 @@ test.describe("phone accessibility", () => {
       await b.page.goto(`${channelPath(channel.id)}?thread=${parent.id}`);
       await expect(b.page.getByRole("complementary", { name: "Thread" })).toBeVisible();
       await expectNoSeriousA11yViolations(b.page);
+
+      for (const name of ["home", "dms", "activity", "you"] as const) {
+        await b.page.goto(tabPath(name));
+        await expect(tabBar(b.page)).toBeVisible();
+        await expectNoSeriousA11yViolations(b.page);
+      }
+    });
+  }
+});
+
+test.describe("phone sign-in", () => {
+  for (const colorScheme of THEMES) {
+    test(`AC-116 c4 · on a phone the brand band sits above the form sheet, with 48 px fields, show password and no sideways scroll; axe (${colorScheme})${colorScheme === "light" ? " @smoke" : ""}`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ colorScheme });
+      const page = await context.newPage();
+      await page.goto("/sign-in");
+      const brand = page.getByRole("region", { name: "About teamspace" });
+      const form = page.getByRole("form", { name: "Sign in" });
+      await expect(brand.getByText("Where your team talks it through.")).toBeVisible();
+      await expect(page.locator("[data-app-picture]")).toHaveAttribute("aria-hidden", "true");
+      const band = (await brand.boundingBox())!;
+      const sheet = (await form.boundingBox())!;
+      expect(sheet.y).toBeGreaterThan(band.y + band.height / 2);
+      await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+      for (const field of [page.getByLabel("Email"), page.getByLabel("Password")]) {
+        expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      }
+
+      await page.getByLabel("Password").fill("not-the-password");
+      const show = page.getByRole("button", { name: "Show password" });
+      await expect(show).toHaveAttribute("aria-pressed", "false");
+      await show.click();
+      await expect(page.getByLabel("Password")).toHaveAttribute("type", "text");
+      await expect(show).toHaveAttribute("aria-pressed", "true");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        page.viewportSize()!.width,
+      );
+      await expectNoSeriousA11yViolations(page);
+      await context.close();
     });
   }
 });

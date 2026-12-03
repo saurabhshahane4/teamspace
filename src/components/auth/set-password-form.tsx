@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { ErrorBody } from "@/lib/contracts/errors";
-import { inputClass, primaryButtonClass } from "./form-styles";
+import { authInputClass, authPrimaryClass } from "./form-styles";
 import { Spinner } from "./spinner";
 
 type Status = "idle" | "submitting" | "invalid" | "expired" | "network" | "error";
@@ -58,8 +58,8 @@ export function SetPasswordForm() {
   }
 
   return (
-    <form className="flex flex-col gap-300" onSubmit={onSubmit} noValidate aria-busy={submitting}>
-      <h1 className="title">Set a new password</h1>
+    <form className="flex flex-col gap-500" onSubmit={onSubmit} noValidate aria-busy={submitting}>
+      <h1 className="display">Set a new password</h1>
       <div className="flex flex-col gap-100">
         <label htmlFor="new-password" className="body-strong">
           New password
@@ -69,7 +69,7 @@ export function SetPasswordForm() {
           name="password"
           type="password"
           autoComplete="new-password"
-          className={inputClass}
+          className={authInputClass}
           value={password}
           readOnly={submitting}
           aria-invalid={status === "invalid" || undefined}
@@ -80,7 +80,7 @@ export function SetPasswordForm() {
       <p id="set-password-error" role="alert" className="small min-h-[1lh] text-danger">
         {message}
       </p>
-      <button type="submit" disabled={!password} className={primaryButtonClass}>
+      <button type="submit" disabled={!password} className={authPrimaryClass}>
         {submitting && <Spinner />}
         {submitting ? "Saving…" : "Save password"}
       </button>
