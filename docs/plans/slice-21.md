@@ -115,6 +115,21 @@ The spec already sets responsive rules (handoff §5, ADR-0012, screens.md "Respo
 | MR-7 | Breakpoints | **Keep 768 and 1024 (ADR-0012).** Add a `touch` variant (`@media (pointer: coarse)`) for touch-only rules. | No token changes are needed. Size depends on width; touch behaviour depends on the input device. |
 | MR-8 | Does "responsiveness" mean speed? | **Not in this slice.** | Tap feedback and the delay fix are in AC-108. A performance pass (bundle size, INP, list virtualisation) would be measured first and get its own plan. |
 
+### Decided while building (3 December 2026)
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| MR-9 | New tokens? | **Two size tokens:** `size-touch` (44) and `size-appbar` (48). Breakpoints don't change (MR-7). | Targets and the app bar need one source of truth; no hand-written sizes |
+| MR-10 | A touch tablet (768–1023 px) has no hover. How does it reach a message's actions? | **On any touch screen, as on a phone:** the More actions button, the action sheet and long-press (AC-105). Desktop density otherwise stays. | The hover bar can't be reached by touch; AC-108 asks for a tap equivalent of anything on hover |
+| MR-11 | How are 44 px targets enforced? | **One zero-specificity rule below `tablet`** in globals.css (buttons, links that aren't inline, menu items, options, tabs, switches), not class by class. A name inside a line of text keeps its height and gets a 44 px `hit-area`. | Every control is covered, including future ones; inline links keep WCAG 2.5.8's exception |
+| MR-12 | 16 px only in the composer? | **Every text field on a touch screen** (search, dialogs, settings) is 16 px. | iOS zooms on any field under 16 px, not only the composer |
+| MR-13 | A tablet with a keyboard reports a coarse pointer, so Enter makes a new line. | **Ctrl/⌘+Enter sends on every device.** | Keeps a one-key send for keyboard users on touch devices |
+| MR-14 | Mention and emoji suggestions as bottom sheets? | **No: they stay above the composer, full width,** scrolling within 40 % of the height. The emoji picker (a button) is a bottom sheet. | While typing, the keyboard is open; a bottom sheet would sit under it |
+| MR-15 | The tablet project's browser | **Chromium with the iPad Mini's size and touch.** WebKit is covered by the manual device check. | CI installs only Chromium; the frame rules are the same in both |
+| MR-16 | Which colour is `theme-color`? | **The `chrome` token,** following a chosen Light or Dark (ADR-0021), per colour scheme for Match system. | It is the colour of the bar the browser's UI sits next to |
+| MR-17 | Where does focus go after picking a destination in the drawer? | **The new page's heading** (`h1`, focusable with `tabindex=-1`). Esc, the scrim and Close return it to the menu button. | A screen reader starts at the conversation that was picked |
+| MR-18 | The page-header bars that only held the narrow avatar | **Hidden below `tablet`;** unchanged from `tablet` up. The settings header's avatar goes (the app bar or the top bar has it). | One avatar on screen at a time; no empty 49 px bar on a phone |
+
 ## 5. Work plan
 
 ### 5.1 Spec pull request (first)

@@ -13,6 +13,7 @@ import {
   sharedChannel,
   stamp,
 } from "./support/polish";
+import { isNarrow, openActionSheet } from "./support/mobile";
 
 // Slice 8 · emoji reactions (docs/plans/slice-8.md §3.4; AC-46). Each test has its own channel.
 
@@ -23,6 +24,16 @@ const chip = (page: Page, text: string, label: string) =>
 
 /** Hover the message, open "Add reaction" and pick `emoji`. */
 async function react(page: Page, text: string, emoji: string) {
+  // AC-105: below `tablet` reactions are in the message's action sheet.
+  if (isNarrow(page)) {
+    const sheet = await openActionSheet(row(page, text));
+    await sheet
+      .getByRole("group", { name: "Quick reactions" })
+      .getByRole("button", { name: emoji })
+      .click();
+    await expect(sheet).toBeHidden();
+    return;
+  }
   await row(page, text).hover();
   await row(page, text).getByRole("button", { name: "Add reaction" }).click();
   await page
@@ -199,12 +210,21 @@ test.describe("reactions accessibility @smoke", () => {
       await expect(vikram.getByRole("tooltip")).toBeVisible();
       await expectNoSeriousA11yViolations(vikram);
 
-      await row(vikram, body).hover();
-      await row(vikram, body).getByRole("button", { name: "Add reaction" }).click();
-      await expect(vikram.getByRole("group", { name: "Choose a reaction" })).toBeVisible();
-      await expectNoSeriousA11yViolations(vikram);
-      await vikram.keyboard.press("Escape");
-      await expect(vikram.getByRole("group", { name: "Choose a reaction" })).toBeHidden();
+      if (isNarrow(vikram)) {
+        // AC-105: the action sheet with its quick reactions.
+        const sheet = await openActionSheet(row(vikram, body));
+        await expect(sheet.getByRole("group", { name: "Quick reactions" })).toBeVisible();
+        await expectNoSeriousA11yViolations(vikram);
+        await vikram.keyboard.press("Escape");
+        await expect(sheet).toBeHidden();
+      } else {
+        await row(vikram, body).hover();
+        await row(vikram, body).getByRole("button", { name: "Add reaction" }).click();
+        await expect(vikram.getByRole("group", { name: "Choose a reaction" })).toBeVisible();
+        await expectNoSeriousA11yViolations(vikram);
+        await vikram.keyboard.press("Escape");
+        await expect(vikram.getByRole("group", { name: "Choose a reaction" })).toBeHidden();
+      }
       await expect(messages(vikram)).toBeVisible();
     });
   }

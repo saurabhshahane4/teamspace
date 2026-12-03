@@ -21,7 +21,22 @@ export default defineConfig({
     // half-faded dialog and clicks never wait on an animation. The motion test turns it back on.
     contextOptions: { reducedMotion: "reduce" },
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    // Slice 21 (ADR-0028): a phone and a tablet with touch, each running only its own spec, so
+    // the desktop suite doesn't run three times. Chromium for both (CI installs only Chromium; the
+    // iPad's WebKit is covered by the manual device check, docs/plans/slice-21.md §8).
+    {
+      name: "mobile",
+      testMatch: /mobile\.spec\.ts$/,
+      use: { ...devices["Pixel 7"] },
+    },
+    {
+      name: "tablet",
+      testMatch: /tablet\.spec\.ts$/,
+      use: { ...devices["iPad Mini"], browserName: "chromium" },
+    },
+  ],
   webServer: {
     command: ci ? "pnpm start" : "pnpm dev",
     url: baseURL,

@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { signIn, waitForLive } from "./support/auth";
+import { openSidebar } from "./support/mobile";
 
 // Slice 6 PR 4 · unreads and the "New messages" line (docs/plans/slice-6.md §3 PR 4; AC-26,
 // AC-27). Seed memberships start at last_read_seq 0 and other workers' pages can mark shared
@@ -218,7 +219,8 @@ test.describe("unreads @smoke", () => {
 
       await priya.goto(channelPath(GENERAL));
       await waitForLive(priya);
-      if (width < 768) await priya.locator("summary", { hasText: "Channels" }).click();
+      // AC-103: below `desktop` the sidebar is in the drawer.
+      await openSidebar(priya);
       await expect(
         priya.locator('[data-unread="true"]', { hasText: name }).filter({ visible: true }),
       ).toHaveCount(1);
