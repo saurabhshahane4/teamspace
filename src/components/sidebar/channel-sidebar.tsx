@@ -51,6 +51,11 @@ interface ChannelSidebarProps {
   activityActive?: boolean;
   /** Marks "Saved" as the current page (SCR-16). */
   savedActive?: boolean;
+  /**
+   * The links above the sections (Activity, Unreads, Threads, Saved, Scheduled, Search). The phone
+   * Home tab leaves them out: its tiles, the tab bar and You reach them (AC-111).
+   */
+  entries?: boolean;
 }
 
 /**
@@ -73,6 +78,7 @@ export async function ChannelList({
   searchActive = false,
   activityActive = false,
   savedActive = false,
+  entries = true,
 }: ChannelSidebarProps) {
   // Slice 17: the person's stars, sections and collapsed state, read once per request for both
   // copies of the sidebar, as the person (RLS: their own rows, readable conversations only).
@@ -96,32 +102,14 @@ export async function ChannelList({
   return (
     <>
       <nav aria-label="Channels" className="flex flex-col gap-100 p-300">
-        {/* Slice 11 (SCR-02, AC-51): everyone has an Activity view, guests too. */}
-        <ActivityLink workspaceId={workspaceId} active={activityActive} />
-        {/* Slice 18 (SCR-02, AC-89): Unreads and Threads, for everyone, guests too. */}
-        <UnreadsLink workspaceId={workspaceId} />
-        <ThreadsLink workspaceId={workspaceId} />
-        {/* Slice 13 (SCR-02, AC-61): everyone has a private Saved list, guests too. */}
-        <Link
-          href={`/w/${workspaceId}/saved`}
-          data-sidebar-item
-          aria-current={savedActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
-        >
-          <Bookmark aria-hidden size={14} className="shrink-0" />
-          Saved
-        </Link>
-        <ScheduledLink workspaceId={workspaceId} />
-        {/* Slice 10 (SCR-02, AC-48): everyone searches, guests too (they find only what they can read). */}
-        <Link
-          href={`/w/${workspaceId}/search`}
-          data-sidebar-item
-          aria-current={searchActive ? "page" : undefined}
-          className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
-        >
-          <Search aria-hidden size={14} className="shrink-0" />
-          Search
-        </Link>
+        {entries && (
+          <SidebarEntries
+            workspaceId={workspaceId}
+            activityActive={activityActive}
+            savedActive={savedActive}
+            searchActive={searchActive}
+          />
+        )}
         {/* Slice 17 (AC-83 to AC-85): Starred, the person's own sections, then Channels. */}
         <SidebarSections
           workspaceId={workspaceId}
@@ -172,6 +160,50 @@ export async function ChannelList({
           emptyText="No direct messages yet"
         />
       </nav>
+    </>
+  );
+}
+
+/** The links above the sections: Activity, Unreads, Threads, Saved, Scheduled and Search. */
+function SidebarEntries({
+  workspaceId,
+  activityActive,
+  savedActive,
+  searchActive,
+}: {
+  workspaceId: string;
+  activityActive: boolean;
+  savedActive: boolean;
+  searchActive: boolean;
+}) {
+  return (
+    <>
+      {/* Slice 11 (SCR-02, AC-51): everyone has an Activity view, guests too. */}
+      <ActivityLink workspaceId={workspaceId} active={activityActive} />
+      {/* Slice 18 (SCR-02, AC-89): Unreads and Threads, for everyone, guests too. */}
+      <UnreadsLink workspaceId={workspaceId} />
+      <ThreadsLink workspaceId={workspaceId} />
+      {/* Slice 13 (SCR-02, AC-61): everyone has a private Saved list, guests too. */}
+      <Link
+        href={`/w/${workspaceId}/saved`}
+        data-sidebar-item
+        aria-current={savedActive ? "page" : undefined}
+        className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+      >
+        <Bookmark aria-hidden size={14} className="shrink-0" />
+        Saved
+      </Link>
+      <ScheduledLink workspaceId={workspaceId} />
+      {/* Slice 10 (SCR-02, AC-48): everyone searches, guests too (they find only what they can read). */}
+      <Link
+        href={`/w/${workspaceId}/search`}
+        data-sidebar-item
+        aria-current={searchActive ? "page" : undefined}
+        className="flex h-row items-center gap-150 rounded-md px-200 body text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus hover:bg-sidebar-hover aria-[current=page]:bg-sidebar-active-bg aria-[current=page]:text-sidebar-active-text"
+      >
+        <Search aria-hidden size={14} className="shrink-0" />
+        Search
+      </Link>
     </>
   );
 }

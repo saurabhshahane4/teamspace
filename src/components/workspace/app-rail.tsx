@@ -51,32 +51,6 @@ export function AppRail({
   );
 }
 
-/**
- * AC-103 · the rail's links in the narrow sidebar drawer (SCR-22): one row per RAIL_ENTRIES entry,
- * with its unread mark, above the channel list (the rail itself is hidden below `tablet`).
- */
-export function RailLinks({ workspaceId }: { workspaceId: string }) {
-  const pathname = usePathname();
-  const marks = useRailMarks();
-  return (
-    <nav aria-label="Workspace" data-drawer-rail className="px-300 pt-100">
-      <ul className="flex flex-col gap-100">
-        {RAIL_ENTRIES.map((entry) => (
-          <li key={entry.id}>
-            <RailLink
-              entry={entry}
-              workspaceId={workspaceId}
-              active={entry.isActive(pathname, workspaceId)}
-              mark={entry.mark(marks)}
-              layout="row"
-            />
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 function RailLink({
   entry,
   workspaceId,

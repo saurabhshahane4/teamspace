@@ -35,37 +35,13 @@ const STATUSES: { value: PresenceStatus; label: string }[] = [
  * below `tablet` it lives in the narrow app bar (SCR-22). Each bar is hidden at the other's widths,
  * so one avatar shows at a time. Both sit on the chrome backdrop.
  */
-export function ProfileMenu({ placement }: { placement: "top-bar" | "app-bar" }) {
+export function ProfileMenu({ placement }: { placement: "top-bar" | "app-bar" | "home" }) {
   const presence = usePresence();
   const shortcuts = useShortcuts();
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
-  // AC-54: which choice was made in this dialog (an end already in force is matched below).
-  const [picked, setPicked] = useState<DndChoiceValue | null>(null);
-  const [dndBusy, setDndBusy] = useState(false);
-  const [dndFailed, setDndFailed] = useState(false);
   if (!presence) return <SignOutButton />;
-  const { viewer, chosen, choose, ownDnd } = presence;
-
-  async function changeDnd(change: () => Promise<boolean>, next: DndChoiceValue | null) {
-    setDndBusy(true);
-    setDndFailed(false);
-    const ok = await change();
-    setDndBusy(false);
-    if (ok) setPicked(next);
-    else setDndFailed(true);
-  }
-  const chooseDnd = (value: DndChoiceValue) =>
-    changeDnd(
-      () =>
-        presence.setDnd(value === "indefinite" ? null : dndUntil(value, new Date()).toISOString()),
-      value,
-    );
-  const activeChoice: DndChoiceValue | null = !ownDnd
-    ? null
-    : ownDnd.until === null
-      ? "indefinite"
-      : (picked ?? inferChoice(ownDnd.until));
+  const { viewer } = presence;
   const look = presence.statusOf(viewer.id);
 
   return (
@@ -107,74 +83,7 @@ export function ProfileMenu({ placement }: { placement: "top-bar" | "app-bar" })
             <StatusMark userId={viewer.id} />
           </div>
 
-          {/* AC-58, AC-59 (Slice 13): the custom status and the title and time zone others see. */}
-          <StatusPicker />
-          <AboutYou userId={viewer.id} />
-
-          {/* handoff: segmented control, built as a radio group so it reads as one choice. */}
-          <fieldset className="flex flex-col gap-200">
-            <legend className="small mb-200 text-ink-muted">Status</legend>
-            <div className="flex w-fit rounded-md border border-ink-muted p-050">
-              {STATUSES.map((status) => (
-                <label
-                  key={status.value}
-                  className="relative cursor-pointer rounded-sm px-300 py-100 body text-ink has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus"
-                >
-                  <input
-                    type="radio"
-                    name={`${id}-status`}
-                    value={status.value}
-                    checked={chosen === status.value}
-                    onChange={() => choose(status.value)}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                  {status.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          {/* AC-54 (SCR-10, Q-S11-13, Q-S11-15): no browser notifications while it is on; badges and
-              counts keep working; teammates see a moon on the avatar. */}
-          <fieldset className="flex flex-col gap-200" disabled={dndBusy}>
-            <legend className="small mb-200 text-ink-muted">Do not disturb</legend>
-            <div className="flex flex-wrap gap-200">
-              {DND_CHOICES.map((choice) => (
-                <button
-                  key={choice.value}
-                  type="button"
-                  aria-pressed={activeChoice === choice.value}
-                  onClick={() => void chooseDnd(choice.value)}
-                  className="h-control rounded-md border border-ink-muted px-300 body text-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-                >
-                  {choice.label}
-                </button>
-              ))}
-            </div>
-            {ownDnd && (
-              <div className="flex flex-wrap items-center gap-200">
-                <p data-dnd-until={ownDnd.until ?? ""} className="body">
-                  {ownDnd.until === null
-                    ? "Do not disturb is on until you turn it off"
-                    : `Do not disturb is on until ${describeEnd(new Date(ownDnd.until), new Date())}`}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void changeDnd(() => presence.clearDnd(), null)}
-                  className="h-control rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-                >
-                  Turn off
-                </button>
-              </div>
-            )}
-            {dndFailed && (
-              <p role="alert" className="small text-danger">
-                Couldn&apos;t change do not disturb. Try again.
-              </p>
-            )}
-          </fieldset>
-
-          <NotificationSwitch />
+          <ProfileControls />
 
           {/* AC-65 (SCR-10): name, avatar and every preference live in Settings. */}
           {shortcuts && (
@@ -194,6 +103,115 @@ export function ProfileMenu({ placement }: { placement: "top-bar" | "app-bar" })
         </div>
       </dialog>
     </div>
+  );
+}
+
+/**
+ * SCR-10's status controls, shared by the profile menu and the phone's You tab (AC-115, TL-6): the
+ * custom status and what others see (AC-58, AC-59), online or away (AC-24), do not disturb (AC-54)
+ * and browser notifications (AC-52).
+ */
+export function ProfileControls() {
+  const presence = usePresence();
+  const id = useId();
+  // AC-54: which choice was made in this dialog (an end already in force is matched below).
+  const [picked, setPicked] = useState<DndChoiceValue | null>(null);
+  const [dndBusy, setDndBusy] = useState(false);
+  const [dndFailed, setDndFailed] = useState(false);
+  if (!presence) return null;
+  const { viewer, chosen, choose, ownDnd } = presence;
+
+  async function changeDnd(change: () => Promise<boolean>, next: DndChoiceValue | null) {
+    setDndBusy(true);
+    setDndFailed(false);
+    const ok = await change();
+    setDndBusy(false);
+    if (ok) setPicked(next);
+    else setDndFailed(true);
+  }
+  const chooseDnd = (value: DndChoiceValue) =>
+    changeDnd(
+      () =>
+        presence.setDnd(value === "indefinite" ? null : dndUntil(value, new Date()).toISOString()),
+      value,
+    );
+  const activeChoice: DndChoiceValue | null = !ownDnd
+    ? null
+    : ownDnd.until === null
+      ? "indefinite"
+      : (picked ?? inferChoice(ownDnd.until));
+
+  return (
+    <>
+      {/* AC-58, AC-59 (Slice 13): the custom status and the title and time zone others see. */}
+      <StatusPicker />
+      <AboutYou userId={viewer.id} />
+
+      {/* handoff: segmented control, built as a radio group so it reads as one choice. */}
+      <fieldset className="flex flex-col gap-200">
+        <legend className="small mb-200 text-ink-muted">Status</legend>
+        <div className="flex w-fit rounded-md border border-ink-muted p-050">
+          {STATUSES.map((status) => (
+            <label
+              key={status.value}
+              className="relative cursor-pointer rounded-sm px-300 py-100 body text-ink has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus"
+            >
+              <input
+                type="radio"
+                name={`${id}-status`}
+                value={status.value}
+                checked={chosen === status.value}
+                onChange={() => choose(status.value)}
+                className="absolute inset-0 cursor-pointer opacity-0"
+              />
+              {status.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {/* AC-54 (SCR-10, Q-S11-13, Q-S11-15): no browser notifications while it is on; badges and
+          counts keep working; teammates see a moon on the avatar. */}
+      <fieldset className="flex flex-col gap-200" disabled={dndBusy}>
+        <legend className="small mb-200 text-ink-muted">Do not disturb</legend>
+        <div className="flex flex-wrap gap-200">
+          {DND_CHOICES.map((choice) => (
+            <button
+              key={choice.value}
+              type="button"
+              aria-pressed={activeChoice === choice.value}
+              onClick={() => void chooseDnd(choice.value)}
+              className="h-control rounded-md border border-ink-muted px-300 body text-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
+        {ownDnd && (
+          <div className="flex flex-wrap items-center gap-200">
+            <p data-dnd-until={ownDnd.until ?? ""} className="body">
+              {ownDnd.until === null
+                ? "Do not disturb is on until you turn it off"
+                : `Do not disturb is on until ${describeEnd(new Date(ownDnd.until), new Date())}`}
+            </p>
+            <button
+              type="button"
+              onClick={() => void changeDnd(() => presence.clearDnd(), null)}
+              className="h-control rounded-md border border-ink-muted px-300 body-strong text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+            >
+              Turn off
+            </button>
+          </div>
+        )}
+        {dndFailed && (
+          <p role="alert" className="small text-danger">
+            Couldn&apos;t change do not disturb. Try again.
+          </p>
+        )}
+      </fieldset>
+
+      <NotificationSwitch />
+    </>
   );
 }
 

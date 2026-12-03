@@ -1,6 +1,6 @@
 # Slice 22 · Phone tabs and sign-in — plan
 
-Status: **specified** (2026-12-03). The owner approved the mock-ups and delegated the open questions. Builds on `dev` at 0cfc3b2, which includes Slice 21.
+Status: **built, in review** (2026-12-03). The owner approved the mock-ups and delegated the open questions. Spec: PR #98 (merged); build: PR #99 (CI green, run 47118698957). The manual device check is still to do, on staging. Builds on `dev` at 0cfc3b2, which includes Slice 21.
 Spec: PRD v1.8 §3.3e and §4.22, US-40, US-41, AC-110 to AC-116, ADR-0029, decisions.md §11 (TL-1 to TL-15), screens.md SCR-01, SCR-22 to SCR-25.
 
 ## 1. Goal
@@ -100,12 +100,12 @@ PRD v1.8, screens.md (SCR-01, SCR-11, SCR-22, SCR-23 to SCR-25, AC coverage), ha
 
 ### 5.2 Pure functions (unit-tested first)
 
-- `src/lib/navigation/tabs.ts`: `TABS`, `tabOf(pathname, ws)`, `isTabRoot`, `backTarget(lastTab, ws)` and the tab store.
+- `src/lib/navigation/tabs.ts`: `TABS`, `tabHref`, `tabOf(pathname, ws)`, `recordTab` and `backTarget(visits, ws)`; the store and `useBackToTab` live in `provider.tsx`.
+- `matchesFilter(title, query)`: "Find a DM".
 - `dmTabCount(unread, mentions, muted, dmIds)` for the DMs mark.
-- `dmPreview(...)`: the preview line ("You: ", @Name, "Attachment") from `plainText`.
+- `previewLine(...)`: the preview line ("You: ", @Name, "Attachment") from `plainText`.
 - `shortWhen(date, now)`: the DMs tab's time label.
 - `keyboardOpen(...)`: a focused text field on a coarse pointer.
-- `pageTitle` learns the new tab segments.
 
 ### 5.3 Components
 
@@ -113,7 +113,7 @@ PRD v1.8, screens.md (SCR-01, SCR-11, SCR-22, SCR-23 to SCR-25, AC coverage), ha
 |---|---|
 | `TabBar`; the app bar's Back; the frame hides the app bar on tab roots | `src/components/workspace/tab-bar.tsx`, `mobile-app-bar.tsx`, `src/app/w/[workspaceId]/layout.tsx` |
 | Drawer at tablet only (no rail links inside) | `sidebar-drawer.tsx`, `app-rail.tsx` |
-| Live counts for the tab pages | `src/components/unreads/catch-up-frame.tsx` (shared `LiveCountsFrame`) |
+| Live counts for the tab pages | `src/components/unreads/live-counts.tsx` (`LiveCounts`, `readSidebarFrame`, shared with `catch-up-frame.tsx`), `src/components/home/tab-frame.tsx` |
 | Home tab | `src/app/w/[workspaceId]/home/page.tsx`, `src/components/home/home-screen.tsx`, `channel-sidebar.tsx` (`entries` prop), `globals.css` (`[data-surface-list]`) |
 | DMs tab | `src/app/w/[workspaceId]/dms/page.tsx`, `src/components/dm/dms-screen.tsx`, `src/lib/sidebar/previews.ts` |
 | Activity tab | `activity-screen.tsx` (phone title) |
@@ -145,4 +145,22 @@ PRD v1.8, screens.md (SCR-01, SCR-11, SCR-22, SCR-23 to SCR-25, AC coverage), ha
 
 ## 8. Results
 
-To be filled in after the build.
+Built unattended on `slice-22/phone-tabs-sign-in` (PR #99), on top of the spec PR (#98, merged to `dev`). Local runs (macOS, git worktree, no database or browser here):
+
+| Check | Result |
+|---|---|
+| `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass |
+| `pnpm test` | 94 files, 807 tests, pass (new: `tabs` 4, `dms-tab` 7, `keyboard-open` 2; `rail-entries` +1) |
+| `pnpm build` | pass; `/w/[workspaceId]/home`, `/dms` and `/you` are dynamic routes |
+| `pnpm trace` | pass; AC-110 to AC-116 done |
+| `supabase test db`, `pnpm test:integration`, `pnpm test:e2e` | CI on the pull request (below) |
+
+CI on PR #99:
+
+| Run | Commit | Result |
+|---|---|---|
+| 47106144824 | 35996fe | Lint/unit and database pass; e2e 304 passed, 2 failed, 3 flaky. Real, both test bugs: the DMs test's "No direct messages yet" also matched the hidden sidebar copies; `direct-messages` NFR-06 at 360 px found two "New message" buttons (Home's floating one). Fixed in 709a270 |
+| 47111924131 | 709a270 | Lint/unit and database pass; e2e failed only `mobile` AC-110 c6 AC-113 c6: after replying in the DM and pressing Back, the DMs row still showed the old preview. **An app bug:** Back restores `/dms` from the router cache with the props it had, and the person's own message sends them no `dm.message.created`, so the list was never re-read. Fixed in e9291f2: the DMs tab re-reads `dm_state` and the previews under RLS whenever it is shown (mount, `pageshow`, visibility, new props). Home was checked for the same staleness: its counts come from `UnreadCountsProvider`, which already re-reads on mount; AC-111 c2 now asserts the row and the Unreads tile clear after reading and going Back |
+| 47118698957 | e9291f2 | **Pass.** Lint, types, tokens, unit; database and integration; e2e 306 passed, 10 skipped (phone and tablet tests in the `chromium` project), 3 flaky on retry and unrelated (AC-55 files, AC-46 reactions, AC-27 unreads) |
+
+**Manual device check (to do on staging):** iPhone Safari and Android Chrome: the tab bar hiding with the keyboard (emulated here as "a text field has focus on a touch screen"), the tab bar's and Home header's safe areas in portrait and landscape, the sign-in band and form sheet on short phones, Back to DMs and Home after reading (the cached-page re-read), and the DMs list's speed for someone with many conversations (the embedded preview read).

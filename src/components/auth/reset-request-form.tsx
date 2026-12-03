@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { inputClass, linkButtonClass, primaryButtonClass } from "./form-styles";
+import { authInputClass, authLinkClass, authPrimaryClass } from "./form-styles";
 import { Spinner } from "./spinner";
 
 export const RESET_SENT = "If that email has an account, we've sent a reset link.";
@@ -36,10 +36,22 @@ export function ResetRequestForm({ onBack }: ResetRequestFormProps) {
   }
 
   return (
-    <form className="flex flex-col gap-300" onSubmit={onSubmit} noValidate aria-busy={submitting}>
-      <h2 className="title">Reset password</h2>
+    <form
+      className="flex flex-col gap-500"
+      onSubmit={onSubmit}
+      noValidate
+      aria-busy={submitting}
+      aria-labelledby="reset-title"
+    >
+      {/* AC-116: the Reset password state is the page's main heading in the sign-in frame. */}
       <div className="flex flex-col gap-100">
-        <label htmlFor="reset-email" className="body-strong">
+        <h1 id="reset-title" className="display">
+          Reset password
+        </h1>
+        <p className="body text-ink-muted">We&apos;ll email you a link to set a new one.</p>
+      </div>
+      <div className="flex flex-col gap-150">
+        <label htmlFor="reset-email" className="small font-semibold">
           Email
         </label>
         <input
@@ -47,7 +59,7 @@ export function ResetRequestForm({ onBack }: ResetRequestFormProps) {
           name="email"
           type="email"
           autoComplete="email"
-          className={inputClass}
+          className={authInputClass}
           value={email}
           readOnly={submitting}
           aria-describedby="reset-status"
@@ -57,14 +69,14 @@ export function ResetRequestForm({ onBack }: ResetRequestFormProps) {
           }}
         />
       </div>
-      <p id="reset-status" role="status" className="small min-h-[1lh] text-ink">
+      <p id="reset-status" role="status" className="-my-200 small min-h-[1lh] text-ink">
         {status === "sent" ? RESET_SENT : ""}
       </p>
-      <button type="submit" disabled={!email.trim()} className={primaryButtonClass}>
+      <button type="submit" disabled={!email.trim()} className={authPrimaryClass}>
         {submitting && <Spinner />}
         {submitting ? "Sending…" : "Send reset link"}
       </button>
-      <button type="button" onClick={onBack} className={linkButtonClass}>
+      <button type="button" onClick={onBack} className={authLinkClass}>
         Back to sign in
       </button>
     </form>

@@ -1,12 +1,8 @@
 import type { ReactNode } from "react";
 import { ChannelNotFound } from "@/components/channel/not-found";
 import { ChannelSidebar } from "@/components/sidebar/channel-sidebar";
-import { MentionCountsProvider } from "@/lib/mentions/counts";
-import { countMaps, readDms } from "@/lib/sidebar/read";
 import type { createClient } from "@/lib/supabase/server";
-import { UnreadCountsProvider } from "@/lib/unreads/counts";
-import { HomeUnreadReporter } from "@/components/workspace/rail-marks";
-import { SidebarEvents } from "./sidebar-events";
+import { LiveCounts, readSidebarFrame } from "./live-counts";
 
 /**
  * SCR-02 frame for SCR-19 and SCR-20 (server component). Unlike the other list pages, the sidebar's
@@ -24,55 +20,16 @@ export async function CatchUpFrame({
   userId: string;
   children: (member: boolean) => ReactNode;
 }) {
-  const [role, sidebar, dms] = await Promise.all([
-    supabase
-      .from("workspace_member")
-      .select("role")
-      .eq("workspace_id", workspaceId)
-      .eq("user_id", userId)
-      .maybeSingle(),
-    supabase.rpc("sidebar_state", { ws: workspaceId }),
-    readDms(supabase, workspaceId),
-  ]);
-  const channels = (sidebar.data ?? []).map(
-    ({ id, name, visibility, mention_count, unread_count }) => ({
-      mentionCount: mention_count,
-      unreadCount: unread_count,
-      id,
-      name,
-      visibility,
-    }),
-  );
-  const { unread, mention } = countMaps(channels, dms);
-  const nav = {
-    workspaceId,
-    channels,
-    dms,
-    activeChannelId: null,
-    browseActive: false,
-    canBrowse: role.data?.role === "member" || role.data?.role === "admin",
-    canInvite: role.data?.role === "admin",
-  };
+  const { role, channels, dms, nav } = await readSidebarFrame(supabase, workspaceId, userId);
   return (
-    <MentionCountsProvider workspaceId={workspaceId} initial={mention}>
-      <UnreadCountsProvider
-        workspaceId={workspaceId}
-        viewerId={userId}
-        openChannelId={null}
-        initial={unread}
-        directIds={dms.map((dm) => dm.id)}
-      >
-        <SidebarEvents />
-        {/* AC-82: the rail's Home mark follows these live counts too (Slice 16). */}
-        <HomeUnreadReporter />
-        <div className="flex min-h-0 flex-1">
-          <ChannelSidebar {...nav} />
-          <main className="flex min-w-0 flex-1 flex-col">
-            <header className="hidden h-header items-center justify-end gap-300 border-b border-ink-muted px-400 tablet:flex" />
-            {role.data ? children(true) : <ChannelNotFound />}
-          </main>
-        </div>
-      </UnreadCountsProvider>
-    </MentionCountsProvider>
+    <LiveCounts workspaceId={workspaceId} userId={userId} channels={channels} dms={dms}>
+      <div className="flex min-h-0 flex-1">
+        <ChannelSidebar {...nav} />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="hidden h-header items-center justify-end gap-300 border-b border-ink-muted px-400 tablet:flex" />
+          {role ? children(true) : <ChannelNotFound />}
+        </main>
+      </div>
+    </LiveCounts>
   );
 }

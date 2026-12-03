@@ -39,8 +39,13 @@ export const RAIL_ENTRIES: readonly RailEntry[] = [
     label: "Home",
     icon: Home,
     href: (_ws, home) => home,
-    // Home is the conversations: the workspace page and every channel or direct message.
-    isActive: (path, ws) => path === `/w/${ws}` || path.startsWith(`/w/${ws}/c/`),
+    // Home is the conversations: the workspace page and every channel or direct message, and the
+    // phone's Home and DMs tab pages when they show at tablet width (Slice 22, AC-111).
+    isActive: (path, ws) =>
+      path === `/w/${ws}` ||
+      path.startsWith(`/w/${ws}/c/`) ||
+      path === `/w/${ws}/home` ||
+      path === `/w/${ws}/dms`,
     mark: (marks) => (marks.homeUnread ? { kind: "dot" } : null),
   },
   {

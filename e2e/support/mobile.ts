@@ -1,8 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-// Slice 21 · the phone and tablet frame (ADR-0028, SCR-22). Below 1024 px the channel sidebar is
-// a drawer behind a menu button (in the narrow app bar, or the top bar at tablet width); below
-// 768 px each message has one "More actions" button that opens an action sheet.
+// Slice 21 · the phone and tablet frame (ADR-0028, SCR-22). From 768 to 1023 px the channel sidebar
+// is a drawer behind the top bar's menu button; below 768 px each message has one "More actions"
+// button that opens an action sheet. Slice 22 (ADR-0029): below 768 px a tab bar (Home, DMs,
+// Activity, You) replaced the drawer; the sidebar's lists are on the Home tab, and every other
+// screen has Back in the app bar.
 
 /** Widths from ADR-0012 (tokens bp-tablet and bp-desktop). */
 export const TABLET = 768;
@@ -18,12 +20,38 @@ export const menuButton = (page: Page) => page.getByRole("button", { name: /^Ope
 export const drawer = (page: Page) => page.getByRole("dialog", { name: "Sidebar" });
 export const appBar = (page: Page) => page.locator("[data-app-bar]");
 
+/** AC-110: the phone's tab bar, and one of its tabs by label. */
+export const tabBar = (page: Page) => page.getByRole("navigation", { name: "Tabs" });
+export const tab = (page: Page, label: "Home" | "DMs" | "Activity" | "You") =>
+  tabBar(page).getByRole("link", { name: new RegExp(`^${label}`) });
+/** AC-112: Back in the app bar on a phone's pushed screen ("Back to Home", "Back to DMs", …). */
+export const backButton = (page: Page) => appBar(page).getByRole("link", { name: /^Back to / });
+/** AC-111: the Home tab's main area (tiles and the sidebar's lists). */
+export const home = (page: Page) => page.locator("[data-home]");
+
 /**
- * Makes the channel sidebar reachable and returns where its links are: below `desktop` it opens
- * the drawer; from `desktop` up the sidebar is always there (the page itself).
+ * Opens the phone's Home tab from wherever the page is: its tab, or Back then its tab (AC-112).
+ */
+export async function goHome(page: Page): Promise<Locator> {
+  if (!(await tabBar(page).isVisible())) {
+    await backButton(page).click();
+    await expect(tabBar(page)).toBeVisible();
+  }
+  if ((await tab(page, "Home").getAttribute("aria-current")) !== "page") {
+    await tab(page, "Home").click();
+  }
+  await expect(home(page)).toBeVisible();
+  return home(page);
+}
+
+/**
+ * Makes the channel sidebar reachable and returns where its links are: on a phone the Home tab
+ * (Slice 22, AC-111); at tablet width the drawer from the top bar's menu button; from `desktop` up
+ * the sidebar is always there (the page itself).
  */
 export async function openSidebar(page: Page): Promise<Locator> {
   if (width(page) >= DESKTOP) return page.locator("aside").filter({ visible: true }).first();
+  if (width(page) < TABLET) return goHome(page);
   await menuButton(page).click();
   await expect(drawer(page)).toBeVisible();
   return drawer(page);

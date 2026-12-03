@@ -12,7 +12,23 @@ import { PeoplePicker } from "./people-picker";
  * dialog (AC-42, AC-43, AC-44). Everyone, guests included, may open it: what they may do is in
  * what the picker offers and in the server's answer.
  */
-export function NewMessageButton({ workspaceId }: { workspaceId: string }) {
+const VARIANTS = {
+  // Beside the sidebar's "Direct messages" heading.
+  icon: "flex size-control items-center justify-center rounded-sm text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus",
+  // AC-111: the phone Home tab's floating button, above the tab bar (phones only).
+  fab: "absolute right-400 bottom-400 z-10 flex size-[56px] items-center justify-center rounded-xl bg-accent text-on-accent shadow-modal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus tablet:hidden",
+  // AC-113: beside the DMs tab's heading.
+  header:
+    "flex size-touch shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus",
+} as const;
+
+export function NewMessageButton({
+  workspaceId,
+  variant = "icon",
+}: {
+  workspaceId: string;
+  variant?: keyof typeof VARIANTS;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -20,10 +36,11 @@ export function NewMessageButton({ workspaceId }: { workspaceId: string }) {
         type="button"
         aria-label="New message"
         aria-haspopup="dialog"
+        data-new-message={variant}
         onClick={() => setOpen(true)}
-        className="flex size-control items-center justify-center rounded-sm text-sidebar-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sidebar-focus"
+        className={VARIANTS[variant]}
       >
-        <SquarePen aria-hidden size={16} />
+        <SquarePen aria-hidden size={variant === "icon" ? 16 : 22} />
       </button>
       <NewMessageDialog workspaceId={workspaceId} open={open} onClose={() => setOpen(false)} />
     </>
