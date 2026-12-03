@@ -1,11 +1,12 @@
-# CI for every pull request and push to main. Gates are listed in docs/trd.md §5.5.
+# CI for every pull request, and every push to main or a release/** branch (full e2e there, so a
+# release is checked with the whole suite before it reaches main; the 2026-12-03 #88 lesson). Gates are listed in docs/trd.md §5.5.
 # The pnpm scripts used here are created in Slice 0 (docs/trd.md §6).
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -107,7 +108,7 @@ jobs:
       - run: supabase db reset
       - run: bash scripts/local-supabase-env.sh --server >> "$GITHUB_ENV"  # local stack's fixed dev keys
       - run: pnpm build
-      - name: Playwright (smoke on PRs, full on main)
+      - name: Playwright (smoke on PRs, full on main and release/**)
         run: pnpm test:e2e ${{ github.event_name == 'pull_request' && '--grep @smoke' || '' }}
       - name: Disk usage after the tests
         if: always()
