@@ -1,7 +1,7 @@
 "use client";
 
 import { Star } from "lucide-react";
-import { useState } from "react";
+import { useToast } from "@/components/toast/toast-provider";
 import { usePersonalSidebar } from "@/lib/sidebar/store";
 
 /**
@@ -12,26 +12,33 @@ import { usePersonalSidebar } from "@/lib/sidebar/store";
  */
 export function StarButton({ channelId }: { channelId: string }) {
   const sidebar = usePersonalSidebar();
-  const [failed, setFailed] = useState(false);
+  const toast = useToast();
   if (!sidebar) return null;
   const starred = sidebar.isStarred(channelId);
+  /** AC-100: "Starred" / "Unstarred" with Undo; a failure is an error toast. */
+  async function star(on: boolean, undo = false) {
+    const result = await sidebar!.setStarred(channelId, on);
+    if (!result.ok)
+      toast.show({
+        id: `star:${channelId}`,
+        message: "Couldn't change the star. Try again.",
+        tone: "error",
+      });
+    else if (!undo)
+      toast.show({
+        id: `star:${channelId}`,
+        message: on ? "Starred" : "Unstarred",
+        action: { label: "Undo", run: () => void star(!on, true) },
+      });
+  }
   return (
     <>
-      {failed && (
-        <span role="alert" className="small text-danger">
-          Couldn&apos;t change the star. Try again.
-        </span>
-      )}
       <button
         type="button"
         aria-label={starred ? "Unstar" : "Star"}
         aria-pressed={starred}
         data-starred={starred || undefined}
-        onClick={async () => {
-          setFailed(false);
-          const result = await sidebar.setStarred(channelId, !starred);
-          if (!result.ok) setFailed(true);
-        }}
+        onClick={() => void star(!starred)}
         className="small flex h-control items-center gap-100 rounded-md px-200 text-ink-muted hover:text-ink aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
       >
         <Star aria-hidden size={16} fill={starred ? "currentColor" : "none"} />

@@ -14,7 +14,8 @@ export type Inline =
 
 export type Block =
   | { type: "paragraph"; children: Inline[] }
-  | { type: "code"; text: string }
+  /** `lang`: the fence's label (```ts), when it has one (AC-102). */
+  | { type: "code"; text: string; lang?: string }
   | { type: "quote"; children: Inline[] }
   | { type: "list"; ordered: boolean; start: number; items: Inline[][] };
 
@@ -45,10 +46,12 @@ export function parseMessage(body: string): Block[] {
     }
 
     // A fenced block: an opening ``` line (with an optional label) and a closing ``` line.
-    if (/^```[\w+-]*\s*$/.test(line)) {
+    const fence = /^```([\w+-]*)\s*$/.exec(line);
+    if (fence) {
       const end = lines.findIndex((candidate, at) => at > i && candidate.trim() === "```");
       if (end !== -1) {
-        blocks.push({ type: "code", text: lines.slice(i + 1, end).join("\n") });
+        const text = lines.slice(i + 1, end).join("\n");
+        blocks.push(fence[1] ? { type: "code", text, lang: fence[1] } : { type: "code", text });
         i = end + 1;
         continue;
       }

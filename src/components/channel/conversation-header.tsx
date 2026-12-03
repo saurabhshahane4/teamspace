@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { ChannelView } from "@/lib/contracts/channels";
 import { useSupabase } from "@/lib/realtime/provider";
 import { formatUnread } from "@/lib/unreads";
+import { ProfileButton } from "@/components/profile/profile-card";
 import { Avatar } from "./message-list";
 
 /** At most this many faces in the header (AC-81). */
@@ -50,7 +51,14 @@ export function ConversationIdentity({
           {view.kind === "dm" ? <User aria-hidden size={16} /> : <Users aria-hidden size={16} />}
         </span>
         {faces.length > 0 && <FaceStack faces={faces} presence={view.kind === "dm"} />}
-        <h1 className="title truncate">{view.name}</h1>
+        {view.kind === "dm" && others.length === 1 ? (
+          // AC-99: in a one-to-one, the name is the person: hover card and profile card.
+          <h1 className="title flex min-w-0">
+            <ProfileButton userId={others[0].id} name={view.name} />
+          </h1>
+        ) : (
+          <h1 className="title truncate">{view.name}</h1>
+        )}
         {view.kind === "group_dm" && view.participants && (
           <button
             type="button"

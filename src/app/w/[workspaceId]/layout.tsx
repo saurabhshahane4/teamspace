@@ -3,6 +3,8 @@ import { ThemeSync } from "@/components/settings/theme-sync";
 import { AccessWatch } from "@/components/workspace/access-watch";
 import { DeactivatedNotice } from "@/components/workspace/deactivated-notice";
 import { ProfileCardProvider } from "@/components/profile/profile-card";
+import { NavigationSkeleton } from "@/components/skeleton/navigation-skeleton";
+import { ToastProvider } from "@/components/toast/toast-provider";
 import { DefaultTimeZone } from "@/components/profile/default-time-zone";
 import { OpenWorkspace } from "@/components/workspace/open-workspace";
 import { AppRail, NarrowRail } from "@/components/workspace/app-rail";
@@ -128,82 +130,91 @@ export default async function WorkspaceLayout({
       }}
     >
       <RealtimeProvider>
-        <UserEventsProvider userId={auth.user.id}>
-          <MuteProvider initial={muted}>
-            <ActivityCountProvider workspaceId={workspaceId} initial={unread}>
-              <CatchUpProvider
-                workspaceId={workspaceId}
-                initial={{ unreads: unreadsCount, threads: threadsCount }}
-              >
-                <NotificationsProvider
-                  userId={auth.user.id}
-                  kinds={
-                    profile
-                      ? {
-                          notifyDms: profile.notify_dms,
-                          notifyMentions: profile.notify_mentions,
-                          notifyReplies: profile.notify_replies,
-                        }
-                      : null
-                  }
+        {/* AC-100: one toast region (polite live region) for every workspace page. */}
+        <ToastProvider>
+          <UserEventsProvider userId={auth.user.id}>
+            <MuteProvider initial={muted}>
+              <ActivityCountProvider workspaceId={workspaceId} initial={unread}>
+                <CatchUpProvider
+                  workspaceId={workspaceId}
+                  initial={{ unreads: unreadsCount, threads: threadsCount }}
                 >
-                  {/* AC-68: this browser follows the profile's theme and spacing (ADR-0021). */}
-                  <ThemeSync
-                    theme={parseTheme(profile?.theme)}
-                    density={parseDensity(profile?.density)}
-                  />
-                  {/* AC-71: heartbeat and access.changed, so a deactivation reaches an open tab. */}
-                  <AccessWatch workspaceId={workspaceId} />
-                  {!opened && <OpenWorkspace workspaceId={workspaceId} />}
-                  {/* AC-59 (Q-S13-7): a person with no saved time zone gets the browser's, once. */}
-                  {!profile?.time_zone && <DefaultTimeZone />}
-                  {/* AC-63: the shortcut framework and its dialogs; AC-62: who the sidebar's draft marks are for. */}
-                  <ShortcutsProvider userId={auth.user.id} workspaceId={workspaceId}>
-                    {/* AC-58, AC-59: the profile card every name and avatar opens (SCR-17); AC-61: the
+                  <NotificationsProvider
+                    userId={auth.user.id}
+                    kinds={
+                      profile
+                        ? {
+                            notifyDms: profile.notify_dms,
+                            notifyMentions: profile.notify_mentions,
+                            notifyReplies: profile.notify_replies,
+                          }
+                        : null
+                    }
+                  >
+                    {/* AC-68: this browser follows the profile's theme and spacing (ADR-0021). */}
+                    <ThemeSync
+                      theme={parseTheme(profile?.theme)}
+                      density={parseDensity(profile?.density)}
+                    />
+                    {/* AC-71: heartbeat and access.changed, so a deactivation reaches an open tab. */}
+                    <AccessWatch workspaceId={workspaceId} />
+                    {!opened && <OpenWorkspace workspaceId={workspaceId} />}
+                    {/* AC-59 (Q-S13-7): a person with no saved time zone gets the browser's, once. */}
+                    {!profile?.time_zone && <DefaultTimeZone />}
+                    {/* AC-63: the shortcut framework and its dialogs; AC-62: who the sidebar's draft marks are for. */}
+                    <ShortcutsProvider userId={auth.user.id} workspaceId={workspaceId}>
+                      {/* AC-58, AC-59: the profile card every name and avatar opens (SCR-17); AC-61: the
                       viewer's saved ids for the whole layout. */}
-                    <SavedProvider>
-                      <AvatarsProvider versions={pictureVersions}>
-                        <DeactivatedProvider ids={(deactivated ?? []).map((row) => row.user_id)}>
-                          <ProfileCardProvider workspaceId={workspaceId} viewerId={auth.user.id}>
-                            {/* The app frame (design system: chrome, size-topbar, radius-xl). AC-82: a top bar
+                      <SavedProvider>
+                        <AvatarsProvider versions={pictureVersions}>
+                          <DeactivatedProvider ids={(deactivated ?? []).map((row) => row.user_id)}>
+                            <ProfileCardProvider
+                              workspaceId={workspaceId}
+                              viewerId={auth.user.id}
+                              viewerRole={live.role}
+                            >
+                              {/* The app frame (design system: chrome, size-topbar, radius-xl). AC-82: a top bar
                               (search, avatar) on the chrome backdrop, the app rail on its left, and a
                               rounded window holding the page's sidebar and main area. On narrow screens
                               the window fills the screen and the rail's links sit at its top. */}
-                            <RailMarksProvider initialHomeUnread={initialHomeUnread}>
-                              <ReaderZoneProvider zone={profile?.time_zone ?? null}>
-                                {/* AC-28, AC-10, AC-82: where Close, Back, Home and leaving go, never via /w/:id. */}
-                                <ReturnToProvider channels={channelStates ?? []}>
-                                  <div className="flex h-dvh flex-col bg-chrome">
-                                    <TopBar
-                                      workspaceId={workspaceId}
-                                      workspaceName={workspaceName}
-                                    />
-                                    <div className="flex min-h-0 flex-1">
-                                      <AppRail
+                              <RailMarksProvider initialHomeUnread={initialHomeUnread}>
+                                <ReaderZoneProvider zone={profile?.time_zone ?? null}>
+                                  {/* AC-28, AC-10, AC-82: where Close, Back, Home and leaving go, never via /w/:id. */}
+                                  <ReturnToProvider channels={channelStates ?? []}>
+                                    <div className="flex h-dvh flex-col bg-chrome">
+                                      <TopBar
                                         workspaceId={workspaceId}
                                         workspaceName={workspaceName}
                                       />
-                                      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
-                                        {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
-                                        <NotificationPrompt />
-                                        <NarrowRail workspaceId={workspaceId} />
-                                        {children}
+                                      <div className="flex min-h-0 flex-1">
+                                        <AppRail
+                                          workspaceId={workspaceId}
+                                          workspaceName={workspaceName}
+                                        />
+                                        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface tablet:mr-400 tablet:mb-300 tablet:rounded-xl">
+                                          {/* AC-52: the opt-in prompt, until the person answers in this browser. */}
+                                          <NotificationPrompt />
+                                          <NarrowRail workspaceId={workspaceId} />
+                                          {children}
+                                          {/* AC-101: a placeholder shaped like the next page while it loads. */}
+                                          <NavigationSkeleton />
+                                        </div>
                                       </div>
                                     </div>
-                                  </div>
-                                </ReturnToProvider>
-                              </ReaderZoneProvider>
-                            </RailMarksProvider>
-                          </ProfileCardProvider>
-                        </DeactivatedProvider>
-                      </AvatarsProvider>
-                    </SavedProvider>
-                  </ShortcutsProvider>
-                </NotificationsProvider>
-              </CatchUpProvider>
-            </ActivityCountProvider>
-          </MuteProvider>
-        </UserEventsProvider>
+                                  </ReturnToProvider>
+                                </ReaderZoneProvider>
+                              </RailMarksProvider>
+                            </ProfileCardProvider>
+                          </DeactivatedProvider>
+                        </AvatarsProvider>
+                      </SavedProvider>
+                    </ShortcutsProvider>
+                  </NotificationsProvider>
+                </CatchUpProvider>
+              </ActivityCountProvider>
+            </MuteProvider>
+          </UserEventsProvider>
+        </ToastProvider>
       </RealtimeProvider>
     </PresenceProvider>
   );

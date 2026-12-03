@@ -104,7 +104,9 @@ test.describe("composer and timers @smoke", () => {
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: /Tomorrow at 9:00/ })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("status").filter({ hasText: "Scheduled for" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /^Scheduled for/ })).toBeVisible();
+    // AC-100: and a toast with its time.
+    await expect(page.locator("[data-toast]", { hasText: "Message scheduled for" })).toBeVisible();
     await expect(box).toHaveValue("");
     await expect(row(page, text)).toHaveCount(0);
 
@@ -160,7 +162,9 @@ test.describe("composer and timers @smoke", () => {
     await expectNoSeriousA11yViolations(page);
     await dialog.getByRole("button", { name: /In 20 minutes/ }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("status").filter({ hasText: "I'll remind you" })).toBeAttached();
+    // AC-100: the toast says so (politely) and offers Undo.
+    await expect(page.locator("[data-toast]", { hasText: "Reminder set for" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Reminder set for" })).toBeAttached();
 
     await page.goto(scheduledPath);
     const pending = page.locator("[data-reminder-item]", { hasText: text });

@@ -1,7 +1,24 @@
 "use client";
 
-import { Loader2, Moon, Pin } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowDown, Loader2, Moon, Pin } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useToast } from "@/components/toast/toast-provider";
+import {
+  arrivedSince,
+  jumpLabel,
+  showJump,
+  showUnreadBar,
+  unreadBarCount,
+  unreadBarText,
+} from "@/lib/messages/jump";
 import { ProfileAvatar, ProfileButton } from "@/components/profile/profile-card";
 import { StatusMark } from "@/components/profile/status-mark";
 import { useAvatarUrl } from "@/lib/profile/avatars";
@@ -12,6 +29,7 @@ import { useThreadFollows } from "@/lib/catch-up/follows";
 import { useMarks } from "@/lib/marks/context";
 import type { Row } from "@/lib/messages/apply";
 import { layoutMessages, type LayoutItem } from "@/lib/messages/layout";
+import { lastReplyText, REPLIERS_SHOWN, replyCountText } from "@/lib/messages/reply-summary";
 import { systemLine } from "@/lib/messages/system";
 import { useReaderZone, useTimeFormat, useToday } from "@/lib/profile/reader-zone";
 import { usePresence } from "@/lib/presence/provider";
@@ -27,6 +45,9 @@ import { canFollowRow } from "./thread-follow-action";
 import { RemindMe } from "./remind-action";
 
 export type { Row } from "@/lib/messages/apply";
+
+/** A reader this close to the end (px) is "at the end": a new message scrolls into view (AC-97). */
+const FOLLOW_PX = 120;
 
 interface MessageListProps {
   channelName: string;
@@ -67,6 +88,12 @@ interface MessageListProps {
   onLoadNewer?: () => void;
   /** Whether the end of the list (the newest message) is in view (hld §4.6). */
   onAtBottom?: (atBottom: boolean) => void;
+  /** AC-97: loads every page up to the newest message (when `hasNewer`), before jumping there. */
+  onLoadToNewest?: () => Promise<void>;
+  /** AC-97: "Mark as read" on the unread bar (AC-27's mark read up to the newest message). */
+  onMarkAllRead?: () => Promise<boolean>;
+  /** AC-98: the conversation intro, shown once the start of the history is loaded. */
+  intro?: ReactNode;
 }
 
 /**
@@ -93,6 +120,92 @@ export function MessageList(props: MessageListProps) {
   const [confirming, setConfirming] = useState<Row | null>(null);
   // AC-78, AC-79: groups and day dividers, in the reader's time zone (AC-59).
   const items = useMessageLayout(rows, firstUnreadId);
+  const toast = useToast();
+  const time = useTimeFormat();
+
+  // AC-97: where the reader is. `jumpFrom` is the newest seq when "Jump to recent" appeared, so
+  // the button can count what others posted since; `lineAbove` says the "New messages" line
+  // (AC-27) has scrolled out of view upwards.
+  const [scroll, setScroll] = useState({ jump: false, lineAbove: false });
+  const [jumpFrom, setJumpFrom] = useState<number | null>(null);
+  /** The first unread the reader dismissed the bar for; Mark unread (AC-88) moves it, so it returns. */
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const toBottom = useRef(false);
+  const rowsNow = useRef(rows);
+  useEffect(() => {
+    rowsNow.current = rows;
+  });
+  function measure() {
+    const el = scroller.current;
+    if (!el) return;
+    const jump = showJump({
+      fromBottom: el.scrollHeight - el.scrollTop - el.clientHeight,
+      viewport: el.clientHeight,
+      hasNewer,
+    });
+    const line = el.querySelector<HTMLElement>("[data-new-messages]");
+    const lineAbove =
+      line !== null && line.getBoundingClientRect().bottom <= el.getBoundingClientRect().top;
+    setScroll((current) =>
+      current.jump === jump && current.lineAbove === lineAbove ? current : { jump, lineAbove },
+    );
+    if (!jump) setJumpFrom(null);
+    else
+      setJumpFrom(
+        (current) =>
+          current ??
+          rowsNow.current.reduce(
+            (max, row) => (row.status === undefined ? Math.max(max, row.seq) : max),
+            0,
+          ),
+      );
+  }
+  // The layout effect below re-measures after each change of rows; it calls this render's measure.
+  const measureNow = useRef(measure);
+  useLayoutEffect(() => {
+    measureNow.current = measure;
+  });
+  const arrived = scroll.jump ? arrivedSince(rows, jumpFrom, viewerId) : 0;
+  const firstUnreadRow = firstUnreadId ? rows.find((row) => row.id === firstUnreadId) : undefined;
+  const barShown =
+    firstUnreadRow !== undefined &&
+    showUnreadBar({
+      hasFirstUnread: true,
+      lineAbove: scroll.lineAbove,
+      dismissed: dismissedFor === firstUnreadId,
+    });
+  const barText = firstUnreadRow
+    ? unreadBarText(
+        unreadBarCount(rows, firstUnreadRow.id, viewerId, hasNewer),
+        time(firstUnreadRow.createdAt),
+      )
+    : "";
+
+  async function jumpToRecent() {
+    const el = scroller.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (hasNewer && props.onLoadToNewest) {
+      toBottom.current = true;
+      await props.onLoadToNewest();
+    } else el.scrollTop = el.scrollHeight;
+  }
+
+  function jumpToLine() {
+    const el = scroller.current;
+    const line = el?.querySelector<HTMLElement>("[data-new-messages]");
+    if (!el || !line) return;
+    el.focus({ preventScroll: true });
+    el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  }
+
+  async function markRead() {
+    const ok = (await props.onMarkAllRead?.()) ?? false;
+    if (ok) {
+      setDismissedFor(firstUnreadId);
+      scroller.current?.focus({ preventScroll: true });
+    } else toast.show({ message: "Couldn't mark as read. Try again.", tone: "error" });
+  }
 
   // Older page prepended: keep the reader's place. New message at the end: follow it.
   useLayoutEffect(() => {
@@ -118,11 +231,21 @@ export function MessageList(props: MessageListProps) {
     } else if (was.first && first !== was.first && rows.some((row) => row.id === was.first)) {
       el.scrollTop += el.scrollHeight - was.height;
     } else if (last !== was.last && !was.hasNewer) {
-      // A newer page appended below the reader (hasNewer) keeps their place.
+      // A newer page appended below the reader (hasNewer) keeps their place. AC-97: so does a
+      // reader who has scrolled up (the jump button counts what arrives); their own message, or a
+      // reader at the end, follows it.
+      const fromEnd = was.height - el.scrollTop - el.clientHeight;
+      const own = rows.at(-1)?.author.id === viewerId;
+      if (fromEnd <= FOLLOW_PX || own) el.scrollTop = el.scrollHeight;
+    }
+    if (toBottom.current && !hasNewer) {
+      // AC-97: "Jump to recent" after the pages up to the newest have loaded.
+      toBottom.current = false;
       el.scrollTop = el.scrollHeight;
     }
     previous.current = { first, last, height: el.scrollHeight, hasNewer };
-  }, [rows, hasNewer, targetId]);
+    measureNow.current();
+  }, [rows, hasNewer, targetId, viewerId]);
 
   const load = useRef(onLoadOlder);
   useEffect(() => {
@@ -167,65 +290,110 @@ export function MessageList(props: MessageListProps) {
   }, [hasNewer, loadingNewer]);
 
   return (
-    <section
-      ref={scroller}
-      aria-label={`Messages in ${conversationLabel(kind, channelName)}`}
-      aria-busy={loadingOlder}
-      data-realtime={live}
-      className="flex-1 overflow-y-auto"
-    >
-      <div ref={top} aria-hidden className="h-px" />
-      {loadingOlder && (
-        <p role="status" className="flex justify-center p-200 text-ink-muted">
-          <Loader2 aria-hidden size={16} className="animate-spin" />
-          <span className="sr-only">Loading older messages</span>
-        </p>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <section
+        ref={scroller}
+        tabIndex={-1}
+        aria-label={`Messages in ${conversationLabel(kind, channelName)}`}
+        aria-busy={loadingOlder}
+        data-realtime={live}
+        onScroll={measure}
+        className="flex-1 overflow-y-auto focus:outline-none"
+      >
+        <div ref={top} aria-hidden className="h-px" />
+        {loadingOlder && (
+          <p role="status" className="flex justify-center p-200 text-ink-muted">
+            <Loader2 aria-hidden size={16} className="motion-safe:animate-spin" />
+            <span className="sr-only">Loading older messages</span>
+          </p>
+        )}
+        {/* AC-98: only once the first message of the conversation is loaded. */}
+        {!hasOlder && !loadingOlder && props.intro}
+        {rows.length === 0 ? (
+          <p className="p-400 text-ink-muted">No messages yet. Start the conversation.</p>
+        ) : (
+          <ol data-message-list className="flex flex-col px-400 pb-400">
+            {items.map((item) =>
+              item.type === "day" ? (
+                <DateDivider key={`day:${item.key}`} item={item} />
+              ) : item.type === "new-messages" ? (
+                <NewMessagesDivider key="new-messages" />
+              ) : (
+                <MessageRow
+                  key={item.row.clientMsgId ?? item.row.id}
+                  row={item.row}
+                  grouped={item.grouped}
+                  firstUnread={item.row.id === firstUnreadId}
+                  searchTarget={markTarget && item.row.id === targetId}
+                  own={item.row.author.id === viewerId && item.row.status === undefined}
+                  editing={editing === item.row.id}
+                  onStartEdit={() => setEditing(item.row.id)}
+                  onEndEdit={() => setEditing(null)}
+                  onSave={(body) => props.onEdit(item.row.id, body)}
+                  onAskDelete={() => setConfirming(item.row)}
+                  onRetry={() => props.onRetry(item.row)}
+                  onOpenThread={() => props.onOpenThread(item.row.id)}
+                />
+              ),
+            )}
+          </ol>
+        )}
+        {loadingNewer && (
+          <p role="status" className="flex justify-center p-200 text-ink-muted">
+            <Loader2 aria-hidden size={16} className="animate-spin" />
+            <span className="sr-only">Loading newer messages</span>
+          </p>
+        )}
+        <div ref={bottom} aria-hidden className="h-px" />
+        <DeleteDialog
+          row={confirming}
+          onClose={() => setConfirming(null)}
+          onConfirm={async (row) => {
+            setConfirming(null);
+            await props.onDelete(row.id);
+          }}
+        />
+      </section>
+      {/* AC-97: both controls are announced politely, once each time they appear or change. */}
+      <p role="status" className="sr-only">
+        {[barShown ? barText : "", scroll.jump ? jumpLabel(arrived) : ""]
+          .filter(Boolean)
+          .join(". ")}
+      </p>
+      {barShown && (
+        <div
+          data-unread-bar
+          className="absolute inset-x-400 top-200 z-20 flex flex-wrap items-center gap-x-300 gap-y-100 rounded-md bg-accent px-300 py-100 text-on-accent shadow-menu"
+        >
+          <span className="small min-w-0 flex-1 body-strong">{barText}</span>
+          <button
+            type="button"
+            onClick={jumpToLine}
+            className="small rounded-sm px-100 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current"
+          >
+            Jump
+          </button>
+          <button
+            type="button"
+            onClick={() => void markRead()}
+            className="small rounded-sm px-100 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current"
+          >
+            Mark as read
+          </button>
+        </div>
       )}
-      {rows.length === 0 ? (
-        <p className="p-400 text-ink-muted">No messages yet. Start the conversation.</p>
-      ) : (
-        <ol data-message-list className="flex flex-col px-400 pb-400">
-          {items.map((item) =>
-            item.type === "day" ? (
-              <DateDivider key={`day:${item.key}`} item={item} />
-            ) : item.type === "new-messages" ? (
-              <NewMessagesDivider key="new-messages" />
-            ) : (
-              <MessageRow
-                key={item.row.clientMsgId ?? item.row.id}
-                row={item.row}
-                grouped={item.grouped}
-                firstUnread={item.row.id === firstUnreadId}
-                searchTarget={markTarget && item.row.id === targetId}
-                own={item.row.author.id === viewerId && item.row.status === undefined}
-                editing={editing === item.row.id}
-                onStartEdit={() => setEditing(item.row.id)}
-                onEndEdit={() => setEditing(null)}
-                onSave={(body) => props.onEdit(item.row.id, body)}
-                onAskDelete={() => setConfirming(item.row)}
-                onRetry={() => props.onRetry(item.row)}
-                onOpenThread={() => props.onOpenThread(item.row.id)}
-              />
-            ),
-          )}
-        </ol>
+      {scroll.jump && (
+        <button
+          type="button"
+          data-jump-to-recent
+          onClick={() => void jumpToRecent()}
+          className="small absolute bottom-300 left-1/2 z-20 flex -translate-x-1/2 items-center gap-100 rounded-pill bg-accent px-300 py-100 body-strong text-on-accent shadow-menu focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <ArrowDown aria-hidden size={14} />
+          {jumpLabel(arrived)}
+        </button>
       )}
-      {loadingNewer && (
-        <p role="status" className="flex justify-center p-200 text-ink-muted">
-          <Loader2 aria-hidden size={16} className="animate-spin" />
-          <span className="sr-only">Loading newer messages</span>
-        </p>
-      )}
-      <div ref={bottom} aria-hidden className="h-px" />
-      <DeleteDialog
-        row={confirming}
-        onClose={() => setConfirming(null)}
-        onConfirm={async (row) => {
-          setConfirming(null);
-          await props.onDelete(row.id);
-        }}
-      />
-    </section>
+    </div>
   );
 }
 
@@ -474,6 +642,7 @@ function LiveRow({
   ...actions
 }: MessageRowProps) {
   const time = useTimeFormat();
+  const toast = useToast();
   const settled = row.status === undefined;
   const canReply = Boolean(actions.onOpenThread) && settled;
   // AC-46: anyone who can post here may react; previewers only see the chips.
@@ -618,7 +787,19 @@ function LiveRow({
             following,
             toggleFollow: () => void follows?.setFollowing(row.id, !following),
             canMarkUnread: follows ? canMarkUnreadRow(row, follows.canMarkUnread) : false,
-            markUnread: () => void follows?.markUnread(row.id),
+            // AC-100: the line moves out of sight, so a toast says it worked (or didn't).
+            markUnread: () =>
+              void follows?.markUnread(row.id).then((ok) =>
+                toast.show(
+                  ok
+                    ? { id: "marked-unread", message: "Marked unread" }
+                    : {
+                        id: "marked-unread",
+                        message: "Couldn't mark it unread. Try again.",
+                        tone: "error",
+                      },
+                ),
+              ),
             // Slice 19 (AC-94): anyone who can read it, as Save.
             canRemind: canSave,
             remindMe: () => setReminding(true),
@@ -631,18 +812,58 @@ function LiveRow({
     </li>
   );
 }
-/** "n replies" under a parent (SCR-04, AC-20); opens the thread. */
+/**
+ * AC-95 · under a parent (SCR-04, AC-20; also under the deleted placeholder, AC-36): the faces of up
+ * to 3 recent repliers, "n replies" and "Last reply 5 minutes ago". The whole row is one button that
+ * opens the thread. It follows the parent's row, which is re-read on every reply (message.updated),
+ * and the relative time moves on each minute.
+ */
 function ReplySummary({ row, onOpen }: { row: Row; onOpen?: () => void }) {
+  const zone = useReaderZone();
+  const now = useMinute();
   if (!onOpen || row.replyCount === 0) return null;
+  const faces = (row.repliers ?? []).slice(0, REPLIERS_SHOWN);
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="small mt-100 rounded-sm text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+      data-reply-summary
+      className="group/summary small mt-100 flex max-w-full items-center gap-200 rounded-md border border-transparent py-050 pr-200 text-left hover:border-ink-muted/30 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
     >
-      {row.replyCount} {row.replyCount === 1 ? "reply" : "replies"}
+      {faces.length > 0 && (
+        <span aria-hidden data-repliers className="flex shrink-0 gap-050">
+          {faces.map((face) => (
+            <span key={face.id} className="flex size-600 overflow-hidden rounded-sm">
+              <span className="flex origin-top-left scale-66">
+                <Avatar name={face.displayName} color={face.avatarColor} person={face.id} />
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
+      <span className="body-strong shrink-0 text-link group-hover/summary:underline">
+        {replyCountText(row.replyCount)}
+      </span>
+      {row.lastReplyAt && (
+        <span className="min-w-0 truncate text-ink-muted">
+          Last reply{" "}
+          <time dateTime={row.lastReplyAt} suppressHydrationWarning>
+            {lastReplyText(row.lastReplyAt, now, zone)}
+          </time>
+        </span>
+      )}
     </button>
   );
+}
+
+/** The current time, moved on every minute (AC-95's relative times). */
+function useMinute(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 /** SCR-04 "Editing": Enter saves, Shift+Enter adds a line, Esc cancels (AC-18). */

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message, WorkspaceRole } from "@/lib/contracts/messages";
 import type { Database } from "@/lib/supabase/database.types";
 import { mentionIds } from "./parts";
+import { recentRepliers, type Replier } from "./reply-summary";
 
 type Db = SupabaseClient<Database>;
 
@@ -19,7 +20,13 @@ type Row = NonNullable<Awaited<ReturnType<typeof select>>["data"]>[number];
  * contract. `viewerId` decides which messages carry their `clientMsgId`.
  */
 async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: Row[]) {
-  const roles = await rolesOf(db, workspaceId, [...new Set(rows.map((r) => r.author_id))]);
+  const [roles, repliers] = await Promise.all([
+    rolesOf(db, workspaceId, [...new Set(rows.map((r) => r.author_id))]),
+    repliersOf(
+      db,
+      rows.filter((r) => r.parent_id === null && r.reply_count > 0).map((r) => r.id),
+    ),
+  ]);
   return rows.map((row): Message => ({
     id: row.id,
     channelId: row.channel_id,
@@ -38,6 +45,8 @@ async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: R
     deleted: row.deleted_at !== null,
     replyCount: row.reply_count,
     lastReplyAt: row.last_reply_at,
+    // AC-95: the most recent different repliers, read under RLS like the replies themselves.
+    repliers: repliers.get(row.id) ?? [],
     // The ids in the body's tokens (docs/plans/slice-5.md Q-S5-6); a deleted message has none.
     mentions: row.deleted_at ? [] : mentionIds(row.body),
     // AC-55, AC-56: the files, in upload order, read under RLS (only attached files of a readable
@@ -61,6 +70,46 @@ async function toMessages(db: Db, workspaceId: string, viewerId: string, rows: R
         ? { event: "topic_changed" as const, topic: row.system_text ?? "" }
         : null,
   }));
+}
+
+/** Replies read per parent to find its 3 most recent different repliers (AC-95). */
+const REPLIES_SCANNED = 20;
+
+/**
+ * AC-95 · each parent's up to 3 most recent different repliers, from one read of the newest live
+ * replies of all of them, as the caller (RLS on `message` and `profile`; no new column or view,
+ * docs/decisions.md VP-2). A parent whose newest 20 replies are all by one or two people shows
+ * those. A failed read leaves the faces out; the count and time still show.
+ */
+async function repliersOf(db: Db, parentIds: string[]): Promise<Map<string, Replier[]>> {
+  const byParent = new Map<string, Replier[]>();
+  if (parentIds.length === 0) return byParent;
+  const { data, error } = await db
+    .from("message")
+    .select(
+      "parent_id, author_id, seq, author:profile!message_author_id_fkey(display_name, avatar_color)",
+    )
+    .in("parent_id", parentIds)
+    .is("deleted_at", null)
+    .order("seq", { ascending: false })
+    .limit(Math.min(parentIds.length * REPLIES_SCANNED, 1_000));
+  if (error || !data) return byParent;
+  const replies = new Map<string, { author: Replier; seq: number }[]>();
+  for (const row of data) {
+    if (!row.parent_id) continue;
+    const list = replies.get(row.parent_id) ?? [];
+    list.push({
+      seq: row.seq,
+      author: {
+        id: row.author_id,
+        displayName: row.author?.display_name ?? "",
+        avatarColor: row.author?.avatar_color ?? 0,
+      },
+    });
+    replies.set(row.parent_id, list);
+  }
+  for (const [parentId, list] of replies) byParent.set(parentId, recentRepliers(list));
+  return byParent;
 }
 
 async function rolesOf(db: Db, workspaceId: string, userIds: string[]) {

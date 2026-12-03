@@ -11,6 +11,7 @@ import {
   type Preset,
 } from "@/lib/timers/presets";
 import { useViewerTimeZone } from "@/lib/timers/zone";
+import { useToast } from "@/components/toast/toast-provider";
 
 // AC-94 · "Remind me about this" (docs/screens.md SCR-04 "Remind me"). The More menu (AC-80,
 // `MESSAGE_MENU_ITEMS`) has the item; choosing it opens this dialog with the presets and a custom
@@ -44,25 +45,31 @@ export function reminderError(code: string | undefined): string {
   }
 }
 
-/** Sets the reminder through `POST /api/reminders`; resolves to an error to show, or null. */
-async function setReminder(messageId: string, at: Date): Promise<string | null> {
+/** Sets the reminder through `POST /api/reminders`: its id (null if unknown), or an error to show. */
+async function setReminder(
+  messageId: string,
+  at: Date,
+): Promise<{ ok: true; id: string | null } | { ok: false; error: string }> {
   try {
     const response = await fetch("/api/reminders", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ messageId, remindAt: at.toISOString() }),
     });
-    if (response.ok) return null;
+    if (response.ok) {
+      const body = (await response.json().catch(() => null)) as { id?: string } | null;
+      return { ok: true, id: body?.id ?? null };
+    }
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
-    return reminderError(body?.error.code);
+    return { ok: false, error: reminderError(body?.error.code) };
   } catch {
-    return "Couldn't set the reminder. Try again.";
+    return { ok: false, error: "Couldn't set the reminder. Try again." };
   }
 }
 
 /**
- * The dialog while `open`, and afterwards a polite "I'll remind you …" for screen readers. Renders
- * nothing until it has been opened once.
+ * The dialog while `open`. Once set, the "Reminder set for …" toast (AC-100) says so, politely, and
+ * offers Undo.
  */
 export function RemindMe({
   messageId,
@@ -74,8 +81,8 @@ export function RemindMe({
   onClose: () => void;
 }) {
   const zone = useViewerTimeZone();
-  const [confirmed, setConfirmed] = useState<Date | null>(null);
-  if (!open && !confirmed) return null;
+  const toast = useToast();
+  if (!open) return null;
   return (
     <>
       {open && (
@@ -83,15 +90,35 @@ export function RemindMe({
           zone={zone}
           onClose={onClose}
           onPick={async (at) => {
-            const failure = await setReminder(messageId, at);
-            if (!failure) setConfirmed(at);
-            return failure;
+            const result = await setReminder(messageId, at);
+            if (!result.ok) return result.error;
+            // AC-100: "Reminder set for …", with Undo (DELETE /api/reminders/:id).
+            const id = result.id;
+            toast.show({
+              id: `reminder:${messageId}`,
+              message: `Reminder set for ${describeTime(at, zone)}`,
+              action: id
+                ? {
+                    label: "Undo",
+                    run: () =>
+                      void fetch(`/api/reminders/${id}`, { method: "DELETE" })
+                        .then((response) => {
+                          if (!response.ok) throw new Error(String(response.status));
+                        })
+                        .catch(() =>
+                          toast.show({
+                            id: `reminder:${messageId}`,
+                            message: "Couldn't cancel the reminder. Try again.",
+                            tone: "error",
+                          }),
+                        ),
+                  }
+                : undefined,
+            });
+            return null;
           }}
         />
       )}
-      <span role="status" className="sr-only">
-        {confirmed ? `I'll remind you ${describeTime(confirmed, zone)}.` : ""}
-      </span>
     </>
   );
 }
