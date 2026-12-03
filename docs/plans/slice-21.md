@@ -163,7 +163,7 @@ The spec already sets responsive rules (handoff §5, ADR-0012, screens.md "Respo
 
 - **New Playwright projects:**
   - `mobile` (Pixel 7, touch) and `tablet` (iPad Mini portrait).
-  - Their `@smoke` subset runs on PRs; all of them run on `main`.
+  - They run in full on PRs (about 20 tests), and on `main` and release branches. (At first only their `@smoke` subset ran on PRs; see §8.)
 - **Journeys at 390 px with touch:**
   - Open the drawer, pick a channel, and check the drawer closes and focus goes to the conversation.
   - Long-press a message, then react, reply and copy a link.
@@ -181,7 +181,7 @@ The spec already sets responsive rules (handoff §5, ADR-0012, screens.md "Respo
 - **The keyboard on iOS Safari.** It doesn't always resize the layout. The `visualViewport` fallback has to be tested on a real device, because emulation doesn't show it.
 - **Long-press vs scrolling and text selection.** The slop and cancel rules are unit-tested, but they need a manual check on a device.
 - **Making the frame a drawer touches every page.** Many existing e2e tests click sidebar links at 1280 px. These keep working because the drawer is used only below 1024 px. Tests at tablet width need an `openSidebar()` helper.
-- **CI time.** Two more Playwright projects on PRs would slow CI down, so they run only the smoke subset.
+- **CI time.** Two more Playwright projects on PRs slow CI down. They are small (about 20 tests), so they run in full; only the desktop project is limited to `@smoke`.
 - **Full end-to-end run before release.** Follow the lesson from release #88: run the full suite on the release branch before merging to `main`.
 
 ## 7. Order of work
@@ -211,6 +211,14 @@ CI on PR #94:
 | 47062004787 | 5fccbb9 | Lint/unit and database pass; e2e 271 passed, 5 failed, 4 flaky. Real: `header [data-dnd]`.first() found the hidden app bar (it came before the top bar in the page; AC-54, AC-67 tests); at 360 px choosing Edit from the action sheet unmounted the bar before the dialog's close event, so the sheet came back over the next click (messages a11y at 360); the phone test counted "More reactions" among the six quick reactions. Flaky (known): AC-11 member count, SCR-05 axe at 360 and two AC-27 tests timing out on rate-limited posts to #general. Fixed in 079b02b |
 | 47067183349 | 079b02b | **Pass.** Lint, types, tokens, unit; database; e2e smoke 277 passed (incl. the 7 `mobile` and `tablet` smoke tests), 7 skipped (those tests in the `chromium` project), 3 flaky on retry and unrelated (AC-14 c4, AC-58 status expiry, AC-94 reminder timer) |
 
-The full suite (every `mobile.spec.ts` and `tablet.spec.ts` test, and every test at 360 px) runs on the release branch before `main`, as after release #88.
+After #93 and #94 merged to `dev` (185e851), the full suite on `release/2026-12-03-slice-21` (CI run 47077943891, production build) failed 3 `mobile.spec.ts` tests that the PR's smoke run never ran. Fixed on `fix/slice-21-full-e2e` (PR below); all three were test bugs, none in the app:
+
+| Test | Cause | Fix |
+|---|---|---|
+| AC-103 c7 | `[data-menu-mark="dot"]` matched two marks: the app bar's menu button and the top bar's, which is in the page but hidden below `tablet`. Two menu buttons are by design (one per bar, ADR-0028) | Scoped to the visible menu button |
+| AC-105 c10 | The press "on a link" landed beside it: the long link wraps, and `longPress` pressed inside the link's bounding box, which covers text on the next line that isn't the link, so the sheet rightly opened. The app leaves links alone (`startsLongPress`, unit test AC-105 c4) | `longPress` presses the middle of the link's first line box, and fails if the point isn't on the target |
+| AC-109 c10 | Counted CSS rules mentioning `safe-area-inset`; the production build merges rules (3, not more than 3) | For the app bar, composer, open drawer and toasts, checks that a rule that applies to the element (its media queries matching, nested ones included) pads it by `env(safe-area-inset-*)` |
+
+So that this can't recur, PRs now run the `mobile` and `tablet` projects in full: CI sets `E2E_SMOKE=1` on pull requests, which limits only the `chromium` project to `@smoke` (`playwright.config.ts`). PR #96, CI run 47084290826 on c6b3486: **pass**; 301 tests ran (280 desktop smoke and all 21 `mobile` and `tablet` tests), 291 passed, 7 skipped (the phone and tablet tests in the `chromium` project), 3 flaky on retry and unrelated (AC-14 c5, AC-59, AC-94).
 
 **Manual device check (to do on staging):** a real iPhone (Safari) and an Android phone (Chrome): the composer above the keyboard (the `visualViewport` fallback on iOS), long-press against scrolling and text selection, swipe to close the drawer, safe areas in portrait and landscape, add to home screen (icon, standalone, theme colour), and an iPad (WebKit; the `tablet` project runs Chromium, MR-15).

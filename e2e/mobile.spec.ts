@@ -149,20 +149,22 @@ test.describe("phone frame", () => {
     const other = await privateChannel(b.page);
     await b.page.goto(channelPath(other.id));
     await live(b.page);
-    await expect(b.page.locator("[data-menu-mark]")).toHaveCount(0);
+    // The mark on the visible menu button (the top bar's copy is there too, hidden below tablet).
+    const mark = (kind: string) => menuButton(b.page).locator(`[data-menu-mark="${kind}"]`);
+    await expect(menuButton(b.page).locator("[data-menu-mark]")).toHaveCount(0);
 
     await postMessage(a.page, channel.id, `elsewhere ${stamp()}`);
-    await expect(b.page.locator('[data-menu-mark="dot"]')).toBeVisible({ timeout: 10_000 });
+    await expect(mark("dot")).toBeVisible({ timeout: 10_000 });
     await expect(menuButton(b.page)).toHaveAccessibleName(/unread messages/);
 
     await postMessage(a.page, channel.id, `${mention(b.user)} look ${stamp()}`);
-    await expect(b.page.locator('[data-menu-mark="count"]')).toHaveText(/^1/, { timeout: 10_000 });
+    await expect(mark("count")).toHaveText(/^1/, { timeout: 10_000 });
     await expect(menuButton(b.page)).toHaveAccessibleName(/1 mention/);
 
     // Opening that conversation: it's on screen, so nothing is marked.
     await b.page.goto(channelPath(channel.id));
     await live(b.page);
-    await expect(b.page.locator("[data-menu-mark]")).toHaveCount(0);
+    await expect(menuButton(b.page).locator("[data-menu-mark]")).toHaveCount(0);
   });
 
   test("AC-103 c8 · Search and the profile menu from the app bar", async ({ browser }) => {
@@ -247,7 +249,9 @@ test.describe("phone messages", () => {
 
     await longPress(row(b.page, text), { move: 30 });
     await expect(sheet(b.page)).toBeHidden();
-    await longPress(messages(b.page).getByRole("link", { name: /example\.com/ }));
+    await longPress(messages(b.page).getByRole("link", { name: /example\.com/ }), {
+      at: "first-line",
+    });
     await expect(sheet(b.page)).toBeHidden();
 
     const more = row(b.page, text).getByRole("button", { name: "More actions" });
@@ -512,20 +516,63 @@ test.describe("phone device", () => {
   }) => {
     await signIn(page, "priya@acme.test");
     await live(page);
-    // Emulation has no notch (the insets are 0); the rules that read them are on the page.
-    const rules = await page.evaluate(
-      () =>
-        [...document.styleSheets]
-          .flatMap((sheet) => {
-            try {
-              return [...sheet.cssRules].map((rule) => rule.cssText);
-            } catch {
-              return [];
+    // Emulation has no notch (the insets read 0), so the computed padding can't tell. Instead, for
+    // each part, a rule that applies to it here (its media queries match) pads it by
+    // env(safe-area-inset-*). This walks the CSS as served, so it holds however the build merges
+    // rules (dev or production).
+    const sheet = await openSidebar(page);
+    await expect(sheet).toBeVisible();
+    const padded = await page.evaluate(() => {
+      const applies = (element: Element) => {
+        const found: string[] = [];
+        // Tailwind nests a variant's media query inside the class rule (or a build may lower it),
+        // so a declaration counts when its own selector, or the rule it is nested in, matches.
+        const walk = (rules: CSSRuleList, inside: boolean) => {
+          for (const rule of rules) {
+            if (rule instanceof CSSMediaRule) {
+              if (window.matchMedia(rule.conditionText).matches) walk(rule.cssRules, inside);
+            } else if (rule instanceof CSSStyleRule) {
+              let matches = false;
+              try {
+                matches = element.matches(rule.selectorText);
+              } catch {
+                matches = false;
+              }
+              if (matches && /safe-area-inset/.test(rule.style.cssText))
+                found.push(rule.selectorText);
+              if (rule.cssRules?.length) walk(rule.cssRules, matches);
+            } else if ("cssRules" in rule) {
+              walk((rule as CSSGroupingRule).cssRules, inside);
+            } else if (inside && "style" in rule) {
+              // CSSNestedDeclarations: the declarations inside a nested media query.
+              if (/safe-area-inset/.test((rule as CSSStyleRule).style.cssText))
+                found.push("nested");
             }
-          })
-          .filter((text) => text.includes("safe-area-inset")).length,
-    );
-    expect(rules).toBeGreaterThan(3);
+          }
+        };
+        for (const styleSheet of document.styleSheets) {
+          try {
+            walk(styleSheet.cssRules, false);
+          } catch {
+            // A sheet from another origin: not ours.
+          }
+        }
+        return found.length > 0;
+      };
+      const parts: Record<string, string> = {
+        "app bar": "[data-app-bar]",
+        composer: "form:has([data-composer-input])",
+        drawer: "dialog[data-drawer]",
+        toasts: "[data-toasts]",
+      };
+      return Object.fromEntries(
+        Object.entries(parts).map(([name, selector]) => {
+          const element = document.querySelector(selector);
+          return [name, element ? applies(element) : "missing"];
+        }),
+      );
+    });
+    expect(padded).toEqual({ "app bar": true, composer: true, drawer: true, toasts: true });
   });
 });
 

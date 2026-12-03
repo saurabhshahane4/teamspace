@@ -41,12 +41,41 @@ export async function openActionSheet(message: Locator) {
  * A finger held on `target` for `ms` (AC-105, MR-5): touch pointer events, as a phone sends them.
  * `move` shifts the finger by that many px half-way through (a scroll).
  */
-export async function longPress(target: Locator, { ms = 650, move = 0 } = {}) {
+export async function longPress(
+  target: Locator,
+  {
+    ms = 650,
+    move = 0,
+    at = "row",
+  }: { ms?: number; move?: number; at?: "row" | "first-line" } = {},
+) {
   const box = await target.boundingBox();
   if (!box) throw new Error("longPress: the target isn't on screen");
-  // Away from the row's buttons and links: its left part, below the name line.
-  const x = box.x + Math.min(box.width / 2, 120);
-  const y = box.y + box.height - 6;
+  let x: number;
+  let y: number;
+  if (at === "first-line") {
+    // An inline element (a link) can wrap: its bounding box then covers text that isn't it. Press
+    // the middle of its first line box.
+    const first = await target.evaluate((element) => {
+      const rect = element.getClientRects()[0];
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    });
+    ({ x, y } = first);
+  } else {
+    // Away from the row's buttons and links: its left part, below the name line.
+    x = box.x + Math.min(box.width / 2, 120);
+    y = box.y + box.height - 6;
+  }
+  // The finger must land on the target (or inside it), or the test isn't testing what it says.
+  const under = await target.evaluate(
+    (element, point) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return hit !== null && (hit === element || element.contains(hit));
+    },
+    { x, y },
+  );
+  if (!under)
+    throw new Error(`longPress: (${Math.round(x)}, ${Math.round(y)}) isn't on the target`);
   const init = { pointerType: "touch", pointerId: 7, isPrimary: true, clientX: x, clientY: y };
   const point = target.page().locator(":root");
   await point.evaluate(
