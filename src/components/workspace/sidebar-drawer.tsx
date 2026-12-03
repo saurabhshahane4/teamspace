@@ -61,10 +61,24 @@ export function SidebarDrawerProvider({
   useEffect(() => {
     if (!picked.current) return;
     picked.current = false;
-    const heading = document.querySelector<HTMLElement>("main h1");
-    if (!heading) return;
-    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-    heading.focus({ preventScroll: true });
+    // The new page may still be streaming in: look for its heading for up to 2 s, and only while
+    // nobody has moved focus elsewhere (the drawer handed it back to the menu button).
+    const started = Date.now();
+    let frame = 0;
+    const settle = () => {
+      const heading = document.querySelector<HTMLElement>("main h1");
+      const idle =
+        document.activeElement === document.body ||
+        document.activeElement?.hasAttribute("data-menu-button");
+      if (heading && idle) {
+        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+        return;
+      }
+      if (idle && Date.now() - started < 2_000) frame = requestAnimationFrame(settle);
+    };
+    settle();
+    return () => cancelAnimationFrame(frame);
   }, [pathname]);
   const value = useMemo(
     () => ({
@@ -170,8 +184,11 @@ export function SidebarDrawer({ children }: { children: ReactNode }) {
     if (!element) return;
     if (open && !element.open) {
       element.showModal();
-      // Focus the current page's row (or the first entry), so the reader starts where they are.
-      const current = element.querySelector<HTMLElement>('[aria-current="page"]');
+      // Focus the current conversation's row (else the current entry, else the first), so the
+      // reader starts where they are.
+      const current =
+        element.querySelector<HTMLElement>('[data-sidebar-item][aria-current="page"]') ??
+        element.querySelector<HTMLElement>('[aria-current="page"]');
       (current ?? element.querySelector<HTMLElement>("a[href], button"))?.focus();
     } else if (!open && element.open) {
       element.close();
@@ -214,6 +231,8 @@ export function SidebarDrawer({ children }: { children: ReactNode }) {
         if (outside) close();
         return;
       }
+      // A dialog opened from the drawer (New message, Create a channel) handles its own clicks.
+      if (target.closest("dialog") !== element) return;
       const link = target.closest<HTMLAnchorElement>("a[href]");
       if (!link) return;
       if (new URL(link.href, window.location.href).pathname !== window.location.pathname) {
@@ -264,7 +283,10 @@ export function SidebarDrawer({ children }: { children: ReactNode }) {
       ref={dialog}
       data-drawer
       aria-label="Sidebar"
-      onClose={close}
+      onClose={(event) => {
+        // React passes a nested dialog's close up the tree; only the drawer's own counts.
+        if (event.target === event.currentTarget) close();
+      }}
       style={dragX ? { translate: `${dragX}px 0` } : undefined}
       className="touch-pan-y overflow-y-auto overscroll-contain bg-sidebar text-sidebar-text shadow-modal backdrop:bg-ink/40 desktop:hidden"
     >

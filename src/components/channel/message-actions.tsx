@@ -29,9 +29,10 @@ const WIDE = "(min-width: 768px)";
  * right on hover or focus. Every control is a button in the tab order, so the bar appears as soon
  * as the keyboard reaches it.
  *
- * AC-105 (Slice 21): below `tablet` there is no bar. One small "More actions" button sits at the
- * message's top right, and it (or a long press on the message, `sheetOpen`) opens the action sheet:
- * quick reactions, the emoji picker and every allowed item of the More menu (`sheetItems`).
+ * AC-105 (Slice 21): below `tablet`, and on any touch screen (a tablet has no hover, MR-10), there
+ * is no bar. One small "More actions" button sits at the message's top right, and it (or a long
+ * press on the message, `sheetOpen`) opens the action sheet: quick reactions, the emoji picker and
+ * every allowed item of the More menu (`sheetItems`).
  */
 export function MessageActionBar({
   context,
@@ -77,7 +78,7 @@ export function MessageActionBar({
         aria-label="Message actions"
         data-action-bar
         data-open={menuOpen || undefined}
-        className="pointer-events-none absolute -top-400 right-200 z-10 flex items-center gap-050 rounded-md border border-ink-muted/30 bg-surface p-050 opacity-0 shadow-hover group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 data-open:pointer-events-auto data-open:z-30 data-open:opacity-100 max-tablet:hidden"
+        className="pointer-events-none absolute -top-400 right-200 z-10 flex items-center gap-050 rounded-md border border-ink-muted/30 bg-surface p-050 opacity-0 shadow-hover group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 data-open:pointer-events-auto data-open:z-30 data-open:opacity-100 max-tablet:hidden touch:hidden"
       >
         {canReact && <ReactionPicker messageId={row.id} />}
         {canReply && (
@@ -102,7 +103,8 @@ export function MessageActionBar({
         )}
         {anyItem && <MoreMenu context={withCopy} onOpenChange={setMenuOpen} />}
       </div>
-      {/* AC-105: below `tablet`, one button (44 px hit area) and the action sheet. */}
+      {/* AC-105: below `tablet`, and on any touch screen (no hover there, MR-10), one button (44 px
+    hit area) and the action sheet. */}
       <button
         type="button"
         aria-label="More actions"
@@ -110,7 +112,7 @@ export function MessageActionBar({
         aria-expanded={sheetOpen}
         data-sheet-trigger
         onClick={() => onSheetOpenChange(true)}
-        className="hit-area absolute top-0 right-0 flex size-control-sm items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus tablet:hidden"
+        className="hit-area absolute top-0 right-0 hidden size-control-sm items-center justify-center rounded-md text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus max-tablet:flex touch:flex"
       >
         <MoreHorizontal aria-hidden size={16} />
       </button>
@@ -208,7 +210,10 @@ function ActionSheet({
       data-sheet="bottom"
       data-action-sheet
       aria-labelledby={`${id}-title`}
-      onClose={onClose}
+      onClose={(event) => {
+        // React passes a nested dialog's close up the tree; only the sheet's own counts.
+        if (event.target === event.currentTarget) onClose();
+      }}
       onKeyDown={(event) => {
         // Esc closes the sheet only, not also marking the conversation read (AC-63).
         if (event.key === "Escape") event.stopPropagation();

@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { buzz, createLongPress } from "./long-press";
-import { matches, NARROW_QUERY } from "./pointer";
+import { matches, NARROW_QUERY, TOUCH_QUERY } from "./pointer";
 
 /**
- * AC-105 · long-press on `element` below `tablet` calls `onLongPress` (MR-5: 500 ms, 10 px slop;
- * links, code and controls are left alone), with a short vibration where supported. The click that
- * ends a long press is swallowed, and the browser's own context menu doesn't open on top of it.
+ * AC-105 · long-press on `element` (below `tablet`, or on a touch screen) calls `onLongPress`
+ * (MR-5: 500 ms, 10 px slop; links, code and controls are left alone), with a short vibration where
+ * supported. The click that ends a long press is swallowed, and the browser's own context menu
+ * doesn't open on top of it.
  * Native listeners: the row isn't a control, its buttons are.
  */
 export function useLongPress(element: RefObject<HTMLElement | null>, onLongPress: () => void) {
@@ -27,7 +28,8 @@ export function useLongPress(element: RefObject<HTMLElement | null>, onLongPress
       },
     });
     const onDown = (event: PointerEvent) => {
-      pressing = matches(NARROW_QUERY);
+      // Below `tablet`, and on any touch screen: a tablet has no hover bar to reach (MR-10).
+      pressing = matches(NARROW_QUERY) || matches(TOUCH_QUERY);
       if (pressing) press.down(event);
     };
     const onMove = (event: PointerEvent) => press.move(event);

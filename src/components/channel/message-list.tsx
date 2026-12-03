@@ -696,7 +696,7 @@ function LiveRow({
       data-search-target={searchTarget || undefined}
       data-group-start={grouped ? undefined : true}
       data-grouped={grouped || undefined}
-      className={`group relative flex gap-200 rounded-md hover:bg-ink-muted/5 focus-within:bg-ink-muted/5 max-tablet:pr-800 ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 bg-mention-me-bg px-200 py-100" : ""}`}
+      className={`group relative flex gap-200 rounded-md hover:bg-ink-muted/5 focus-within:bg-ink-muted/5 max-tablet:pr-800 touch:pr-800 ${row.status === "sending" ? "opacity-70" : ""} ${searchTarget ? TARGET_LOOK : mentionsYou ? "-mx-200 bg-mention-me-bg px-200 py-100" : ""}`}
     >
       {grouped ? (
         // AC-78: the gutter keeps the avatar's width; the time shows there on hover or focus.

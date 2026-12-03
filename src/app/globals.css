@@ -88,11 +88,11 @@ html {
 }
 
 /*
- * AC-105 (MR-5): below `tablet` on a touch screen, a long press on a message opens its action
- * sheet instead of the browser's text selection and callout. Links and code keep the browser's
+ * AC-105 (MR-5, MR-10): on a touch screen, a long press on a message opens its action sheet
+ * instead of the browser's text selection and callout. Links and code keep the browser's
  * selection (a long press there is the browser's).
  */
-@media (max-width: 767.98px) and (pointer: coarse) {
+@media (pointer: coarse) {
   [data-message-id] {
     -webkit-user-select: none;
     user-select: none;
