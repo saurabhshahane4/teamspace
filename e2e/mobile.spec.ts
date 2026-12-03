@@ -201,8 +201,11 @@ test.describe("phone messages", () => {
     await longPress(message);
     await expect(sheet(b.page)).toBeVisible();
     await expect(
-      sheet(b.page).getByRole("group", { name: "Quick reactions" }).getByRole("button"),
+      sheet(b.page)
+        .getByRole("group", { name: "Quick reactions" })
+        .locator("[data-quick-reaction]"),
     ).toHaveCount(6);
+    await expect(sheet(b.page).getByRole("button", { name: "More reactions" })).toBeVisible();
     const items = sheet(b.page).getByRole("menu", { name: "More actions" }).getByRole("menuitem");
     await expect(items).toHaveText([
       "Reply in thread",

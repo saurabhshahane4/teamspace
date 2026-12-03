@@ -196,11 +196,12 @@ export default async function WorkspaceLayout({
                                     >
                                       <div className="flex h-[calc(100dvh-var(--keyboard-inset,0px))] flex-col bg-chrome">
                                         <KeyboardInset />
-                                        <MobileAppBar workspaceId={workspaceId} />
                                         <TopBar
                                           workspaceId={workspaceId}
                                           workspaceName={workspaceName}
                                         />
+                                        {/* After the top bar in the page: only one of them shows at a width. */}
+                                        <MobileAppBar workspaceId={workspaceId} />
                                         <div className="flex min-h-0 flex-1">
                                           <AppRail
                                             workspaceId={workspaceId}

@@ -182,13 +182,20 @@ function ActionSheet({
     return () => element.removeEventListener("click", onClick);
   }, []);
 
-  function react(emoji: string) {
+  // Closed through the parent's state too: an item can unmount the row's bar (Edit) before the
+  // dialog's close event arrives, and the sheet must not come back when the bar does.
+  function dismiss() {
     dialog.current?.close();
+    onClose();
+  }
+
+  function react(emoji: string) {
+    dismiss();
     reactions?.toggle(context.row.id, emoji);
   }
 
   function run(item: MessageMenuItem) {
-    dialog.current?.close();
+    dismiss();
     item.run({ ...context, narrow: true });
   }
 

@@ -675,6 +675,8 @@ function LiveRow({
   const openSheet = useCallback(() => {
     if (!editing) setSheetOpen(true);
   }, [editing]);
+  // AC-105: editing replaces the actions; the sheet doesn't come back afterwards.
+  const shownSheet = sheetOpen && !editing;
   useLongPress(element, openSheet);
   const stamp = (
     <time dateTime={row.createdAt} className="small text-ink-muted" suppressHydrationWarning>
@@ -775,7 +777,7 @@ function LiveRow({
       {!editing && (
         <MessageActionBar
           canReact={canReact}
-          sheetOpen={sheetOpen}
+          sheetOpen={shownSheet}
           onSheetOpenChange={setSheetOpen}
           context={{
             row,
