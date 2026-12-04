@@ -41,6 +41,9 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "src/lib/supabase/database.types.ts",
+    // Agent worktrees (.claude/worktrees/*) are full checkouts with their own .next and
+    // node_modules; Prettier already skips .claude/ (.prettierignore).
+    ".claude/**",
   ]),
 ]);
 
