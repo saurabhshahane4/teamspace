@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { linkButtonClass } from "@/components/auth/form-styles";
-import { JoinChannelButton, RequestInvitationForm } from "@/components/join/join-forms";
+import { JoinChannelButton, SignUpWithLinkForm } from "@/components/join/join-forms";
 import { ApiFailure } from "@/lib/api/errors";
 import { isTokenShape, tokenHashParam } from "@/lib/invitations/token";
 import { channelPath, lookupInviteLink, type InviteLinkFound } from "@/lib/invite-links/server";
@@ -39,8 +39,8 @@ async function readLink(token: string, actorId: string | null): Promise<State> {
 
 // SCR-18 · Join by invite link (Slice 15; AC-75 to AC-77; docs/screens.md). Signed out is fine
 // (the proxy lets /join/ through). States: Join (signed in), Already in (straight to the
-// channel), Signed out (sign in, or email me an invitation), Expired, Invalid; the client parts
-// add Check your email, Access turned off, Workspace full and Too many tries. Neither error state
+// channel), Signed out (sign up and join at once, ADR-0031; or sign in), Expired, Invalid; the client
+// parts add Account exists, Access turned off, Workspace full and Too many tries. Neither error state
 // names the workspace or channel. Identity from getUser() (security rule 5). Single column.
 export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
   const { token } = await params;
@@ -105,18 +105,20 @@ export default async function JoinPage({ params }: PageProps<"/join/[token]">) {
             />
           ) : (
             <div className="flex flex-col gap-400">
-              <Link
-                href={`/sign-in?next=${encodeURIComponent(`/join/${token}`)}`}
-                className="flex h-control items-center justify-center rounded-md bg-accent px-300 body-strong text-on-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
-              >
-                Sign in to join
-              </Link>
-              <hr className="border-ink-muted" />
-              <RequestInvitationForm
+              <SignUpWithLinkForm
                 token={token}
+                channelName={state.link.channelName}
                 workspaceName={state.link.workspaceName}
                 expiredText={EXPIRED_TEXT}
               />
+              <hr className="border-ink-muted" />
+              <p className="small text-ink-muted">Already have an account?</p>
+              <Link
+                href={`/sign-in?next=${encodeURIComponent(`/join/${token}`)}`}
+                className={linkButtonClass}
+              >
+                Sign in to join
+              </Link>
             </div>
           )}
         </div>
