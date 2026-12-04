@@ -60,3 +60,19 @@ export const RequestLinkInvitationBody = z.strictObject({
   email: z.string().trim().toLowerCase().pipe(z.email()),
 });
 export type RequestLinkInvitationBody = z.infer<typeof RequestLinkInvitationBody>;
+
+/**
+ * `POST /api/invite-links/sign-up` (AC-76, ADR-0031): a signed-out newcomer makes an account on the
+ * link's page and joins at once. Field messages are what SCR-18 shows under each field.
+ */
+export const SignUpWithLinkBody = z.strictObject({
+  token: Token,
+  displayName: z.string().trim().min(1, "Enter your name.").max(80, "Use 80 characters or fewer."),
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email.")),
+  password: z.string().min(1, "Choose a password.").max(200),
+});
+export type SignUpWithLinkBody = z.infer<typeof SignUpWithLinkBody>;
+
+export interface SignUpWithLinkResult {
+  redirectTo: string;
+}

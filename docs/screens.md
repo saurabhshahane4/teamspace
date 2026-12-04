@@ -626,8 +626,8 @@ The local time re-renders every 30 seconds while the card is open and stays corr
 | Loading | Looking up the link | Skeleton lines | NEW |
 | Join | Signed in, valid link, not in the channel | **Join #channel** (Button primary). Joining opens the channel | AC-75, AC-76 |
 | Already in | Signed in and already in the channel | Goes straight to the channel; no use counted | AC-75 |
-| Signed out | Valid link, no session | **Sign in to join** (to SCR-01, which returns here). Below a divider: "New to [workspace]?", an Email field and **Email me an invitation** | AC-76 |
-| Check your email | Sent the email form | "Check your email. If [email] can join, an invitation is on its way. It expires in 7 days." Shown the same for every address | AC-76 |
+| Signed out | Valid link, no session | "New to [workspace]?" form: Name, Email, Password (new-password) and **Join #channel** (Button primary), which creates the account and opens the channel (ADR-0031). Below a divider: "Already have an account?" **Sign in to join** (to SCR-01, which returns here) | AC-76 |
+| Account exists | 409 `account_exists` on sign-up | "An account with this email already exists. Sign in to join." under the Email field, with the Sign in to join link | AC-76 |
 | Submitting | After either button | Button spinner; the other action disabled | NEW |
 | Expired | 410 `invite_link_expired` | "This invite link has expired. Ask an admin for a new one." and a link to sign in. No workspace or channel name | AC-77 |
 | Invalid | 404 `invite_link_not_found` | "This invite link isn't valid." and a link to sign in. No names | AC-77 |
@@ -911,7 +911,7 @@ Smaller elements used inside these (tabs, chip, select, radio group, segmented c
 | AC-73 | SCR-06 | Invite link form; the link shown once with Copy |
 | AC-74 | SCR-06 | Active links list and Revoke |
 | AC-75 | SCR-18 | Join, Already in |
-| AC-76 | SCR-18, SCR-14 | Signed-out email form and "Check your email"; the invitation is accepted on SCR-14 |
+| AC-76 | SCR-18 | Signed-out sign-up form (name, email, password) that joins at once; "Account exists" (ADR-0031) |
 | AC-77 | SCR-18, SCR-14 | Expired, Invalid, Access turned off, Workspace full |
 | AC-86 | SCR-19, SCR-02 | Unreads list, Mark as read, Mark all as read; the sidebar clears in every tab |
 | AC-87 | SCR-20, SCR-05 | Threads list, unread mark, inline reply; opening a thread marks it read |

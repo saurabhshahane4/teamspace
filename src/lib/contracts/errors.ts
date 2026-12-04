@@ -22,6 +22,11 @@ export const ERRORS = {
   // Slice 19 (AC-93)
   scheduled_not_found: { status: 404, message: "Scheduled message not found." },
   channel_name_taken: { status: 409, message: "That channel name is already taken." },
+  // ADR-0031 (AC-76): signing up on an invite link with an email that already has an account.
+  account_exists: {
+    status: 409,
+    message: "An account with this email already exists. Sign in to join.",
+  },
   already_member: { status: 409, message: "Already a member." },
   last_admin: { status: 409, message: "A workspace needs at least one admin." },
   // Slice 17 (AC-85).

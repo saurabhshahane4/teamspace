@@ -27,7 +27,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0019](0019-browser-notifications-from-open-tabs.md) | Browser notifications come from open tabs, not from a push service | — | Accepted (extends 0010) |
 | [0020](0020-files-in-a-private-storage-bucket.md) | Files live in a private Storage bucket, reached only through `/api` | — | Accepted (builds on 0004, 0017) |
 | [0021](0021-theme-on-the-profile-and-in-a-cookie.md) | The theme is chosen on the profile and mirrored in a cookie | R2-13 | Accepted (supersedes the theme part of 0011) |
-| [0022](0022-channel-invite-links.md) | Channel invite links: hashed, admin-made, and newcomers prove their email through an invitation | IL-1 to IL-8 | Accepted (builds on 0004, 0009, 0010); per-link rate limit superseded by 0030 |
+| [0022](0022-channel-invite-links.md) | Channel invite links: hashed, admin-made, and newcomers prove their email through an invitation | IL-1 to IL-8 | Accepted (builds on 0004, 0009, 0010); per-link rate limit superseded by 0030; newcomer email proof superseded by 0031 |
 | [0024](0024-personal-sidebar-state-in-owner-only-tables.md) | Personal sidebar state lives in owner-only tables | FF-2, Q-S17-1 | Accepted (builds on 0003, 0004, 0021) |
 | [0025](0025-timers-with-pg-cron.md) | Scheduled messages and reminders run on a database timer (pg_cron) and post through `post_message` | FF-6 | Accepted (builds on 0004, 0007, 0019) |
 | [0026](0026-thread-follows-and-mark-unread.md) | Thread follows in one table; "Mark unread" moves the read position back and says so | FF-5 | Accepted (supersedes the forward-only rule of 0008 for "Mark unread") |
@@ -35,6 +35,7 @@ One file per decision, numbered in order and never renumbered. To change a decis
 | [0028](0028-mobile-frame.md) | Mobile frame: a drawer below desktop, a `touch` variant, safe areas, a manifest without a service worker | MR-1 to MR-7 | Accepted (amends handoff §5; builds on 0011, 0012); its narrow-phone part (menu button and drawer below 768 px) superseded by 0029 |
 | [0029](0029-phone-tab-layout.md) | Phone tab layout: four tab routes, a tab bar, Back on pushed screens, DM previews read under RLS | TL-1 to TL-4, TL-8 to TL-10, TL-15 | Accepted (supersedes the narrow-phone part of 0028; builds on 0011, 0012, 0017) |
 | [0030](0030-link-invitations-100-per-hour.md) | Invite links may send 100 invitation emails an hour, not 20 | — | Accepted (supersedes the per-link rate limit in 0022) |
+| [0031](0031-sign-up-on-invite-link.md) | Newcomers sign up on the invite link page, with no invitation email | — | Accepted (supersedes 0022's email proof for link newcomers) |
 
 ## Template
 

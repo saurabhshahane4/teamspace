@@ -1,6 +1,6 @@
 # ADR-0022 · Channel invite links
 
-**Status:** Accepted; per-link rate limit superseded by ADR-0030 · **Date:** 2026-12-02 · **Answers:** `docs/decisions.md` §7 (IL-1 to IL-8) · **ACs:** AC-73 to AC-77 · **Builds on:** ADR-0004 (authorization), ADR-0009 (invitations and email), ADR-0010 (join requests)
+**Status:** Accepted; per-link rate limit superseded by ADR-0030; newcomers' invitation email superseded by ADR-0031 (they sign up on the link page) · **Date:** 2026-12-02 · **Answers:** `docs/decisions.md` §7 (IL-1 to IL-8) · **ACs:** AC-73 to AC-77 · **Builds on:** ADR-0004 (authorization), ADR-0009 (invitations and email), ADR-0010 (join requests)
 
 ## Context
 The owner asked for an invite link: an admin creates a link and people use it to join a channel. Today there are three ways in, and each brings in one person at a time:
