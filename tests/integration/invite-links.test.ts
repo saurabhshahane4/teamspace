@@ -5,6 +5,7 @@ import { POST as revokeLink } from "@/app/api/invite-links/[id]/revoke/route";
 import { GET as lookupLink } from "@/app/api/invite-links/lookup/route";
 import { POST as redeemLink } from "@/app/api/invite-links/redeem/route";
 import { POST as requestInvitation } from "@/app/api/invite-links/request/route";
+import { POST as signUpLink } from "@/app/api/invite-links/sign-up/route";
 import { createServiceClient } from "@/lib/supabase/service";
 import { messagesTo } from "./support/mail";
 import { APP_URL, params, post, send, sessionFor } from "./support/http";
@@ -62,6 +63,15 @@ function redeem(token: string, cookies: string[]) {
 
 function request(token: string, email: string) {
   return requestInvitation(post("/api/invite-links/request", { token, email }));
+}
+
+function signUp(token: string, body: Record<string, unknown>) {
+  return signUpLink(post("/api/invite-links/sign-up", { token, ...body }));
+}
+
+async function userIdFor(email: string) {
+  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
+  return data.users.find((u) => u.email === email.toLowerCase())?.id;
 }
 
 /** A new link to `channelId`; returns its id and token. */
@@ -364,5 +374,127 @@ describe("POST /api/invite-links/:id/revoke", () => {
     const { id } = await newLink(general);
     expect((await revoke(admin.cookies, id)).status).toBe(204);
     expect((await revoke(admin.cookies, id)).status).toBe(204);
+  });
+});
+
+describe("POST /api/invite-links/sign-up (ADR-0031)", () => {
+  it("AC-76 c5 · a newcomer signs up on the link and is in the channel with the link's role, one use, no email", async () => {
+    const { id, token } = await newLink(secret, { role: "member" });
+    const email = unknownEmail("links-signup");
+
+    const response = await signUp(token, {
+      displayName: "Sign-up Newcomer",
+      email: email.toUpperCase(),
+      password: "a-long-password",
+    });
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).redirectTo).toBe(`/w/${ws}/c/${secret}`);
+    const userId = await userIdFor(email);
+    expect(userId).toBeDefined();
+    const { data: role } = await db
+      .from("workspace_member")
+      .select("role")
+      .eq("workspace_id", ws)
+      .eq("user_id", userId!)
+      .single();
+    expect(role?.role).toBe("member");
+    expect(await inChannel(secret, userId!)).toBe(true);
+    const { data: profile } = await db
+      .from("profile")
+      .select("display_name")
+      .eq("id", userId!)
+      .single();
+    expect(profile?.display_name).toBe("Sign-up Newcomer");
+    const { data: link } = await db
+      .from("channel_invite_link")
+      .select("use_count")
+      .eq("id", id)
+      .single();
+    expect(link?.use_count).toBe(1);
+    expect(await messagesTo(email, { timeoutMs: 1_000 })).toEqual([]);
+  });
+
+  it("AC-76 c5 · a guest link makes a guest who is only in that channel", async () => {
+    const { token } = await newLink(secret);
+    const email = unknownEmail("links-signup-guest");
+
+    const response = await signUp(token, {
+      displayName: "Guest",
+      email,
+      password: "a-long-password",
+    });
+
+    expect(response.status).toBe(201);
+    const userId = (await userIdFor(email))!;
+    const { data: role } = await db
+      .from("workspace_member")
+      .select("role")
+      .eq("workspace_id", ws)
+      .eq("user_id", userId)
+      .single();
+    expect(role?.role).toBe("guest");
+    expect(await inChannel(secret, userId)).toBe(true);
+    expect(await inChannel(general, userId)).toBe(false);
+  });
+
+  it("AC-76 c5 · an email that already has an account gets 409 account_exists and joins nothing", async () => {
+    const { id, token } = await newLink(secret);
+
+    const response = await signUp(token, {
+      displayName: "Imposter",
+      email: member.email,
+      password: "a-long-password",
+    });
+
+    expect(response.status).toBe(409);
+    expect(await codeOf(response)).toBe("account_exists");
+    const { data: link } = await db
+      .from("channel_invite_link")
+      .select("use_count")
+      .eq("id", id)
+      .single();
+    expect(link?.use_count).toBe(0);
+  });
+
+  it("AC-76 c5 · missing fields give 400 with each field named", async () => {
+    const { token } = await newLink(general);
+
+    const response = await signUp(token, { displayName: "", email: "not-an-email", password: "" });
+
+    expect(response.status).toBe(400);
+    const fields = (await response.json()).error.fields;
+    expect(fields).toHaveProperty("displayName");
+    expect(fields).toHaveProperty("email");
+    expect(fields).toHaveProperty("password");
+  });
+
+  it("AC-77 c5 · an unknown or used-up link creates no account", async () => {
+    const unknownAddress = unknownEmail("links-signup-bad");
+    const unknown = await signUp("A".repeat(43), {
+      displayName: "Nobody",
+      email: unknownAddress,
+      password: "a-long-password",
+    });
+    expect(unknown.status).toBe(404);
+    expect(await codeOf(unknown)).toBe("invite_link_not_found");
+    expect(await userIdFor(unknownAddress)).toBeUndefined();
+
+    const { token } = await newLink(general, { maxUses: 1 });
+    const first = await signUp(token, {
+      displayName: "First",
+      email: unknownEmail("links-signup-first"),
+      password: "a-long-password",
+    });
+    expect(first.status).toBe(201);
+    const lateAddress = unknownEmail("links-signup-late");
+    const late = await signUp(token, {
+      displayName: "Late",
+      email: lateAddress,
+      password: "a-long-password",
+    });
+    expect(late.status).toBe(410);
+    expect(await codeOf(late)).toBe("invite_link_expired");
+    expect(await userIdFor(lateAddress)).toBeUndefined();
   });
 });

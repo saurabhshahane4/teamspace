@@ -6,7 +6,7 @@ import { inputClass, primaryButtonClass } from "@/components/auth/form-styles";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Spinner } from "@/components/auth/spinner";
 import type { ErrorBody } from "@/lib/contracts/errors";
-import type { RedeemInviteLinkResult } from "@/lib/contracts/invite-links";
+import type { RedeemInviteLinkResult, SignUpWithLinkResult } from "@/lib/contracts/invite-links";
 
 // SCR-18's client parts (Slice 15; AC-75 to AC-77; docs/screens.md). Both send the token to the
 // API, which checks it again; the page itself never trusts the lookup it rendered from.
@@ -109,101 +109,133 @@ export function JoinChannelButton({
 }
 
 /**
- * "New to [workspace]?" for a signed-out person (AC-76): asks for an invitation email. The answer
- * is the same for every address, so the page always says "Check your email".
+ * "New to [workspace]?" for a signed-out person (AC-76, ADR-0031): name, email and password make an
+ * account and join the channel at once; no email is sent. An email that already has an account is
+ * told to sign in instead.
  */
-export function RequestInvitationForm({
+export function SignUpWithLinkForm({
   token,
+  channelName,
   workspaceName,
   expiredText,
 }: {
   token: string;
+  channelName: string;
   workspaceName: string;
   expiredText: string;
 }) {
   const id = useId();
+  const router = useRouter();
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [fields, setFields] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending || email.trim() === "") return;
-    setSending(true);
-    setFieldError(null);
+    if (joining) return;
+    setJoining(true);
+    setFields({});
     setProblem(null);
     let response: Response;
     try {
-      response = await fetch("/api/invite-links/request", {
+      response = await fetch("/api/invite-links/sign-up", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, email }),
+        body: JSON.stringify({ token, displayName, email, password }),
       });
     } catch {
       setProblem("network");
-      setSending(false);
+      setJoining(false);
       return;
     }
-    if (response.status === 202) {
-      setSentTo(email.trim());
-      setSending(false);
+    if (response.ok) {
+      const { redirectTo } = (await response.json()) as SignUpWithLinkResult;
+      router.replace(redirectTo);
+      router.refresh();
       return;
     }
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
-    if (body?.error.code === "validation_failed")
-      setFieldError(body.error.fields?.email ?? "Enter a valid email.");
-    else setProblem(problemFrom(body?.error.code));
-    setSending(false);
+    const code = body?.error.code;
+    if (code === "validation_failed") setFields(body?.error.fields ?? {});
+    else if (code === "account_exists")
+      setFields({ email: "An account with this email already exists. Sign in to join." });
+    else setProblem(problemFrom(code));
+    setJoining(false);
   }
 
-  if (sentTo)
-    return (
-      <div role="status" className="flex flex-col gap-100">
-        <h2 className="body-strong">Check your email</h2>
-        <p className="body text-ink-muted">
-          If {sentTo} can join, an invitation is on its way. It expires in 7 days.
-        </p>
-      </div>
-    );
+  const field = (name: "displayName" | "email" | "password", label: string) => {
+    const error = fields[name];
+    return { inputId: `${id}-${name}`, errorId: `${id}-${name}-error`, error, label };
+  };
+  const nameField = field("displayName", "Your name");
+  const emailField = field("email", "Email");
+  const passwordField = field("password", "Password");
+  const gone = problem === "expired" || problem === "invalid";
 
   return (
-    <form className="flex flex-col gap-300" onSubmit={onSubmit} noValidate aria-busy={sending}>
-      <div className="flex flex-col gap-100">
-        <label htmlFor={`${id}-email`} className="body-strong">
-          New to {workspaceName}?
-        </label>
-        <p id={`${id}-hint`} className="small text-ink-muted">
-          Enter your email and we&apos;ll send you an invitation.
-        </p>
-        <input
-          id={`${id}-email`}
-          type="email"
-          autoComplete="email"
-          className={inputClass}
-          value={email}
-          readOnly={sending}
-          aria-invalid={fieldError ? true : undefined}
-          aria-describedby={fieldError ? `${id}-hint ${id}-error` : `${id}-hint`}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        {fieldError && (
-          <p id={`${id}-error`} className="small text-danger">
-            {fieldError}
-          </p>
-        )}
-      </div>
+    <form
+      className="flex flex-col gap-300"
+      onSubmit={onSubmit}
+      noValidate
+      aria-busy={joining}
+      aria-labelledby={`${id}-heading`}
+    >
+      <h2 id={`${id}-heading`} className="body-strong">
+        New to {workspaceName}?
+      </h2>
+      {[
+        {
+          f: nameField,
+          type: "text",
+          autoComplete: "name",
+          value: displayName,
+          set: setDisplayName,
+        },
+        { f: emailField, type: "email", autoComplete: "email", value: email, set: setEmail },
+        {
+          f: passwordField,
+          type: "password",
+          autoComplete: "new-password",
+          value: password,
+          set: setPassword,
+        },
+      ].map(({ f, type, autoComplete, value, set }) => (
+        <div key={f.inputId} className="flex flex-col gap-100">
+          <label htmlFor={f.inputId} className="small text-ink-muted">
+            {f.label}
+          </label>
+          <input
+            id={f.inputId}
+            type={type}
+            autoComplete={autoComplete}
+            className={inputClass}
+            value={value}
+            readOnly={joining}
+            aria-invalid={f.error ? true : undefined}
+            aria-describedby={f.error ? f.errorId : undefined}
+            onChange={(e) => set(e.target.value)}
+          />
+          {f.error && (
+            <p id={f.errorId} className="small text-danger">
+              {f.error}
+            </p>
+          )}
+        </div>
+      ))}
       <p role="alert" className="small min-h-[1lh] text-danger">
         {problem && problemText(problem, workspaceName, expiredText)}
       </p>
       <button
         type="submit"
-        disabled={sending || email.trim() === ""}
-        className="flex h-control items-center justify-center gap-100 rounded-md border border-ink-muted bg-surface px-300 body-strong text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+        disabled={joining || gone}
+        aria-busy={joining}
+        className={primaryButtonClass}
       >
-        {sending && <Spinner />}
-        Email me an invitation
+        {joining && <Spinner />}
+        Join #{channelName}
       </button>
     </form>
   );

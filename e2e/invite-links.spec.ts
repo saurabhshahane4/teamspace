@@ -2,7 +2,6 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/a11y";
 import { SEED_PASSWORD } from "./support/auth";
 import { api, channelPath, privateChannel, requesterPage, seedPage } from "./support/join-requests";
-import { latestMessageTo, linkIn } from "./support/mail";
 import { unique } from "./support/users";
 
 // Slice 15 · invite links: SCR-06 "Invite link" and SCR-18 Join by invite link (docs/plans/slice-15.md
@@ -78,7 +77,7 @@ test.describe("invite links @smoke", () => {
 });
 
 test.describe("invite links", () => {
-  test("AC-76 c4 · a newcomer gets an invitation email through the link and joins as a guest", async ({
+  test("AC-76 c5 · a newcomer signs up on the link page and lands in the channel as a guest, with no email", async ({
     browser,
   }) => {
     const arjun = await seedPage(browser, ARJUN);
@@ -91,20 +90,37 @@ test.describe("invite links", () => {
     await expect(
       page.getByText("You'll join as a guest: you'll only see this channel."),
     ).toBeVisible();
-    await page.getByLabel("New to Acme?").fill(email);
-    await page.getByRole("button", { name: "Email me an invitation" }).click();
-    await expect(page.getByRole("status")).toContainText("Check your email");
-
-    const invite = linkIn(await latestMessageTo(email), "/invite/");
-    await page.goto(invite);
+    await expect(page.getByRole("heading", { name: "New to Acme?" })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
     await page.getByLabel("Your name").fill("Link Newcomer");
+    await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(SEED_PASSWORD);
-    await page.getByRole("button", { name: "Join workspace" }).click();
+    await page.getByRole("button", { name: `Join #${channel.name}` }).click();
 
     await expect(page).toHaveURL(channelPath(channel.id));
     const sidebar = page.getByRole("navigation", { name: "Channels" }).first();
     await expect(sidebar.getByRole("link", { name: new RegExp(channel.name) })).toBeVisible();
     await expect(sidebar.getByRole("link", { name: /general/ })).toHaveCount(0);
+  });
+
+  test("AC-76 c5 · an email that already has an account is told to sign in", async ({
+    browser,
+  }) => {
+    const arjun = await seedPage(browser, ARJUN);
+    const channel = await privateChannel(arjun);
+    const { path } = await linkFor(arjun, channel.id);
+    const page = await signedOutPage(browser);
+
+    await page.goto(path);
+    await page.getByLabel("Your name").fill("Someone");
+    await page.getByLabel("Email").fill("priya@acme.test");
+    await page.getByLabel("Password").fill(SEED_PASSWORD);
+    await page.getByRole("button", { name: `Join #${channel.name}` }).click();
+
+    await expect(
+      page.getByText("An account with this email already exists. Sign in to join."),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in to join" })).toBeVisible();
   });
 
   test('AC-77 c4 · a revoked link shows "This invite link isn\'t valid" and no names', async ({
