@@ -379,7 +379,7 @@ Server components use the same queries with the server client for the first rend
 | Direct messages | none beyond 8 people per conversation (`add_dm_participants`, 409 `limit_reached`) and the message limit above (Q-S9-18) | `start_dm`, `add_dm_participants` | 409 |
 | Invitations | 100 per workspace per hour (link invitations count too) | `create_invitation`, `request_link_invitation` | 429 |
 | Invite links created | 50 per workspace per hour | `create_invite_link` | 429 `rate_limited` |
-| Invitation emails through a link | 20 per link per hour; at most one per email per link per 10 minutes (a repeat answers 202 and sends nothing) | `request_link_invitation` | 429 `rate_limited` |
+| Invitation emails through a link | 100 per link per hour (ADR-0030); at most one per email per link per 10 minutes (a repeat answers 202 and sends nothing) | `request_link_invitation` | 429 `rate_limited` |
 | Files | none beyond 10 per message, 25 MB per file (`file_too_large`, `too_many_files`) and 30 unattached uploads per person (`create_attachment`, 409 `limit_reached`; Q-S12-6); each upload is also a request to the Storage service | `create_attachment`, `post_message` | 413, 422, 409 |
 | Password change attempts | 5 wrong current passwords per person per 15 minutes (counted from the audit log, Q-S14-14) | `/api/me/password` | 429 `rate_limited` with `retryAfter` |
 | Avatar uploads | one request at a time per person is enough; 5 MB per file | `/api/me/avatar` | 413 |
