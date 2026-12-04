@@ -18,6 +18,28 @@ describe("invitationEmail", () => {
     expect(mail.text).toContain("as a guest");
   });
 
+  it("AC-29 · tells a guest they'll see only the channels they're invited to, in text and HTML", () => {
+    const guest = invitationEmail({ workspaceName: "Acme", role: "guest", link });
+    expect(guest.text).toContain("only the channels you've been invited to");
+    expect(guest.html).toContain("only the channels you&#39;ve been invited to");
+    const member = invitationEmail({ workspaceName: "Acme", role: "member", link });
+    expect(member.text).not.toContain("only the channels");
+  });
+
+  it("AC-28 · the HTML has an Accept invitation button and the link written out as a fallback", () => {
+    const mail = invitationEmail({ workspaceName: "Acme", role: "member", link });
+    expect(mail.html).toContain(">Accept invitation</a>");
+    expect(mail.html.split(`href="${link}"`)).toHaveLength(3);
+    expect(mail.html).toContain(`>${link}</a>`);
+    expect(mail.html).toContain("Join Acme on teamspace");
+  });
+
+  it("AC-28 · says the email can be ignored if it wasn't expected", () => {
+    const mail = invitationEmail({ workspaceName: "Acme", role: "member", link });
+    expect(mail.text).toContain("you can ignore this email");
+    expect(mail.html).toContain("you can ignore this email");
+  });
+
   it("AC-30 · says the link lasts 7 days", () => {
     expect(invitationEmail({ workspaceName: "Acme", role: "member", link }).text).toContain(
       "7 days",
