@@ -98,7 +98,7 @@ Playwright plus axe (`e2e/invite-links.spec.ts`, smoke-tagged where marked):
 |---|---|
 | A forwarded link reaches the wrong person | Guest is the default role; there's an expiry and an optional use limit; revoke takes effect at once and kills pending emails; every use is audited |
 | The email form is used to probe who has an account | Same 202 body and timing path for every address; an email goes out only to addresses that can join |
-| The email form is used to spam an address | 20 per link per hour, one per address per link per 10 minutes, plus the workspace invitation limit |
+| The email form is used to spam an address | 20 per link per hour (100 since ADR-0030), one per address per link per 10 minutes, plus the workspace invitation limit |
 | Two people race for the last use | The link row is locked `for update` in both redeem and accept; pgTAP tests it with two sessions |
 | A private channel's name leaks | Lookup returns names only for an active link; tests cover revoked, expired and unknown tokens |
 

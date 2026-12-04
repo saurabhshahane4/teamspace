@@ -1,6 +1,6 @@
 # ADR-0022 · Channel invite links
 
-**Status:** Accepted · **Date:** 2026-12-02 · **Answers:** `docs/decisions.md` §7 (IL-1 to IL-8) · **ACs:** AC-73 to AC-77 · **Builds on:** ADR-0004 (authorization), ADR-0009 (invitations and email), ADR-0010 (join requests)
+**Status:** Accepted; per-link rate limit superseded by ADR-0030 · **Date:** 2026-12-02 · **Answers:** `docs/decisions.md` §7 (IL-1 to IL-8) · **ACs:** AC-73 to AC-77 · **Builds on:** ADR-0004 (authorization), ADR-0009 (invitations and email), ADR-0010 (join requests)
 
 ## Context
 The owner asked for an invite link: an admin creates a link and people use it to join a channel. Today there are three ways in, and each brings in one person at a time:
@@ -51,7 +51,7 @@ Option 4.
   - Link invitations write `invitation.created` with `metadata.inviteLinkId`.
 - **Rate limits:**
   - 50 links created per workspace per hour.
-  - 20 email requests per link per hour.
+  - ~~20 email requests per link per hour.~~ 100 per link per hour since 2026-12-04 (superseded by ADR-0030).
   - No second email to the same address from the same link within 10 minutes.
   - Link invitations also count towards the existing 100 invitations per workspace per hour.
 
